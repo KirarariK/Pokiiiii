@@ -10,7 +10,7 @@ import { cardById, packEdge, packTable, resolveTicket, stockCard } from './catal
 import { progress } from './data/badges.js';
 import { listGiveaways } from './data/giveaways.js';
 import { PACKS, RARITIES, packBySlug, rarityByValue } from './data/packs.js';
-import { TICKETS, isValidClientSeed, newClientSeed, newServerSeed, sha256Hex, ticketFor } from './fair.js';
+import { TICKETS, isValidClientSeed, newClientSeed, newServerSeed, parseProof, sha256Hex, tableProof, ticketFor } from './fair.js';
 import { uid } from './rng.js';
 import { adjustStock, drawableQty, priceOverride } from './stock.js';
 
@@ -55,6 +55,35 @@ function cleanOwnedCards(list) {
     (c) => c && typeof c === 'object' && UID_RE.test(c.uid) && CARD_ID_RE.test(String(c.cardId)) && Object.hasOwn(RARITIES, c.rarity) && Number.isFinite(c.value) && Number.isFinite(c.at),
   );
 }
+
+/* === Confiance : reçus de tirage et preuves de table (lot « confiance ») ============================== */
+
+/** Nombre de tirages gardés dans le journal : au-delà, le plus ancien sort (et ne pourra plus être revérifié). */
+export const ROLL_CAPACITY = MAX_ROLLS;
+
+/**
+ * Tirage d'un état relu : les champs ajoutés pour les preuves (cote, chemin de preuve, contrôle enregistré) sont
+ * écartés s'ils n'ont pas la forme attendue. Un tirage plus ancien, sans eux, reste lisible (sans preuve d'inclusion).
+ */
+function cleanRoll(roll) {
+  const o = roll.outcome;
+  if (o && typeof o === 'object') {
+    if ('value' in o && !(Number.isInteger(o.value) && o.value >= 0)) delete o.value;
+    if ('proof' in o && (typeof o.proof !== 'string' || parseProof(o.proof) === null)) delete o.proof;
+  }
+  const c = roll.check;
+  if (c !== undefined && !(c && typeof c === 'object' && Number.isFinite(c.at) && typeof c.ok === 'boolean')) delete roll.check;
+  return roll;
+}
+
+/** Racine actuelle de la table du pack si elle diffère de celle que la page a montrée, sinon ''. */
+function lockedRoot(pack, expectedRoot) {
+  if (typeof expectedRoot !== 'string' || expectedRoot.length < 12) return '';
+  const { digest } = packTable(pack);
+  return digest.startsWith(expectedRoot.toLowerCase()) ? '' : digest;
+}
+
+/* === fin du bloc confiance ================================================================== */
 
 function fresh() {
   return {
@@ -129,7 +158,7 @@ function load() {
     merged.cards = cleanOwnedCards(merged.cards);
     const objects = (list) => list.filter((x) => x && typeof x === 'object');
     merged.tx = objects(merged.tx);
-    merged.rolls = objects(merged.rolls);
+    merged.rolls = objects(merged.rolls).map(cleanRoll);
     merged.shipments = objects(merged.shipments).filter((s) => s.address && typeof s.address === 'object');
     if (merged.user != null && (typeof merged.user !== 'object' || typeof merged.user.pseudo !== 'string')) merged.user = null;
     merged.pending = merged.pending.filter((u) => typeof u === 'string' && UID_RE.test(u));
@@ -507,8 +536,10 @@ export function deposit(cents) {
 /**
  * Achète et tire `qty` packs. Les cartes rejoignent le coffre tout de suite ;
  * elles restent « à révéler » tant que l'animation d'ouverture n'a pas eu lieu.
+ * @param {string} [expectedRoot]  racine (ou début de racine, 12 caractères au moins) de la table que la page a montrée :
+ *   si la table a changé depuis, l'achat est refusé (code « table ») et rien n'est tiré.
  */
-export function buyPacks(slug, qty) {
+export function buyPacks(slug, qty, expectedRoot = null) {
   const pack = packBySlug(slug);
   if (!pack) return fail('pack', 'Pack introuvable.');
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour acheter un pack.');
@@ -524,6 +555,9 @@ export function buyPacks(slug, qty) {
   if (state.balance < total) return fail('balance', 'Solde insuffisant.');
 
   if (!packTable(pack).ok) return fail('stock', "Ce pack est en rupture : le coffre ne permet plus de le composer.");
+  // Verrou de table : si la page a montré une racine (ou sa version courte), le premier tirage se fait sur cette table-là ou pas du tout.
+  const shownRoot = lockedRoot(pack, expectedRoot);
+  if (shownRoot) return { ...fail('table', "La table de ce pack a changé depuis que tu l'as vue. Elle est mise à jour : relis-la, puis relance l'achat."), root: shownRoot };
 
   // Chaque carte gagnée quitte le coffre aussitôt : la table du tirage suivant en tient compte.
   // Si le coffre ne suit plus en cours de route, la commande s'arrête au dernier pack tiré.
@@ -536,7 +570,8 @@ export function buyPacks(slug, qty) {
     const drop = resolveTicket(pack, roll.ticket);
     adjustStock(drop.card.id, -1);
     pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, rarity: drop.rarity, value: drop.card.value, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
-    logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to });
+    // Cote et chemin de preuve : avec eux, n'importe qui recalcule la racine de la table de ce tirage (voir js/fair.js).
+    logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
   }
   const bought = pulls.length;
   const paid = pack.price * bought;
@@ -778,6 +813,29 @@ export function rotateSeeds(clientSeed) {
 
 /** Graine serveur révélée correspondant à une empreinte, si elle a été renouvelée depuis. */
 export const revealedSeed = (hash) => state.fair.archive.find((a) => a.serverHash === hash)?.serverSeed || null;
+
+/* === Confiance : reçu d'un tirage (début) ============================================================ */
+
+/**
+ * Tirage désigné par l'adresse d'un reçu : numéro du tirage et début de l'empreinte de sa graine serveur
+ * (le numéro seul ne suffit pas, il repart de 0 à chaque renouvellement des graines). Sans empreinte, le plus récent.
+ */
+export function rollByReceipt(nonce, hashPrefix = '') {
+  const n = Number(nonce);
+  if (!Number.isInteger(n) || n < 0) return null;
+  const prefix = String(hashPrefix || '').toLowerCase();
+  return state.rolls.find((r) => r.nonce === n && (!prefix || String(r.hash).startsWith(prefix))) || null;
+}
+
+/** Garde le résultat du contrôle d'un tirage (date et verdict) : le reçu s'en souvient d'une visite à l'autre. */
+export function recordRollCheck(rollId, ok) {
+  const roll = state.rolls.find((r) => r.id === rollId);
+  if (!roll || (roll.check && roll.check.ok === ok)) return;
+  roll.check = { at: Date.now(), ok: Boolean(ok) };
+  commit();
+}
+
+/* === fin du bloc reçu ================================================================================= */
 
 /* ---------------------------------------------------------------- giveaways */
 

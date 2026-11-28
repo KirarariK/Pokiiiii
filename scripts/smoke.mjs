@@ -482,5 +482,9 @@ check(THEMES.every((t) => css.includes(`[data-theme='${t.id}']`)), `${THEMES.len
 check(THEMES.every((t) => init.includes(`'${t.id}'`)), 'identifiants repris dans js/theme-init.js');
 check(THEMES.every((t) => CARDS.some((c) => (!t.match.types || t.match.types.includes(c.type)) && (!t.match.names || t.match.names.test(c.nameEn)))), 'chaque thème a une carte pour l’illustrer');
 
+// === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
+await (await import('./smoke-confiance.mjs')).default(check);
+// === fin du bloc confiance ===
+
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);
