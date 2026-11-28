@@ -8,14 +8,15 @@
 import { RULES, STORAGE_KEY } from './config.js';
 import { cardById, packEdge, packTable, resolveTicket, stockCard } from './catalog.js';
 import { progress } from './data/badges.js';
-import { listGiveaways } from './data/giveaways.js';
+import { giveawayById, isActive, listGiveaways } from './data/giveaways.js';
 import { PACKS, RARITIES, packBySlug, rarityByValue } from './data/packs.js';
 import { TICKETS, isValidClientSeed, newClientSeed, newServerSeed, sha256Hex, ticketFor } from './fair.js';
+import { SHOWCASE_MAX, cleanGiveaways, cleanRetention, freshRetention } from './retention.js';
 import { uid } from './rng.js';
 import { adjustStock, drawableQty, priceOverride } from './stock.js';
 
 const VERSION = 4;
-const MAX_TX = 500;
+export const MAX_TX = 500;
 const MAX_ROLLS = 300;
 const MAX_ARCHIVE = 20;
 const LOCK_MS = RULES.buybackLockMinutes * 60_000;
@@ -80,7 +81,10 @@ function fresh() {
     totals: { wagered: 0, staked: 0, theo: 0, bought: 0, sold: 0, fees: 0, deposits: 0 },
     /** Dépense en packs du jour (heure locale), pour la limite quotidienne. */
     day: { key: dayKey(), spent: 0 },
-    giveaways: {}, // { [id]: { joined, followed, tickets, period } }
+    /** Participations, par identifiant mensuel (« brasier-2026-11 ») : { joined (ticket gratuit), packs (tickets de packs) }. */
+    giveaways: {},
+    /** Succès débloqués, jalons, titre, vitrine et visibilité dans les classements (voir js/retention.js). */
+    retention: freshRetention(),
     /** pending : relèvement ou retrait de limite demandé, qui ne prend effet qu'à l'échéance `from`. */
     limits: { daily: null, pauseUntil: 0, pending: null },
     /** instant : le joueur a déjà accepté l'ouverture immédiate, on n'affiche plus la confirmation d'achat. */
@@ -127,6 +131,13 @@ function load() {
       settings: { ...base.settings, ...data.settings },
     };
     merged.cards = cleanOwnedCards(merged.cards);
+    // Bloc « fidélité » : participations aux giveaways (anciens identifiants convertis), succès, vitrine, visibilité.
+    merged.giveaways = cleanGiveaways(merged.giveaways);
+    merged.retention = cleanRetention(merged.retention, merged.cards);
+    // Cote moyenne attendue au tirage (bilan) : un nombre positif ou rien.
+    merged.cards.forEach((c) => {
+      if (!(Number.isFinite(c.ev) && c.ev >= 0)) delete c.ev;
+    });
     const objects = (list) => list.filter((x) => x && typeof x === 'object');
     merged.tx = objects(merged.tx);
     merged.rolls = objects(merged.rolls);
@@ -535,7 +546,8 @@ export function buyPacks(slug, qty) {
     const roll = nextRoll(`pack:${pack.slug}`);
     const drop = resolveTicket(pack, roll.ticket);
     adjustStock(drop.card.id, -1);
-    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, rarity: drop.rarity, value: drop.card.value, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
+    // `ev` : cote moyenne d'une carte de cette table (centimes), gardée pour comparer plus tard le réel à l'attendu (bilan).
+    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, rarity: drop.rarity, value: drop.card.value, ev: Math.round(table.ev), at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
     logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to });
   }
   const bought = pulls.length;
@@ -561,9 +573,11 @@ export function buyPacks(slug, qty) {
   recordWager(paid, edge, true, bonusPaid);
   settleBonus();
 
-  if (pack.giveaway) {
-    const g = giveawayEntry(pack.giveaway);
-    state.giveaways[pack.giveaway] = { ...g, tickets: g.tickets + bought, period: monthKey() };
+  // Un pack événement ouvert pendant le mois donne un ticket du giveaway de ce mois.
+  const giveaway = pack.giveaway ? giveawayById(pack.giveaway, now) : null;
+  if (giveaway && isActive(giveaway, now)) {
+    const entry = giveawayEntry(giveaway.id);
+    state.giveaways[giveaway.id] = { joined: entry.joined, packs: entry.packs + bought };
   }
 
   commit();
@@ -781,16 +795,88 @@ export const revealedSeed = (hash) => state.fair.archive.find((a) => a.serverHas
 
 /* ---------------------------------------------------------------- giveaways */
 
-/** Participation au giveaway du mois : les tickets d'un mois passé ne comptent plus. */
+/**
+ * Participation à un giveaway : par identifiant mensuel (« brasier-2026-11 ») ou, par commodité, par série
+ * (« brasier » : celui du mois en cours). Chaque mois garde ses tickets pour toujours : l'historique les montre.
+ *   - `free`    : 1 si le joueur a pris le ticket gratuit (aucun achat), sinon 0 ;
+ *   - `packs`   : un ticket par pack événement ouvert pendant le mois ;
+ *   - `tickets` : le total, tous de même poids.
+ */
 export function giveawayEntry(id) {
-  const g = state.giveaways[id];
-  return g && g.period === monthKey() ? g : { joined: false, followed: false, tickets: 0 };
+  const key = giveawayById(id)?.id ?? id;
+  const g = state.giveaways[key];
+  const joined = Boolean(g?.joined);
+  const packs = g?.packs ?? 0;
+  return { joined, free: joined ? 1 : 0, packs, tickets: packs + (joined ? 1 : 0) };
 }
 
+/** Prend (ou relâche) le ticket gratuit d'un giveaway en cours. Les tickets de packs, eux, viennent des achats. */
 export function updateGiveaway(id, patch) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour participer.');
   if (paused()) return fail('pause', 'Ton compte est en pause : les participations sont suspendues.');
-  state.giveaways[id] = { ...giveawayEntry(id), ...patch, period: monthKey() };
+  const g = giveawayById(id);
+  if (!g) return fail('giveaway', 'Giveaway introuvable.');
+  if (!isActive(g)) return fail('closed', 'Ce giveaway est clos : les tickets ne comptent plus.');
+  const entry = giveawayEntry(g.id);
+  state.giveaways[g.id] = { joined: typeof patch?.joined === 'boolean' ? patch.joined : entry.joined, packs: entry.packs };
+  commit();
+  return { ok: true };
+}
+
+/* ------------------------------------------------------- fidélité : carnet, vitrine */
+// Bloc « retention » : succès débloqués, jalons descriptifs (essais lancés, pages lues…), titre affiché,
+// vitrine de profil, visibilité dans les classements. Rien de ceci ne touche au solde, à l'XP ni au cashback.
+
+/** Lecture seule : l'état du carnet (succès, jalons, titre, vitrine, visibilité). */
+export const retention = () => state.retention;
+
+/** Nombre de fois qu'un jalon a été noté (0 s'il ne l'a jamais été). */
+export const seenCount = (key) => state.retention.seen[key] || 0;
+
+/**
+ * Note un jalon (un essai lancé, une page lue…). Sans effet si la clé n'est pas admise.
+ * @param {string} key  minuscules, chiffres, « : », « _ » et « - » seulement
+ */
+export function noteSeen(key, by = 1) {
+  if (!/^[a-z0-9:_-]{1,40}$/.test(key)) return false;
+  const seen = state.retention.seen;
+  if (!(key in seen) && Object.keys(seen).length >= 80) return false;
+  seen[key] = Math.min(1_000_000, (seen[key] || 0) + by);
+  commit();
+  return true;
+}
+
+/** Débloque un succès. @returns {boolean} vrai s'il vient d'être débloqué */
+export function unlockAchievement(id) {
+  const known = cleanRetention({ achievements: { [id]: Date.now() } });
+  if (!known.achievements[id] || state.retention.achievements[id]) return false;
+  state.retention.achievements[id] = known.achievements[id];
+  commit();
+  return true;
+}
+
+/** Choisit le titre affiché sous le pseudo (un succès débloqué), ou aucun. */
+export function setTitle(id) {
+  if (id != null && !state.retention.achievements[id]) return fail('title', "Ce titre n'est pas encore débloqué.");
+  state.retention.title = id ?? null;
+  commit();
+  return { ok: true };
+}
+
+/** Apparaître (ou non) dans les classements. Faux par défaut : la participation est volontaire. */
+export function setRankPublic(on) {
+  state.retention.rankPublic = on === true;
+  commit();
+  return { ok: true };
+}
+
+/** Cartes épinglées sur la vitrine du profil : seules celles que le joueur possède encore, six au plus. */
+export function setShowcase(uids) {
+  const mine = new Set(state.cards.filter((c) => c.status === 'coffre' || c.status === 'livraison').map((c) => c.uid));
+  const kept = [];
+  for (const uid of Array.isArray(uids) ? uids : []) if (mine.has(uid) && !kept.includes(uid)) kept.push(uid);
+  if (kept.length > SHOWCASE_MAX) return fail('showcase', `La vitrine contient ${SHOWCASE_MAX} cartes au plus.`);
+  state.retention.showcase = kept;
   commit();
   return { ok: true };
 }

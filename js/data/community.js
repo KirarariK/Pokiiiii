@@ -1,4 +1,4 @@
-// Communauté SIMULÉE pour la démonstration : joueurs fictifs, classement et
+// Communauté SIMULÉE pour la démonstration : joueurs fictifs, classements et
 // flux d'activité générés de façon déterministe. Rien ici ne correspond à de
 // vrais comptes ni à de vraies ouvertures ; l'interface le signale.
 // En production, ces fonctions sont remplacées par des appels à l'API.
@@ -15,19 +15,40 @@ const PSEUDOS = [
   'Loutre', 'Minuit', 'Boreal', 'Pampa', 'Cactus', 'Ombrelle', 'Tsuki', 'Ravioli', 'Gribouille', 'Zebre',
 ];
 
-/** Classement simulé. `period` : 'monthly' (repart de zéro chaque mois) ou 'total'. */
+/** Points du premier du classement de dépense simulé : une échelle modeste, sans montant hors de portée. */
+const SPEND_TOP = { monthly: 2400, total: 9600 };
+
+/**
+ * Classement de dépense simulé. `period` : 'monthly' (repart de zéro chaque mois) ou 'total'.
+ * Il n'est montré qu'aux joueurs qui ont choisi d'apparaître dans les classements.
+ */
 export function communityRanking(period, now = Date.now()) {
   const d = new Date(now);
   const month = `${d.getFullYear()}-${d.getMonth() + 1}`;
   const next = seeded(period === 'monthly' ? `rank:${month}` : 'rank:total');
   const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const progress = period === 'monthly' ? Math.max(0.08, d.getDate() / daysInMonth) : 1;
-  const top = period === 'monthly' ? 21000 : 96000;
+  const top = SPEND_TOP[period === 'monthly' ? 'monthly' : 'total'];
   const order = PSEUDOS.map((p) => [next(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   return order.slice(0, 30).map((pseudo, i) => ({
     pseudo,
     points: Math.max(40, Math.round(top * progress * Math.pow(0.82, i) * (0.86 + next() * 0.28))),
   })).sort((a, b) => b.points - a.points);
+}
+
+/**
+ * Collectionneurs simulés : espèces différentes possédées et albums complétés. Ce classement ne dépend
+ * pas de la cote des cartes, donc pas de l'argent dépensé : une carte à 5 € et une carte à 1 000 € comptent
+ * pareil. Stable d'un rechargement à l'autre (graine fixe).
+ * @returns {Array<{pseudo: string, species: number, albums: number}>}
+ */
+export function communityCollectors() {
+  const next = seeded('collectors:v1');
+  const order = PSEUDOS.map((p) => [next(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  return order.slice(0, 30).map((pseudo, i) => {
+    const species = Math.max(3, Math.round(120 * Math.pow(0.91, i) * (0.88 + next() * 0.24)));
+    return { pseudo, species, albums: Math.floor(species / (30 + next() * 25)) };
+  });
 }
 
 const SLOT = 7 * 60_000; // un créneau de 7 minutes contient au plus une ouverture
@@ -57,7 +78,7 @@ export function recentOpenings(slug, count, now = Date.now()) {
 
 const GSLOT = 11 * 60_000;
 
-/** Activité simulée d'un giveaway : inscriptions, abonnements, ouvertures de packs. */
+/** Activité simulée d'un giveaway : inscriptions (gratuites) et ouvertures de packs. */
 export function giveawayActivity(giveaway, count, now = Date.now()) {
   const out = [];
   let slot = Math.floor(Math.min(now, giveaway.end) / GSLOT);
@@ -67,30 +88,47 @@ export function giveawayActivity(giveaway, count, now = Date.now()) {
     const at = slot * GSLOT + Math.floor(next() * GSLOT);
     if (at > now || at < giveaway.start) continue;
     const pseudo = PSEUDOS[Math.floor(next() * PSEUDOS.length)];
-    const roll = next();
-    out.push({ at, pseudo, type: roll < 0.5 ? 'join' : roll < 0.78 ? 'follow' : 'open' });
+    out.push({ at, pseudo, type: next() < 0.6 ? 'join' : 'open' });
   }
   return out;
 }
 
-/** Nombre de participants simulé : croît régulièrement pendant le giveaway. */
+/** Nombre de participants simulés : croît régulièrement pendant le giveaway. Chacun a un ticket gratuit. */
 export function giveawayParticipants(giveaway, now = Date.now()) {
   const elapsed = Math.max(0, Math.min(now, giveaway.end) - giveaway.start);
   return 64 + Math.floor(elapsed / (52 * 60_000));
 }
 
-/** Tickets vendus (simulés) pour un giveaway : le compteur monte régulièrement pendant sa durée. */
+/** Packs vendus (simulés) pour un giveaway : le compteur monte régulièrement pendant sa durée. */
 export function giveawayTickets(giveaway, now = Date.now()) {
   const elapsed = Math.max(0, Math.min(now, giveaway.end) - giveaway.start);
   // Rythme cohérent avec le modèle économique : environ 500 packs événement par mois.
   return 40 + Math.floor(elapsed / (90 * 60_000));
 }
 
-/** Gagnants fictifs d'un giveaway terminé. */
-export function pastWinners(id, count) {
-  const next = seeded(`winners:${id}`);
-  const pool = [...PSEUDOS];
-  const out = [];
-  while (out.length < count && pool.length) out.push(pool.splice(Math.floor(next() * pool.length), 1)[0]);
-  return out;
+let entriesCache = { key: '', value: null };
+
+/**
+ * Participants simulés d'un giveaway, avec leurs tickets : un ticket gratuit chacun, plus les tickets
+ * des packs vendus, répartis au hasard (mais toujours de la même façon) entre eux. Le total est donc
+ * toujours participants + packs vendus : jamais moins de tickets que de participants.
+ * Les noms portent un « # » que ne peut pas contenir un vrai pseudo : aucune collision avec le joueur.
+ * @returns {{ entries: Array<{pseudo: string, tickets: number}>, participants: number, packs: number, buyers: number }}
+ *   entrées triées par pseudo (ordre des codes, identique partout)
+ */
+export function simulatedEntries(giveaway, now = Date.now()) {
+  const participants = giveawayParticipants(giveaway, now);
+  const packs = giveawayTickets(giveaway, now);
+  const key = `${giveaway.id}:${participants}:${packs}`;
+  if (entriesCache.key === key) return entriesCache.value;
+  const names = seeded(`gw-names:${giveaway.id}`);
+  const base = PSEUDOS.map((p) => [names(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const tickets = new Array(participants).fill(1);
+  const owner = seeded(`gw-owners:${giveaway.id}`);
+  for (let j = 0; j < packs; j++) tickets[Math.floor(owner() * participants)] += 1;
+  const entries = tickets.map((n, k) => ({ pseudo: `${base[k % base.length]}#${Math.floor(k / base.length) + 1}`, tickets: n }));
+  entries.sort((a, b) => (a.pseudo < b.pseudo ? -1 : a.pseudo > b.pseudo ? 1 : 0));
+  const value = { entries, participants, packs, buyers: tickets.filter((n) => n > 1).length };
+  entriesCache = { key, value };
+  return value;
 }

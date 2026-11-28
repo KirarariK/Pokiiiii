@@ -8,7 +8,7 @@ import { adminConfigured, isAdmin, loginAdmin, logoutAdmin, setupAdmin } from '.
 import { RULES } from '../js/config.js';
 import { CARDS, dropTable, expectedValue, packAvailable, packEdge, packReturn, packTable, resolveTicket, stockCards } from '../js/catalog.js';
 import { BADGES, progress } from '../js/data/badges.js';
-import { giveawayPool, listGiveaways } from '../js/data/giveaways.js';
+import { giveawayById, giveawayPool, listGiveaways } from '../js/data/giveaways.js';
 import { DEFAULTS, blendedEdge, expectedMonth, levers, packEconomics, simulateMonths } from '../js/economics.js';
 import { isTranslated } from '../js/data/names-fr.js';
 import { PACKS, RARITIES } from '../js/data/packs.js';
@@ -114,7 +114,7 @@ console.log('\nCoffre');
   adjustStock(rare.id, 1);
 
   // Les lots d'un giveaway en cours sont mis de côté.
-  const lots = listGiveaways().filter((g) => g.fundRate).flatMap((g) => g.lots);
+  const lots = listGiveaways().filter((g) => g.fundRate && !g.past).flatMap((g) => g.lots);
   check(lots.length > 0 && lots.every((c) => reservedOf(c.id) === 1 && drawableQty(c.id) === qtyOf(c.id) - 1), `giveaway : ${lots.length} lots mis de côté, hors des packs`);
   check(lots.filter((c) => qtyOf(c.id) === 1).every((c) => PACKS.every((p) => !dropTable(p).some((d) => d.card.id === c.id))), 'giveaway : un lot en un seul exemplaire ne peut sortir d\'aucun pack');
 
@@ -421,15 +421,18 @@ console.log('\nGarde-fous et robustesse');
   check(st().limits.pauseUntil === until, 'réinitialiser la démo ne lève pas la pause');
   st().limits.pauseUntil = 0;
 
-  // Tickets de giveaway : ceux d'un mois passé ne comptent plus.
+  // Tickets de giveaway : ils restent attachés à leur mois, et le mois suivant repart d'un autre giveaway.
   store.signup('Gardien');
   const event = PACKS.find((p) => p.giveaway && packAvailable(p));
   if (event) {
     store.deposit(200_00);
+    const current = giveawayById(event.giveaway);
     store.buyPacks(event.slug, 1);
-    check(store.giveawayEntry(event.giveaway).tickets === 1, 'un pack événement donne un ticket');
-    st().giveaways[event.giveaway].period = '2000-01';
-    check(store.giveawayEntry(event.giveaway).tickets === 0, "les tickets d'un mois passé ne comptent plus");
+    check(store.giveawayEntry(event.giveaway).tickets === 1 && st().giveaways[current.id].packs === 1, 'un pack événement donne un ticket, rangé sous l\'identifiant du mois');
+    const last = listGiveaways().find((g) => g.past);
+    st().giveaways[last.id] = { joined: true, packs: 2 };
+    check(store.giveawayEntry(last.id).tickets === 3 && store.giveawayEntry(event.giveaway).tickets === 1, "les tickets d'un mois clos restent dans l'historique, sans se mêler à ceux du mois");
+    check(store.updateGiveaway(last.id, { joined: false }).code === 'closed', 'un giveaway clos ne prend plus de ticket');
   }
 
   // Tirage vérifiable : la graine serveur suivante est engagée avant le choix de la graine client.
