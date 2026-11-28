@@ -6,6 +6,7 @@ import { getState, isLoggedIn, logout, resetDemo, subscribe } from './store.js';
 import { applyTheme, currentTheme, openThemeChooser, savedTheme } from './theme.js';
 import { initAnnouncer } from './ui/announce.js';
 import { refreshCountdowns, startCountdowns } from './ui/countdown.js';
+import { enhanceTabs, initEnhancements } from './ui/enhance.js';
 import { afterPops, isHistoryTraversal } from './ui/history-layer.js';
 import { closeModal, confirmDialog, toast } from './ui/modal.js';
 import { closeNav, initNavDrawer, openNav } from './ui/nav-drawer.js';
@@ -269,6 +270,7 @@ function render({ keepScroll = false } = {}) {
     console.error(err);
   }
 
+  enhanceTabs(main);
   const restored = resolveFocus(focused, main);
   if (restored) restored.focus({ preventScroll: true });
   if (keepScroll && path === currentPath) window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
@@ -353,6 +355,7 @@ function boot() {
   document.getElementById('app').innerHTML = renderShell();
   initNavDrawer({ navigate });
   initStatusBar();
+  initEnhancements();
   // Le lien d'évitement mène au contenu : son ancre ne doit pas être lue comme une route.
   document.querySelector('.skip-link')?.addEventListener('click', (e) => {
     e.preventDefault();

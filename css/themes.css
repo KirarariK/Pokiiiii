@@ -29,15 +29,18 @@
   --tab-active: #232a45;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 20px;
+  --btn-r: 12px;
+  --hero-art: repeating-linear-gradient(105deg, transparent 0 46px, color-mix(in srgb, var(--primary) 12%, transparent) 46px 49px);
   --stage-a: #1d1a47;
   --stage-b: #07080f;
   --cb-ink: #ffd23d;
   --motif: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22120%22%20height%3D%22120%22%20viewBox%3D%220%200%20120%20120%22%20opacity%3D%220.05%22%3E%3Cg%20fill%3D%22%23ffd23d%22%3E%3Cpath%20d%3D%22M36%2010%2016%2042h13l-7%2024%2024-34H33z%22%2F%3E%3Cpath%20d%3D%22M96%2070%2084%2090h8l-4%2015%2015-21h-8z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
   --r-commune: #a3acc4;
   --r-peu_commune: #3ddc97;
-  --r-rare: #4da3ff;
+  --r-rare: #4a8bfa;
   --r-ultra_rare: #b57bff;
-  --r-legendaire: #ffc83d;
+  --r-legendaire: #ff7a59;
   --r-mythique: #ff6b9d;
 }
 
@@ -69,6 +72,9 @@
   --tab-active: #3b2117;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 22px;
+  --btn-r: 14px;
+  --hero-art: radial-gradient(90% 70% at 70% 125%, color-mix(in srgb, var(--primary-2) 38%, transparent), transparent 70%), repeating-linear-gradient(82deg, transparent 0 40px, color-mix(in srgb, var(--primary) 9%, transparent) 40px 44px);
   --stage-a: #4d1b0a;
   --stage-b: #0c0503;
   --cb-ink: #ffb15c;
@@ -109,6 +115,9 @@
   --tab-active: #153753;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 28px;
+  --btn-r: 18px;
+  --hero-art: repeating-radial-gradient(circle at 78% 115%, transparent 0 30px, color-mix(in srgb, var(--primary) 14%, transparent) 30px 33px);
   --stage-a: #0b3d61;
   --stage-b: #020a12;
   --cb-ink: #6fe0ff;
@@ -149,6 +158,9 @@
   --tab-active: #1b3a28;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 26px;
+  --btn-r: 16px;
+  --hero-art: repeating-linear-gradient(60deg, transparent 0 34px, color-mix(in srgb, var(--primary) 10%, transparent) 34px 36px), repeating-linear-gradient(-60deg, transparent 0 34px, color-mix(in srgb, var(--primary) 10%, transparent) 34px 36px);
   --stage-a: #174d2c;
   --stage-b: #030a06;
   --cb-ink: #b6ee6e;
@@ -189,6 +201,9 @@
   --tab-active: #38204d;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 26px;
+  --btn-r: 20px;
+  --hero-art: repeating-radial-gradient(circle at 74% 45%, transparent 0 24px, color-mix(in srgb, var(--primary) 13%, transparent) 24px 26px);
   --stage-a: #4d1867;
   --stage-b: #0a040f;
   --cb-ink: #ff9de4;
@@ -196,7 +211,7 @@
   --r-commune: #a3acc4;
   --r-peu_commune: #3ddc97;
   --r-rare: #4da3ff;
-  --r-ultra_rare: #b57bff;
+  --r-ultra_rare: #8f80ff;
   --r-legendaire: #ffc83d;
   --r-mythique: #ff6b9d;
 }
@@ -229,6 +244,9 @@
   --tab-active: #23232a;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 12px;
+  --btn-r: 8px;
+  --hero-art: radial-gradient(circle at 84% 30%, transparent 0 48px, color-mix(in srgb, var(--accent) 30%, transparent) 49px 52px, transparent 53px), radial-gradient(circle at 62% 24%, color-mix(in srgb, var(--accent) 40%, transparent) 0 1.5px, transparent 2.5px), radial-gradient(circle at 70% 76%, color-mix(in srgb, var(--accent) 34%, transparent) 0 1.5px, transparent 2.5px), radial-gradient(circle at 93% 70%, color-mix(in srgb, var(--accent) 34%, transparent) 0 2px, transparent 3px);
   --stage-a: #3d0e1a;
   --stage-b: #050506;
   --cb-ink: #f5d54a;
@@ -237,8 +255,8 @@
   --r-peu_commune: #3ddc97;
   --r-rare: #4da3ff;
   --r-ultra_rare: #b57bff;
-  --r-legendaire: #ffc83d;
-  --r-mythique: #ff6b9d;
+  --r-legendaire: #ff9f43;
+  --r-mythique: #d946ef;
 }
 
 [data-theme='dragon'] {
@@ -269,6 +287,9 @@
   --tab-active: #292254;
   --shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
   --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+  --panel-r: 16px;
+  --btn-r: 10px;
+  --hero-art: radial-gradient(circle at 50% 100%, transparent 0 17px, color-mix(in srgb, var(--primary) 17%, transparent) 18px 20px, transparent 21px) 0 0 / 40px 22px, radial-gradient(circle at 50% 100%, transparent 0 17px, color-mix(in srgb, var(--primary) 17%, transparent) 18px 20px, transparent 21px) 20px 11px / 40px 22px;
   --stage-a: #2d2580;
   --stage-b: #06050f;
   --cb-ink: #f6c453;
@@ -277,7 +298,7 @@
   --r-peu_commune: #3ddc97;
   --r-rare: #4da3ff;
   --r-ultra_rare: #b57bff;
-  --r-legendaire: #ffc83d;
+  --r-legendaire: #ff9560;
   --r-mythique: #ff6b9d;
 }
 
@@ -309,13 +330,20 @@
   --tab-active: #ffffff;
   --shadow: 0 12px 34px rgba(24, 28, 70, 0.1);
   --shadow-sm: 0 4px 14px rgba(24, 28, 70, 0.07);
+  --panel-r: 12px;
+  --btn-r: 9px;
+  --lift: 0 6px 18px color-mix(in srgb, var(--text) 9%, transparent);
+  --lift-hover: 0 12px 28px color-mix(in srgb, var(--text) 14%, transparent);
+  --lift-hero: 0 10px 30px color-mix(in srgb, var(--text) 10%, transparent);
+  --press: 0 2px 0 color-mix(in srgb, var(--text) 24%, transparent);
+  --hero-art: conic-gradient(from 40deg at 82% 35%, transparent 0 30deg, color-mix(in srgb, var(--primary) 13%, transparent) 30deg 70deg, transparent 70deg 130deg, color-mix(in srgb, var(--primary) 10%, transparent) 130deg 190deg, transparent 190deg 260deg, color-mix(in srgb, var(--primary) 12%, transparent) 260deg 300deg, transparent 300deg);
   --stage-a: #134a74;
   --stage-b: #04111c;
   --cb-ink: #bfe6ff;
   --motif: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22120%22%20height%3D%22120%22%20viewBox%3D%220%200%20120%20120%22%20opacity%3D%220.07%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23075aa8%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M32%2012v40M14.7%2022l34.6%2020M14.7%2042l34.6-20M26%2016l6%206%206-6M26%2048l6-6%206%206%22%2F%3E%3Cpath%20d%3D%22M92%2072v22M82.5%2077.5l19%2011M82.5%2088.5l19-11%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
   --r-commune: #596281;
   --r-peu_commune: #0a7a4e;
-  --r-rare: #1763c4;
+  --r-rare: #3b3bd1;
   --r-ultra_rare: #7436d6;
   --r-legendaire: #8f5f00;
   --r-mythique: #c2185b;
@@ -349,6 +377,13 @@
   --tab-active: #ffffff;
   --shadow: 0 12px 34px rgba(24, 28, 70, 0.1);
   --shadow-sm: 0 4px 14px rgba(24, 28, 70, 0.07);
+  --panel-r: 30px;
+  --btn-r: 22px;
+  --lift: 0 6px 18px color-mix(in srgb, var(--text) 9%, transparent);
+  --lift-hover: 0 12px 28px color-mix(in srgb, var(--text) 14%, transparent);
+  --lift-hero: 0 10px 30px color-mix(in srgb, var(--text) 10%, transparent);
+  --press: 0 2px 0 color-mix(in srgb, var(--text) 24%, transparent);
+  --hero-art: radial-gradient(circle at 78% 22%, color-mix(in srgb, var(--accent) 60%, transparent) 0 3px, transparent 4px), radial-gradient(circle at 90% 58%, color-mix(in srgb, var(--accent) 55%, transparent) 0 2px, transparent 3px), radial-gradient(circle at 66% 72%, color-mix(in srgb, var(--accent) 50%, transparent) 0 2.5px, transparent 3.5px), radial-gradient(circle at 58% 30%, color-mix(in srgb, var(--accent) 50%, transparent) 0 2px, transparent 3px), radial-gradient(60% 80% at 80% 40%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 70%);
   --stage-a: #611c4e;
   --stage-b: #12040e;
   --cb-ink: #ffc2dc;
@@ -356,7 +391,7 @@
   --r-commune: #596281;
   --r-peu_commune: #0a7a4e;
   --r-rare: #1763c4;
-  --r-ultra_rare: #7436d6;
+  --r-ultra_rare: #3f51d6;
   --r-legendaire: #8f5f00;
-  --r-mythique: #c2185b;
+  --r-mythique: #9c1744;
 }

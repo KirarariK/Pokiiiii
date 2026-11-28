@@ -105,6 +105,34 @@ html.has-nav { overflow: hidden; }
 /* Liens dans le texte d'une fenêtre (fiche d'une carte, rappels) : soulignés, pas seulement colorés (WCAG 1.4.1). */
 .modal__body p a:not(.btn), .modal__body dd a:not(.btn), .modal__body li a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
 
+/* Onglets plus larges que l'écran : défilement discret et fondu sur le bord qui déborde. */
+.tabs { scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs.is-scrollable { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); }
+.tabs.is-scrollable.is-at-start { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent 100%); }
+.tabs.is-scrollable.is-at-end { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px); mask-image: linear-gradient(90deg, transparent 0, #000 22px); }
+
+/* Visuels de carte : un squelette brillant tant que l'image n'est pas arrivée, puis un fondu (js/ui/enhance.js).
+   Une image en erreur garde son cadre (.is-missing) : le nom, la cote et la rareté restent lisibles autour. */
+.tcg:has(> img:not(.is-loaded):not(.is-missing)) {
+  background: linear-gradient(100deg, var(--surface-3) 30%, color-mix(in srgb, var(--surface-3) 70%, var(--text) 14%) 50%, var(--surface-3) 70%) 0 0 / 300% 100%;
+  animation: boot-shimmer 1.4s linear infinite;
+}
+.tcg > img { transition: opacity 0.3s; }
+.tcg > img:not(.is-loaded):not(.is-missing) { opacity: 0; }
+
+/* ------------------------------------------- Personnalité des thèmes */
+
+/* Chaque thème a sa silhouette de bandeau (--hero-art, généré par scripts/build-themes.mjs). Le motif
+   s'efface sous le texte : il vit à droite, côté cartes, et ne gêne jamais la lecture. */
+.hero::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--hero-art, none);
+  -webkit-mask-image: linear-gradient(100deg, transparent 14%, #000 62%); mask-image: linear-gradient(100deg, transparent 14%, #000 62%);
+}
+@media (max-width: 860px) {
+  .hero::before { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 45%, transparent 85%); mask-image: linear-gradient(180deg, #000 0, #000 45%, transparent 85%); }
+}
+
 /* ----------------------------------------------------- 6. Hygiène tactile */
 
 /* Supprime le délai du double-toucher et le surlignage gris des navigateurs mobiles. */
@@ -128,6 +156,12 @@ html { -webkit-tap-highlight-color: transparent; }
 
 /* ------------------- 7. Petits écrans, marges de sécurité, paysage */
 
+/* Page Cartes sur téléphone : la recherche et le tri prennent toute la largeur. */
+@media (max-width: 720px) {
+  .cards__filters { width: 100%; }
+  .cards__filters .input[type='search'], .cards__filters select.input { flex: 1 1 100%; width: 100%; }
+}
+
 @media (max-width: 720px) {
   .tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); padding-left: max(6px, var(--edge-l)); padding-right: max(6px, var(--edge-r)); }
   .tabbar__item { min-width: 0; font-size: clamp(0.64rem, 3.1vw, 0.72rem); }
@@ -145,7 +179,11 @@ html { -webkit-tap-highlight-color: transparent; }
 /* Très petits écrans (320 px) : le logo du haut cède la place, l'accueil reste dans la barre d'onglets et le menu. */
 @media (max-width: 359px) {
   .logo--topbar { display: none; }
+}
+/* Téléphone étroit : le solde (loupe et menu à côté) perd son pictogramme plutôt que ses centimes. */
+@media (max-width: 420px) {
   .balance .ico { display: none; }
+  .balance { padding: 0 12px; }
 }
 
 /* Un solde démesuré ne fait jamais déborder la barre du haut. */
@@ -195,4 +233,26 @@ html { -webkit-tap-highlight-color: transparent; }
   .boot__row i:nth-child(n + 3) { display: none; }
   .boot .boot__tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--bg-2); border-top: 1px solid var(--border); }
   .boot__tabs i { height: 32px; border-radius: 10px; }
+}
+
+/* ----------------------------------------------------- 9. États vides et erreurs */
+
+/* L'icône d'un état vide devient une carte posée devant deux autres, en éventail : un air de table
+   de jeu plutôt qu'un disque gris. Rien que du CSS, aucune illustration. */
+.empty__ico { position: relative; width: 112px; height: 80px; border-radius: 0; background: none; color: var(--text-2); }
+.empty__ico::before, .empty__ico::after {
+  content: ''; position: absolute; bottom: 2px; left: 50%; width: 46px; height: 64px; margin-left: -23px; border-radius: 8px;
+  background: var(--surface-2); border: 2px dashed var(--border-strong); transform-origin: 50% 100%;
+}
+.empty__ico::before { transform: translateX(-30px) rotate(-16deg); }
+.empty__ico::after { transform: translateX(30px) rotate(16deg); }
+.empty__ico svg {
+  position: relative; z-index: 1; width: 48px; height: 66px; margin-bottom: 2px; padding: 17px 9px; box-sizing: border-box; border-radius: 8px;
+  background: var(--surface-3); border: 2px solid var(--edge); box-shadow: 0 4px 0 var(--ink);
+}
+.empty--error .empty__ico svg { color: var(--danger-text); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']) .empty__ico::before, html:not([data-motion='off']) .empty__ico::after { transition: transform 0.4s var(--ease); }
+  html:not([data-motion='off']) .empty:hover .empty__ico::before { transform: translateX(-36px) rotate(-20deg); }
+  html:not([data-motion='off']) .empty:hover .empty__ico::after { transform: translateX(36px) rotate(20deg); }
 }

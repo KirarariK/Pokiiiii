@@ -39,8 +39,35 @@ const MOTIFS = {
   fee: (c) => `<g fill="${c}"><path d="M30 10l4.5 15.5L50 30l-15.5 4.5L30 50l-4.5-15.5L10 30l15.5-4.5z"/><path d="M90 70l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><circle cx="70" cy="24" r="2.5"/></g>`,
 };
 
+/**
+ * Fond du bandeau d'accueil : une silhouette propre à chaque type, en dégradés CSS (aucune illustration).
+ * Les couches sont discrètes (7 à 17 % de teinte) et le CSS les fait s'effacer sous le texte.
+ */
+const veil = (name, pct) => `color-mix(in srgb, var(--${name}) ${pct}%, transparent)`;
+const ART = {
+  // Éclairs : fines barres obliques, comme des rayons zébrés.
+  electrik: () => `repeating-linear-gradient(105deg, transparent 0 46px, ${veil('primary', 12)} 46px 49px)`,
+  // Braises : lueur au pied du bandeau et filets verticaux qui montent.
+  feu: () => `radial-gradient(90% 70% at 70% 125%, ${veil('primary-2', 38)}, transparent 70%), repeating-linear-gradient(82deg, transparent 0 40px, ${veil('primary', 9)} 40px 44px)`,
+  // Ondes : cercles concentriques qui s'élargissent depuis le bas.
+  eau: () => `repeating-radial-gradient(circle at 78% 115%, transparent 0 30px, ${veil('primary', 14)} 30px 33px)`,
+  // Canopée : treillis de losanges, comme des nervures.
+  plante: () => `repeating-linear-gradient(60deg, transparent 0 34px, ${veil('primary', 10)} 34px 36px), repeating-linear-gradient(-60deg, transparent 0 34px, ${veil('primary', 10)} 34px 36px)`,
+  // Anneaux : ondes mentales autour d'un point.
+  psy: () => `repeating-radial-gradient(circle at 74% 45%, transparent 0 24px, ${veil('primary', 13)} 24px 26px)`,
+  // Voile nocturne : le contour d'une lune et quelques étoiles.
+  tenebres: () => `radial-gradient(circle at 84% 30%, transparent 0 48px, ${veil('accent', 30)} 49px 52px, transparent 53px), radial-gradient(circle at 62% 24%, ${veil('accent', 40)} 0 1.5px, transparent 2.5px), radial-gradient(circle at 70% 76%, ${veil('accent', 34)} 0 1.5px, transparent 2.5px), radial-gradient(circle at 93% 70%, ${veil('accent', 34)} 0 2px, transparent 3px)`,
+  // Écailles : demi-cercles imbriqués, décalés une rangée sur deux.
+  dragon: () => `radial-gradient(circle at 50% 100%, transparent 0 17px, ${veil('primary', 17)} 18px 20px, transparent 21px) 0 0 / 40px 22px, radial-gradient(circle at 50% 100%, transparent 0 17px, ${veil('primary', 17)} 18px 20px, transparent 21px) 20px 11px / 40px 22px`,
+  // Cristaux : facettes qui rayonnent d'un même point.
+  glace: () => `conic-gradient(from 40deg at 82% 35%, transparent 0 30deg, ${veil('primary', 13)} 30deg 70deg, transparent 70deg 130deg, ${veil('primary', 10)} 130deg 190deg, transparent 190deg 260deg, ${veil('primary', 12)} 260deg 300deg, transparent 300deg)`,
+  // Étincelles : petits points lumineux sur un halo rose.
+  fee: () => `radial-gradient(circle at 78% 22%, ${veil('accent', 60)} 0 3px, transparent 4px), radial-gradient(circle at 90% 58%, ${veil('accent', 55)} 0 2px, transparent 3px), radial-gradient(circle at 66% 72%, ${veil('accent', 50)} 0 2.5px, transparent 3.5px), radial-gradient(circle at 58% 30%, ${veil('accent', 50)} 0 2px, transparent 3px), radial-gradient(60% 80% at 80% 40%, ${veil('primary', 16)}, transparent 70%)`,
+};
+
 const THEMES = {
   electrik: {
+    rarity: { rare: '#4a8bfa', legendaire: '#ff7a59' }, shape: { panel: 20, btn: 12 },
     scheme: 'dark', motifOpacity: 0.05,
     bg: '#0a0c14', bg2: '#0e111d', surface: '#141829', surface2: '#1a2036', surface3: '#232a45', border: '#262d49', borderStrong: '#3a4470',
     text: '#eef1fb', text2: '#c7cde3', muted: '#939cbd',
@@ -49,6 +76,7 @@ const THEMES = {
     stageA: '#1d1a47', stageB: '#07080f', cbInk: '#ffd23d',
   },
   feu: {
+    shape: { panel: 22, btn: 14 },
     scheme: 'dark', motifOpacity: 0.055,
     bg: '#130a07', bg2: '#190d09', surface: '#22120d', surface2: '#2c1811', surface3: '#3b2117', border: '#47271b', borderStrong: '#70402b',
     text: '#fff3ec', text2: '#f0d2c3', muted: '#c49d8c',
@@ -57,6 +85,7 @@ const THEMES = {
     stageA: '#4d1b0a', stageB: '#0c0503', cbInk: '#ffb15c',
   },
   eau: {
+    shape: { panel: 28, btn: 18 },
     scheme: 'dark', motifOpacity: 0.055,
     bg: '#04111c', bg2: '#061624', surface: '#0a2032', surface2: '#0e2a41', surface3: '#153753', border: '#183d5e', borderStrong: '#2a6190',
     text: '#eaf7ff', text2: '#c1dff0', muted: '#88acc6',
@@ -65,6 +94,7 @@ const THEMES = {
     stageA: '#0b3d61', stageB: '#020a12', cbInk: '#6fe0ff',
   },
   plante: {
+    shape: { panel: 26, btn: 16 },
     scheme: 'dark', motifOpacity: 0.05,
     bg: '#07130c', bg2: '#091810', surface: '#0e2217', surface2: '#132c1e', surface3: '#1b3a28', border: '#1f402c', borderStrong: '#346646',
     text: '#effcf2', text2: '#c8e6d0', muted: '#8fb59c',
@@ -73,6 +103,7 @@ const THEMES = {
     stageA: '#174d2c', stageB: '#030a06', cbInk: '#b6ee6e',
   },
   psy: {
+    rarity: { ultra_rare: '#8f80ff' }, shape: { panel: 26, btn: 20 },
     scheme: 'dark', motifOpacity: 0.07,
     bg: '#120819', bg2: '#170b20', surface: '#20112c', surface2: '#2a173a', surface3: '#38204d', border: '#3f2456', borderStrong: '#633885',
     text: '#fbf0ff', text2: '#e1cbef', muted: '#b196c5',
@@ -81,6 +112,7 @@ const THEMES = {
     stageA: '#4d1867', stageB: '#0a040f', cbInk: '#ff9de4',
   },
   tenebres: {
+    rarity: { legendaire: '#ff9f43', mythique: '#d946ef' }, shape: { panel: 12, btn: 8 },
     scheme: 'dark', motifOpacity: 0.06,
     bg: '#060607', bg2: '#0a0a0c', surface: '#121215', surface2: '#19191e', surface3: '#23232a', border: '#28282f', borderStrong: '#40404c',
     text: '#f5f5f7', text2: '#d2d2da', muted: '#9a9aa9',
@@ -89,6 +121,7 @@ const THEMES = {
     stageA: '#3d0e1a', stageB: '#050506', cbInk: '#f5d54a',
   },
   dragon: {
+    rarity: { legendaire: '#ff9560' }, shape: { panel: 16, btn: 10 },
     scheme: 'dark', motifOpacity: 0.07,
     bg: '#0b0919', bg2: '#0f0c21', surface: '#17132f', surface2: '#1e193e', surface3: '#292254', border: '#2e2760', borderStrong: '#49409a',
     text: '#f1efff', text2: '#cdc8f0', muted: '#9891c7',
@@ -97,6 +130,7 @@ const THEMES = {
     stageA: '#2d2580', stageB: '#06050f', cbInk: '#f6c453',
   },
   glace: {
+    rarity: { rare: '#3b3bd1' }, shape: { panel: 12, btn: 9 },
     scheme: 'light', motifOpacity: 0.07,
     bg: '#eef6fb', bg2: '#ffffff', surface: '#ffffff', surface2: '#eaf3f9', surface3: '#d9e8f2', border: '#cfe0ec', borderStrong: '#a9c4d8',
     text: '#0c2233', text2: '#24465c', muted: '#4d6a80',
@@ -105,6 +139,7 @@ const THEMES = {
     stageA: '#134a74', stageB: '#04111c', cbInk: '#bfe6ff',
   },
   fee: {
+    rarity: { ultra_rare: '#3f51d6', mythique: '#9c1744' }, shape: { panel: 30, btn: 22 },
     scheme: 'light', motifOpacity: 0.08,
     bg: '#fdf3f8', bg2: '#ffffff', surface: '#ffffff', surface2: '#fbeaf3', surface3: '#f4d9e8', border: '#f0d3e3', borderStrong: '#dba9c6',
     text: '#33122a', text2: '#5a2a4a', muted: '#7d4f6c',
@@ -125,9 +160,30 @@ function check(theme, label, fg, bg, min) {
   }
 }
 
+/** Couleurs de rareté d'un thème : celles de son schéma (clair ou sombre), surchargées si elles se confondaient avec la marque. */
+const rarityOf = (t) => ({ ...RARITY[t.scheme], ...(t.rarity || {}) });
+
+/** Distance entre deux couleurs #rrggbb (euclidienne en RGB) : en dessous, l'œil les confond. */
+const distance = (a, b) => {
+  const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const [ra, rb] = [rgb(a), rgb(b)];
+  return Math.hypot(...ra.map((v, i) => v - rb[i]));
+};
+/** Écart minimal entre une couleur de rareté et la couleur principale ou l'accent : une rareté ne doit pas se lire comme un bouton ou un lien. */
+const MIN_RARITY_GAP = 40;
+
 for (const [id, t] of Object.entries(THEMES)) {
   const st = STATUS[t.scheme];
-  const ra = RARITY[t.scheme];
+  const ra = rarityOf(t);
+  for (const [name, color] of Object.entries(ra)) {
+    for (const [label, brand] of [['principale', t.primary], ['principale (fin)', t.primary2], ['accent', t.accent]]) {
+      const gap = distance(color, brand);
+      if (gap < MIN_RARITY_GAP) {
+        failures++;
+        console.log(`  ÉCHEC ${id} : rareté ${name} ${color} trop proche de la couleur ${label} ${brand} (écart ${gap.toFixed(0)}, minimum ${MIN_RARITY_GAP})`);
+      }
+    }
+  }
   for (const bg of [t.bg, t.bg2, t.surface, t.surface2]) {
     check(id, 'texte', t.text, bg, 7);
     check(id, 'texte secondaire', t.text2, bg, 4.5);
@@ -173,7 +229,7 @@ const motif = (id, t) => {
 
 const block = (id, t) => {
   const st = STATUS[t.scheme];
-  const ra = RARITY[t.scheme];
+  const ra = rarityOf(t);
   const dark = t.scheme === 'dark';
   const d = derived(t);
   const selector = id === 'electrik' ? `:root,\n[data-theme='${id}']` : `[data-theme='${id}']`;
@@ -205,6 +261,13 @@ const block = (id, t) => {
   --tab-active: ${dark ? t.surface3 : t.surface};
   --shadow: ${dark ? '0 12px 34px rgba(0, 0, 0, 0.42)' : '0 12px 34px rgba(24, 28, 70, 0.1)'};
   --shadow-sm: ${dark ? '0 4px 14px rgba(0, 0, 0, 0.28)' : '0 4px 14px rgba(24, 28, 70, 0.07)'};
+  --panel-r: ${t.shape.panel}px;
+  --btn-r: ${t.shape.btn}px;
+${dark ? '' : `  --lift: 0 6px 18px color-mix(in srgb, var(--text) 9%, transparent);
+  --lift-hover: 0 12px 28px color-mix(in srgb, var(--text) 14%, transparent);
+  --lift-hero: 0 10px 30px color-mix(in srgb, var(--text) 10%, transparent);
+  --press: 0 2px 0 color-mix(in srgb, var(--text) 24%, transparent);
+`}  --hero-art: ${ART[id]()};
   --stage-a: ${t.stageA};
   --stage-b: ${t.stageB};
   --cb-ink: ${t.cbInk};

@@ -544,7 +544,7 @@ label.setting { cursor: pointer; }
 /* Accueil */
 .hero {
   position: relative; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: 20px; align-items: center;
-  min-height: 460px; padding: clamp(24px, 4vw, 56px); border-radius: 28px; overflow: hidden;
+  min-height: 460px; padding: clamp(24px, 4vw, 56px); border-radius: calc(var(--panel-r, 22px) + 6px); overflow: hidden;
   background:
     radial-gradient(720px 420px at 88% 12%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 64%),
     radial-gradient(520px 380px at 70% 96%, color-mix(in srgb, var(--primary-2) 26%, transparent), transparent 66%),
@@ -1019,7 +1019,7 @@ label.setting { cursor: pointer; }
   .modal { padding: 10px; align-items: end; }
   .modal__dialog { border-radius: 20px 20px 14px 14px; }
   .modal__foot .btn { flex: 1; }
-  .hero { border-radius: 22px; }
+  .hero { border-radius: min(calc(var(--panel-r, 22px) + 6px), 24px); }
   .hero__cta .btn { flex: 1 1 100%; }
   .wallet__actions, .wallet__actions .btn { width: 100%; }
   .cd__unit { min-width: 34px; }
@@ -1480,7 +1480,7 @@ body::before {
 body::after { background-image: var(--motif), radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1.2px, transparent 1.4px); background-size: 150px 150px, 14px 14px; }
 
 /* Boutons : une touche qu'on enfonce. */
-.btn { border-width: 2px; border-color: var(--edge); border-radius: 14px; box-shadow: 0 3px 0 var(--ink); }
+.btn { border-width: 2px; border-color: var(--edge); border-radius: var(--btn-r, 14px); box-shadow: var(--press, 0 3px 0 var(--ink)); }
 .btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--ink); }
 .btn--primary { border-color: color-mix(in srgb, var(--primary-2) 55%, #000); box-shadow: 0 4px 0 color-mix(in srgb, var(--primary-2) 45%, #000); }
 .btn--primary:active { box-shadow: 0 0 0 transparent; }
@@ -1488,11 +1488,11 @@ body::after { background-image: var(--motif), radial-gradient(color-mix(in srgb,
 .btn:disabled, .btn[aria-disabled='true'] { box-shadow: none; }
 
 /* Panneaux et vignettes : des cartes posées sur la table. */
-.panel, .tile, .pack-tile, .game, .stat, .acc, .table-wrap { border-width: 2px; border-color: var(--edge); box-shadow: 0 5px 0 var(--ink); }
-.panel { border-radius: 22px; }
-.tile { border-radius: 18px; }
-@media (hover: hover) { button.tile:hover, a.tile:hover { box-shadow: 0 9px 0 var(--ink), 0 14px 30px color-mix(in srgb, var(--rc) 22%, transparent); } }
-@media (hover: hover) { .pack-tile:hover { box-shadow: 0 10px 0 var(--ink), 0 18px 40px color-mix(in srgb, var(--glow) 24%, transparent); } }
+.panel, .tile, .pack-tile, .game, .stat, .acc, .table-wrap { border-width: 2px; border-color: var(--edge); box-shadow: var(--lift, 0 5px 0 var(--ink)); }
+.panel { border-radius: var(--panel-r, 22px); }
+.tile { border-radius: calc(var(--panel-r, 22px) - 4px); }
+@media (hover: hover) { button.tile:hover, a.tile:hover { box-shadow: var(--lift-hover, 0 9px 0 var(--ink)), 0 14px 30px color-mix(in srgb, var(--rc) 22%, transparent); } }
+@media (hover: hover) { .pack-tile:hover { box-shadow: var(--lift-hover, 0 10px 0 var(--ink)), 0 18px 40px color-mix(in srgb, var(--glow) 24%, transparent); } }
 
 /* Reflet holographique au survol d'une carte. */
 .tile__stage { position: relative; overflow: hidden; border-radius: 12px; }
@@ -1507,14 +1507,14 @@ body::after { background-image: var(--motif), radial-gradient(color-mix(in srgb,
 /* Titres : une étiquette inclinée, un trait d'énergie. */
 .hero h1 { text-shadow: 0 4px 0 var(--ink); letter-spacing: -0.02em; }
 .hero h1 em { -webkit-text-stroke: 0; text-shadow: 0 4px 0 color-mix(in srgb, var(--primary-2) 40%, #000); }
-.section__head h2 { padding: 6px 14px 6px 10px; border: 2px solid var(--edge); border-radius: 12px; background: var(--surface-2); box-shadow: 0 3px 0 var(--ink); }
+.section__head h2 { padding: 6px 14px 6px 10px; border: 2px solid var(--edge); border-radius: calc(var(--btn-r, 14px) - 2px); background: var(--surface-2); box-shadow: var(--press, 0 3px 0 var(--ink)); }
 .eyebrow { display: inline-flex; padding: 5px 11px; border-radius: 999px; border: 2px solid color-mix(in srgb, var(--primary) 55%, transparent); background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.hero__chips li { border-width: 2px; border-color: var(--edge); box-shadow: 0 3px 0 var(--ink); }
+.hero__chips li { border-width: 2px; border-color: var(--edge); box-shadow: var(--press, 0 3px 0 var(--ink)); }
 .badge { border: 2px solid color-mix(in srgb, currentColor 35%, transparent); text-transform: uppercase; letter-spacing: 0.05em; }
 .tab.is-active { background: var(--primary); color: var(--on-primary) !important; box-shadow: 0 3px 0 color-mix(in srgb, var(--primary-2) 45%, #000); }
 .tab.is-active .tab__count { background: var(--on-primary); color: var(--primary); }
 .bet__chip.is-active { box-shadow: 0 3px 0 color-mix(in srgb, var(--primary-2) 45%, #000); }
-.hero { border: 2px solid var(--edge); box-shadow: 0 6px 0 var(--ink); }
+.hero { border: 2px solid var(--edge); box-shadow: var(--lift-hero, 0 6px 0 var(--ink)); }
 
 /* Essai gratuit. */
 .trial { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); align-items: center; gap: 18px; margin: 14px 0; }
