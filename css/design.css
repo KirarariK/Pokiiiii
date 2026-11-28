@@ -26,6 +26,10 @@ h1[tabindex='-1']:focus, main[tabindex='-1']:focus { outline: none; }
 
 @media (max-width: 720px) {
   html { scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+  /* La barre d'onglets grandit avec la zone de sécurité (iPhone) : ce qui flotte au-dessus la suit. */
+  .view { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .toasts { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  .selbar { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* ----------------------------------------- 2. Tiroir et recherche mobile */
@@ -130,7 +134,7 @@ html.has-nav { overflow: hidden; }
   -webkit-mask-image: linear-gradient(100deg, transparent 14%, #000 62%); mask-image: linear-gradient(100deg, transparent 14%, #000 62%);
 }
 @media (max-width: 860px) {
-  .hero::before { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 45%, transparent 85%); mask-image: linear-gradient(180deg, #000 0, #000 45%, transparent 85%); }
+  .hero::before { -webkit-mask-image: linear-gradient(180deg, #000 0, #000 28%, transparent 54%); mask-image: linear-gradient(180deg, #000 0, #000 28%, transparent 54%); }
 }
 
 /* ----------------------------------------------------- 6. Hygiène tactile */
@@ -205,6 +209,7 @@ html { -webkit-tap-highlight-color: transparent; }
 /* Posé par index.html avant le moindre script : logo et squelette de la page, remplacés dès que
    l'application est chargée. Rien d'écrit en dur côté chiffres : ce ne sont que des formes. */
 .boot { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; }
+html:not(.js) .boot { display: none; }
 .boot__sprite { position: absolute; }
 .boot i { display: block; border-radius: 12px; background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%) 0 0 / 300% 100%; animation: boot-shimmer 1.5s linear infinite; }
 .boot__side { display: none; }
@@ -255,4 +260,22 @@ html { -webkit-tap-highlight-color: transparent; }
   html:not([data-motion='off']) .empty__ico::before, html:not([data-motion='off']) .empty__ico::after { transition: transform 0.4s var(--ease); }
   html:not([data-motion='off']) .empty:hover .empty__ico::before { transform: translateX(-36px) rotate(-20deg); }
   html:not([data-motion='off']) .empty:hover .empty__ico::after { transform: translateX(36px) rotate(20deg); }
+}
+
+/* ------------------------------------------------ 10. Finitions et modes d'affichage */
+
+/* Un geste vers le bas dans une fenêtre ou le tiroir ne fait pas défiler (ni actualiser) la page derrière. */
+.modal__dialog, .modal__body, .sidebar { overscroll-behavior: contain; }
+
+/* Un pseudo trop long ne fait jamais déborder le profil. */
+.profile__id { min-width: 0; overflow-wrap: anywhere; }
+
+/* Contraste renforcé de Windows : les couleurs de thème laissent la place à celles du système. */
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight; }
+  .btn, .input, .chip-radio span, .amount span, .bet__chip { border: 2px solid ButtonText; }
+  .switch__track { border: 2px solid ButtonText; }
+  .tcg:has(> img) { background: Canvas; animation: none; }
+  .tcg > img:not(.is-loaded):not(.is-missing) { opacity: 1; }
+  .statusbar__item, .toast { border: 1px solid CanvasText; }
 }

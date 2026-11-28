@@ -17,6 +17,8 @@
     fee: '#fdf3f8',
   };
   var root = document.documentElement;
+  // Repère « JavaScript actif » : sans lui, l'écran d'attente est masqué et seul le message du <noscript> reste.
+  root.classList.add('js');
   var theme = null;
   try {
     var saved = JSON.parse(localStorage.getItem('coffreo.theme.v1') || 'null');
