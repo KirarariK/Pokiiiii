@@ -512,7 +512,7 @@ button.tile:hover, a.tile:hover { transform: translateY(-4px); border-color: col
 }
 .pack-tile__go { display: inline-flex; align-items: center; gap: 4px; font-size: 0.84rem; font-weight: 800; color: var(--muted); }
 .pack-tile:hover .pack-tile__go { color: var(--text); }
-.pack-tile > .badge { position: absolute; top: 20px; left: 20px; z-index: 1; }
+.pack-tile > .badge { position: absolute; top: 20px; left: 20px; z-index: 3; }
 
 .odds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .odds__cell { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 11px 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); border-bottom: 3px solid var(--rc); }
