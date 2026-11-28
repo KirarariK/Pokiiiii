@@ -1,0 +1,221 @@
+/* Ouverture, deuxième passe : scène plus grande, barre d'outils sur une ligne, rail des cartes
+   révélées, perspective chiffrée, revente en deux temps, récapitulatif avec la meilleure carte
+   en vedette. Chargé après app.css : il complète ou remplace quelques règles de la section 7. */
+
+/* ------------------------------------------------------------------ 1. Tailles de la scène */
+
+.opening {
+  /* Le sachet, la carte révélée et les cartes de la roulette suivent la place disponible. */
+  --pack-w: min(52vw, 280px, 33dvh);
+  --card-w: min(58vw, 236px, 27.5dvh);
+  --reel-tile: clamp(116px, 14vw, 196px);
+}
+@media (min-width: 1000px) and (min-height: 620px) {
+  .opening {
+    --pack-w: min(24vw, 330px, 38dvh);
+    --card-w: min(34vw, 440px, 40dvh);
+  }
+}
+.opening__pack { width: var(--pack-w); }
+.opening__card { width: var(--card-w); }
+.opening__ring { width: calc(var(--card-w) * 1.2); height: calc(var(--card-w) * 1.2); }
+.reel__tile { width: var(--reel-tile); }
+/* Une hauteur de scène unique pour tous les temps de l'ouverture : rien ne saute entre le sachet, la roulette et la carte. */
+.opening__stage { min-height: calc(var(--card-w) * 1.4 + 28px); }
+
+/* ------------------------------------------------------------------ 2. Barre d'outils */
+
+.opening__bar { flex-wrap: nowrap; gap: 8px; min-height: 40px; }
+.opening__title { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: 10px; }
+.opening__title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opening__title span { white-space: nowrap; }
+.opening__tools { flex: none; }
+.opening__tool .ico { flex: none; }
+.opening__tool[aria-pressed='true'] { --btn-bg: color-mix(in srgb, var(--primary) 26%, transparent); --btn-bd: color-mix(in srgb, var(--primary) 70%, transparent); }
+.opening__skipspin { position: absolute; z-index: 6; bottom: 4px; left: 50%; translate: -50% 0; }
+
+/* ------------------------------------------------------------------ 3. Résultat d'une carte */
+
+.opening__result { gap: 8px; }
+.opening__info { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.opening__name { margin: 0; overflow-wrap: anywhere; }
+/* Titres qui reçoivent le focus par programme (jamais dans l'ordre de tabulation) : pas d'anneau, la suite du clavier est sur les boutons. */
+.opening__name:focus, .opening [data-anchor]:focus, .summary [data-focus]:focus { outline: none; }
+.opening__value { margin-top: 2px; }
+.opening__ratio { margin: 0; font-family: var(--font-display); font-size: clamp(1rem, 2vw, 1.25rem); font-weight: 700; color: var(--text-2); }
+.opening__ratio strong { font-size: clamp(1.6rem, 3.6vw, 2.3rem); font-weight: 800; color: var(--rc); font-variant-numeric: tabular-nums; }
+.opening__gap { margin: 0; max-width: 46ch; font-size: 0.9rem; line-height: 1.4; color: var(--text-2); text-wrap: balance; }
+.opening__gap.pos { color: color-mix(in srgb, var(--success) 70%, #fff); font-weight: 700; }
+.opening__record {
+  display: inline-flex; align-items: center; gap: 7px; margin: 2px 0 0; padding: 5px 13px; border-radius: 999px;
+  font-size: 0.86rem; font-weight: 800; text-align: left;
+  background: color-mix(in srgb, var(--rc) 18%, transparent); border: 1px solid color-mix(in srgb, var(--rc) 60%, transparent);
+}
+/* Mini-bilan d'une carte unique : une seule ligne, « Pack payé 28,00 € · Cote 21,79 € · Rachat 19,61 € ». */
+.opening__bilan { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin: 2px 0 0; font-size: 0.86rem; }
+.opening__bilan > div { display: inline-flex; align-items: baseline; gap: 5px; }
+.opening__bilan dt { color: var(--muted); }
+.opening__bilan dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.opening__actions .btn { min-width: 0; }
+.opening__actions .is-done { opacity: 0.85; }
+.opening__why { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+/* Revente en deux temps : le bouton armé change de ton, et une phrase dit ce qui va se passer. */
+.opening .btn.is-armed, .summary .btn.is-armed, .modal .btn.is-armed {
+  --btn-bg: color-mix(in srgb, var(--primary) 30%, transparent); --btn-bd: var(--primary); --btn-fg: #fff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+.summary .btn.is-armed { --btn-fg: var(--text); }
+.opening__arm { margin: 0; max-width: 46ch; font-size: 0.86rem; color: var(--text-2); text-align: center; }
+.opening__arm:empty { display: block; height: 0; margin: -4px 0 0; }
+.summary .opening__arm { color: var(--muted); }
+.opening__arm--page:empty { margin: -12px 0 0; }
+
+/* Ligne de garantie de rachat : l'icône et la phrase, la virgule reste collée au mot. */
+.lock { align-items: flex-start; text-align: left; }
+.lock > .ico { margin-top: 0.12em; flex: none; }
+.opening .lock { justify-content: center; text-align: center; align-items: center; max-width: 52ch; }
+.lock__time { font-weight: 800; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------ 4. Rail des cartes */
+
+.rail {
+  position: relative; z-index: 5; display: flex; justify-content: safe center; gap: 8px; width: 100%; max-width: 100%;
+  margin: 0; padding: 6px 4px 8px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin;
+}
+.rail__slot { flex: none; width: clamp(48px, 6.4vw, 70px); scroll-snap-align: center; }
+.rail__empty {
+  display: grid; place-items: center; aspect-ratio: 245 / 342; border-radius: 7px; font-size: 0.8rem; font-weight: 800;
+  color: color-mix(in srgb, var(--muted) 85%, transparent); border: 1.5px dashed rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.03);
+}
+.rail__btn { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; text-align: center; }
+.rail__btn img {
+  width: 100%; height: auto; aspect-ratio: 245 / 342; border-radius: 6px; background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc) 85%, transparent), 0 0 14px color-mix(in srgb, var(--rc) 38%, transparent);
+}
+.rail__btn:hover img { translate: 0 -2px; }
+.rail__val { display: block; margin-top: 4px; font-size: 0.7rem; font-weight: 800; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rail__tag {
+  position: absolute; left: 50%; top: 38%; translate: -50% 0; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px;
+  border-radius: 999px; font-size: 0.6rem; font-weight: 800; white-space: nowrap; color: #fff; background: rgba(8, 10, 20, 0.82); border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.rail__slot[data-state='vendue'] img { opacity: 0.45; filter: grayscale(0.6); }
+.rail__slot.is-new { animation: rail-pop 0.5s var(--delay, 0ms) var(--ease) both; }
+@keyframes rail-pop { from { opacity: 0; transform: translateY(10px) scale(0.6); } 60% { transform: translateY(-2px) scale(1.08); } to { opacity: 1; transform: none; } }
+/* Miniature en vol vers sa case : copie de la carte de la roulette. */
+.opening .rail__ghost.reel__tile { position: absolute; z-index: 8; margin: 0; pointer-events: none; transform-origin: 0 0; opacity: 1 !important; filter: none !important; animation: none !important; transition: none; }
+
+/* ------------------------------------------------------------------ 5. Retour haptique : repli visuel */
+
+.opening__stage.is-shaking { animation: stage-shake 0.28s linear both; }
+@keyframes stage-shake {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -5px 2px; }
+  30% { translate: 5px -2px; }
+  45% { translate: -4px -1px; }
+  60% { translate: 4px 1px; }
+  80% { translate: -2px 0; }
+}
+
+/* ------------------------------------------------------------------ 6. Écran large : la carte à gauche, ses chiffres à droite */
+
+@media (min-width: 1000px) and (min-height: 620px) {
+  .opening[data-phase='revealed'] {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'bar bar' 'stage result' 'rail rail';
+    grid-template-rows: auto minmax(0, 1fr) auto; column-gap: clamp(24px, 4vw, 64px); row-gap: 10px; align-items: center; justify-items: stretch;
+  }
+  .opening[data-phase='revealed'] .opening__bar { grid-area: bar; }
+  .opening[data-phase='revealed'] .opening__stage { grid-area: stage; min-width: 0; }
+  .opening[data-phase='revealed'] .opening__result { grid-area: result; align-items: flex-start; text-align: left; max-width: 520px; }
+  .opening[data-phase='revealed'] .rail { grid-area: rail; }
+  .opening[data-phase='revealed'] .opening__info { align-items: flex-start; }
+  .opening[data-phase='revealed'] .opening__value { align-items: flex-start; }
+  .opening[data-phase='revealed'] .opening__actions { justify-content: flex-start; }
+  .opening[data-phase='revealed'] .opening__arm, .opening[data-phase='revealed'] .opening__gap { text-align: left; }
+  .opening[data-phase='revealed'] .opening__bilan { justify-content: flex-start; }
+  .opening[data-phase='revealed'] .opening .lock, .opening[data-phase='revealed'] .lock { justify-content: flex-start; text-align: left; }
+  .opening[data-phase='revealed'] .opening__kept { justify-content: flex-start; }
+}
+
+/* ------------------------------------------------------------------ 7. Téléphone : tout tient sans défiler */
+
+@media (max-width: 720px) {
+  /* Bannière de démonstration : une seule ligne pendant l'ouverture (le texte complet reste en dehors de la scène). */
+  .is-immersive .demo-bar { justify-content: flex-start; padding: 3px 12px; font-size: 0.68rem; line-height: 1.35; text-align: left; }
+  .is-immersive .demo-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .is-immersive .view { padding-top: 10px; }
+
+  .opening { gap: 6px; padding: 10px 12px 12px; }
+  .opening__bar { min-height: 38px; }
+  .opening__title strong { font-size: 0.98rem; }
+  .opening__tool:not(.opening__tool--skip) { width: 40px; min-width: 40px; padding: 0; }
+  .opening__tool:not(.opening__tool--skip) .opening__tool-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .opening__tool--skip { padding: 0 10px; }
+  /* Pendant une ouverture de plusieurs packs, la place va à « Carte 3 / 10 » : le nom du pack est sur le sachet. */
+  .opening[data-multi] .opening__title strong { display: none; }
+  .opening__stage { min-height: calc(var(--card-w) * 1.4 + 18px); }
+  .opening__hint { font-size: 0.9rem; }
+
+  .opening__result { gap: 6px; }
+  .opening__name { font-size: 1.2rem; line-height: 1.15; }
+  .opening__meta { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.84rem; }
+  .opening__value { font-size: 1.6rem; line-height: 1.05; }
+  .opening__gap { font-size: 0.86rem; line-height: 1.3; }
+  .opening__ratio strong { font-size: 1.6rem; }
+  .opening__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 4px; }
+  .opening__actions .btn { flex: initial; width: 100%; padding-inline: 8px; font-size: 0.92rem; }
+  .opening__actions > :last-child { grid-column: 1 / -1; }
+  .opening__bilan { gap: 2px 16px; }
+  .rail { padding-top: 2px; }
+  .rail__slot { width: 46px; }
+}
+
+/* ------------------------------------------------------------------ 8. Récapitulatif */
+
+.best {
+  display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr); align-items: center; gap: clamp(18px, 4vw, 40px);
+  padding: clamp(16px, 3vw, 28px); border-radius: var(--radius-lg, 22px);
+  background: radial-gradient(520px 320px at 20% 40%, color-mix(in srgb, var(--rc) 24%, var(--surface)), var(--surface) 70%);
+  border: 1px solid color-mix(in srgb, var(--rc) 55%, var(--border));
+  box-shadow: 0 0 46px -12px color-mix(in srgb, var(--rc) 60%, transparent);
+}
+.best__art { width: 100%; max-width: 250px; justify-self: center; }
+.best__art .tcg { box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc) 75%, transparent), 0 0 38px 2px color-mix(in srgb, var(--rc) 40%, transparent), 0 18px 40px rgba(0, 0, 0, 0.4); }
+.best__info { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.best__eyebrow { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 0.82rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.best__name { margin: 0; font-size: clamp(1.4rem, 3vw, 2.1rem); overflow-wrap: anywhere; }
+.best__meta { margin: 0; color: var(--muted); font-weight: 700; }
+.best__value { display: flex; flex-direction: column; margin: 0; font-family: var(--font-display); font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 800; line-height: 1.1; color: var(--rc); font-variant-numeric: tabular-nums; }
+.best__value small { font-family: var(--font-body); font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+.best__ratio { margin: 0; color: var(--text-2); }
+.best__ratio strong { font-size: 1.35rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.best__action { margin-top: 4px; }
+.best__action .btn { width: auto; }
+.bilan { display: flex; flex-direction: column; gap: 8px; }
+.bilan__title { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 1.02rem; }
+.bilan .kv dd { text-align: right; }
+@media (max-width: 720px) {
+  .best { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .best__art { max-width: min(58vw, 230px); }
+  .best__info { align-items: center; }
+  .bilan .kv > div { flex-direction: column; gap: 2px; }
+  .bilan .kv dd { text-align: left; }
+}
+
+/* ------------------------------------------------------------------ 9. Carte du rail, rouverte */
+
+.railcard { display: grid; grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.railcard__info { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.railcard__info .kv { width: 100%; }
+.railcard .opening__gap { color: var(--text-2); text-align: left; }
+.railcard .opening__gap.pos { color: var(--success); }
+.opening__arm--modal { color: var(--text-2); text-align: left; }
+@media (max-width: 420px) { .railcard { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); gap: 12px; } }
+
+/* ------------------------------------------------------------------ 10. Mouvement réduit */
+
+@media (prefers-reduced-motion: reduce) {
+  .rail__slot.is-new, .opening__stage.is-shaking { animation: none; }
+  .rail { scroll-behavior: auto; }
+}
+html[data-motion='off'] .rail__slot.is-new, html[data-motion='off'] .opening__stage.is-shaking { animation: none; }

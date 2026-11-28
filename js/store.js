@@ -83,8 +83,11 @@ function fresh() {
     giveaways: {}, // { [id]: { joined, followed, tickets, period } }
     /** pending : relèvement ou retrait de limite demandé, qui ne prend effet qu'à l'échéance `from`. */
     limits: { daily: null, pauseUntil: 0, pending: null },
-    /** instant : le joueur a déjà accepté l'ouverture immédiate, on n'affiche plus la confirmation d'achat. */
-    settings: { sound: true, motion: true, fast: false, realityCheck: 30, instant: false },
+    /**
+     * instant : le joueur a déjà accepté l'ouverture immédiate, on n'affiche plus la confirmation d'achat.
+     * chain : ouverture en chaîne dès 5 packs (les cartes banales défilent seules) ; haptics : vibrations à la révélation.
+     */
+    settings: { sound: true, motion: true, fast: false, realityCheck: 30, instant: false, chain: true, haptics: true },
     fair: { ...freshSeeds(), archive: [] },
     rolls: [], // journal des tirages (voir logRoll)
   };
@@ -127,6 +130,8 @@ function load() {
       settings: { ...base.settings, ...data.settings },
     };
     merged.cards = cleanOwnedCards(merged.cards);
+    // Réglages d'ouverture ajoutés après coup : une valeur illisible reprend le défaut.
+    for (const key of ['chain', 'haptics']) if (typeof merged.settings[key] !== 'boolean') merged.settings[key] = base.settings[key];
     const objects = (list) => list.filter((x) => x && typeof x === 'object');
     merged.tx = objects(merged.tx);
     merged.rolls = objects(merged.rolls);

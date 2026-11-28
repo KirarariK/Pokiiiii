@@ -1,11 +1,52 @@
-// Effets : inclinaison 3D des cartes, sons synthétisés, particules.
+// Effets : inclinaison 3D des cartes, sons synthétisés, particules, retour haptique.
 // Tout respecte le réglage « animations » et la préférence système
-// « réduire les animations ».
+// « réduire les animations » ; les vibrations ont en plus leur propre réglage.
 
 import { getState } from '../store.js';
 
 export const motionOk = () =>
   getState().settings.motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ----------------------------------------------------------------- haptique */
+
+/**
+ * Motifs de vibration (ms) à la révélation d'une carte qui REMBOURSE son pack, selon son rang de
+ * rareté. Rien pour une carte qui ne rembourse pas : on ne fait pas vibrer un résultat décevant.
+ */
+export const HAPTIC_REVEAL = {
+  3: [20, 40, 30],
+  4: [30, 40, 30, 40, 60],
+  5: [40, 50, 40, 50, 40, 50, 120],
+};
+
+/** Retour haptique voulu ? Le réglage « Vibrations » et le mouvement réduit (système ou réglage) le coupent. */
+export const hapticsOn = () => getState().settings.haptics !== false && motionOk();
+
+/** Le navigateur sait-il faire vibrer l'appareil ? (Pas Safari sur iPhone.) */
+export const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
+/** Fait vibrer l'appareil si le joueur l'accepte. Retourne vrai si une vibration a été demandée. */
+export function haptic(pattern) {
+  if (!hapticsOn() || !canVibrate()) return false;
+  try {
+    return navigator.vibrate(pattern);
+  } catch {
+    return false; // Pas de vibreur : rien à faire.
+  }
+}
+
+/**
+ * Repli visuel pour les téléphones qui ne vibrent pas (iPhone) : une courte secousse de l'élément.
+ * Réservé aux écrans tactiles, coupé avec le retour haptique et le mouvement réduit.
+ */
+export function shake(el, ms = 280) {
+  if (!el || canVibrate() || !hapticsOn() || !window.matchMedia('(hover: none) and (pointer: coarse)').matches) return false;
+  el.classList.remove('is-shaking');
+  void el.offsetWidth; // relance l'animation si elle tournait déjà
+  el.classList.add('is-shaking');
+  setTimeout(() => el.classList.remove('is-shaking'), ms + 40);
+  return true;
+}
 
 /* ------------------------------------------------------------- inclinaison */
 
