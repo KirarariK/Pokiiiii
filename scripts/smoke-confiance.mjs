@@ -8,10 +8,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { packAvailable, packTable } from '../js/catalog.js';
+import { BADGES } from '../js/data/badges.js';
+import { CHANGELOG, lastReturnChange, returnChanges, rulesFingerprint } from '../js/data/changelog.js';
 import { PACKS } from '../js/data/packs.js';
 import { TEST_VECTOR, TICKETS, digestToTicket, formatProof, merkleProof, merkleTree, merkleVerify, sha256Hex, tableProof, ticketFor } from '../js/fair.js';
 import { buildJournal, checkRoll } from '../js/fair-check.js';
-import { STORAGE_KEY } from '../js/config.js';
+import { RULES, STORAGE_KEY } from '../js/config.js';
 import * as store from '../js/store.js';
 
 const VERIFY = fileURLPath('../assets/verify.mjs');
@@ -196,4 +198,39 @@ export default async function run(check) {
     check(!('proof' in r0.outcome) && !('value' in r0.outcome) && !('check' in r1) && r2.check?.ok === false && reloaded.getState().rolls.length === saved.rolls.length, 'chargement : preuve, cote ou contrôle mal formés écartés, le journal reste entier');
     store.resetDemo();
   }
+
+  changelogChecks(check);
+}
+
+/** Registre des règles : aucune règle ne change sans entrée datée (garde-fou), et les chiffres du registre sont ceux du code. */
+function changelogChecks(check) {
+  console.log('\nConfiance : registre des règles et des retours');
+  const ids = CHANGELOG.map((e) => e.id);
+  check(CHANGELOG.length >= 5 && new Set(ids).size === ids.length, `registre : ${CHANGELOG.length} entrées, identifiants uniques`);
+  check(CHANGELOG.every((e, i) => /^\d{4}-\d{2}-\d{2}$/.test(e.date) && !Number.isNaN(Date.parse(e.date)) && (i === 0 || e.date <= CHANGELOG[i - 1].date)), 'registre : dates valables, du plus récent au plus ancien');
+  check(CHANGELOG.every((e) => e.title && e.details?.length && ['retour', 'regle', 'equite', 'transparence'].includes(e.kind)), 'registre : chaque entrée a un titre, un type et ce qui change');
+  check(CHANGELOG.filter((e) => e.fingerprint).length === 1 && Boolean(CHANGELOG[0].fingerprint), 'registre : seule la dernière entrée porte une empreinte');
+  check(rulesFingerprint() === CHANGELOG[0].fingerprint, `registre : les règles en vigueur (${rulesFingerprint().slice(0, 12)}…) sont celles de la dernière entrée — sinon publier le changement (node scripts/rules-fingerprint.mjs)`);
+
+  // Les retours du registre sont ceux du code : l'entrée la plus récente qui en parle donne les cibles actuelles.
+  const lastReturns = CHANGELOG.find((e) => e.retours);
+  check(PACKS.every((p) => lastReturns.retours[p.slug]?.[1] === p.target), `registre : les retours de « ${lastReturns.title} » sont les cibles des ${PACKS.length} packs`);
+  check(CHANGELOG.every((e) => !e.retours || Object.entries(e.retours).every(([slug, [from, to]]) => PACKS.some((p) => p.slug === slug) && to > 0 && to < 1 && (from === null || (from > 0 && from < 1)))), 'registre : retours avant et après cohérents (entre 0 et 100 %, packs connus)');
+  // Chaînage : l'« avant » d'une entrée est l'« après » de la précédente pour le même pack.
+  const withReturns = CHANGELOG.filter((e) => e.retours);
+  check(withReturns.every((e, i) => i === withReturns.length - 1 || Object.entries(e.retours).every(([slug, [from]]) => from === withReturns[i + 1].retours[slug]?.[1])), 'registre : chaque « avant » est l’« après » de l’entrée précédente');
+
+  // Le garde-fou réagit : toucher une cible, un taux, une marge ou un barème change l'empreinte.
+  const base = rulesFingerprint();
+  const touch = (obj, key, delta) => {
+    const was = obj[key];
+    obj[key] = typeof was === 'number' ? was + delta : was;
+    const changed = rulesFingerprint() !== base;
+    obj[key] = was;
+    return changed;
+  };
+  check(touch(PACKS[0], 'target', 0.01) && touch(RULES, 'buybackRate', 0.01) && touch(RULES, 'buybackLaterRate', -0.01) && touch(RULES.evolution, 'edgeMin', 0.01) && touch(RULES.bonus, 'wagering', 1) && touch(RULES.cashback.wheel[0], 1, 1000) && touch(BADGES[0], 'cashback', 0.01), "garde-fou : une cible, un taux de rachat, la marge d'Évolution, le bonus, la roue ou le cashback modifiés changent l'empreinte");
+  check(rulesFingerprint() === base, 'garde-fou : les valeurs sont restituées après l’essai');
+  const change = lastReturnChange('rosee');
+  check(change?.from === 0.83 && change.to === 0.76 && returnChanges('rosee').length >= 4, 'registre : dernier changement du retour du Pack Rosée lu depuis le registre (83 % → 76 %)');
 }

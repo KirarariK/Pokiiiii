@@ -33,6 +33,25 @@
 .journal__date { display: block; margin-top: 2px; font-weight: 500; }
 .table--roots .root { display: inline; font-size: 0.8rem; }
 
+/* ------------------------------------------------- registre des règles */
+
+.chg { display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--border-strong); margin-left: 6px; }
+.chg__item { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 20px 20px; }
+.chg__item::before { content: ''; position: absolute; left: -7px; top: 8px; width: 12px; height: 12px; border-radius: 50%; background: var(--primary); border: 2px solid var(--surface); }
+.chg__item:last-child { padding-bottom: 4px; }
+.chg__head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.86rem; font-weight: 800; color: var(--muted); }
+.chg__item h3 { font-size: 1.02rem; }
+.chg__details { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; font-size: 0.92rem; color: var(--text-2); }
+.chg__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chg__chip { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+
+/* Bandeau « les règles ont changé » : dans le flux, entre la barre haute et la page, il ne cache rien. */
+.notice { display: flex; align-items: center; gap: 12px; margin: 12px clamp(14px, 3vw, 28px) 0; padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; background: color-mix(in srgb, var(--warning) 13%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent); color: var(--text-2); }
+.notice .ico { flex: none; color: var(--warning); }
+.notice p { flex: 1; min-width: 0; }
+.notice a { text-decoration: underline; text-underline-offset: 2px; }
+.notice .btn { flex: none; }
+
 /* --------------------------------------------------------- reçu de tirage */
 
 .receipt__summary { flex-direction: row; align-items: center; gap: clamp(14px, 3vw, 28px); flex-wrap: wrap; }

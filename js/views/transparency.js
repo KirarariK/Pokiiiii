@@ -10,6 +10,7 @@ import { PACKS } from '../data/packs.js';
 import { dateFr, esc, eur, num, pct, pctFine } from '../format.js';
 import { icon } from '../icons.js';
 import { note, pageHead } from '../ui/blocks.js';
+import { changelogPanel } from '../ui/changelog-view.js';
 
 const percent = (x) => `${Math.round(x * 100)} %`;
 
@@ -69,6 +70,8 @@ export default {
       ${note("Une moyenne ne dit rien d'un tirage isolé : la plupart des cartes sortent dans les premiers paliers, et les gros lots sont rares. Ne compte jamais sur un pack pour te refaire.", 'warn')}
     </section>
 
+    ${changelogPanel()}
+
     <section class="panel panel--pad prose">
       <h2>${icon('chevrons-up', { size: 22 })}Les autres jeux et avantages</h2>
       <ul>
@@ -120,5 +123,10 @@ export default {
         <li>Si le jeu devient un problème pour toi ou un proche : <strong>Joueurs Info Service, 09 74 75 13 13</strong> (appel non surtaxé).</li>
       </ul>
     </section>`;
+  },
+  mount(root, { query }) {
+    // Arrivée depuis un lien « Historique des règles » : la page s'ouvre sur le registre.
+    if (query.historique) requestAnimationFrame(() => document.getElementById('historique-title')?.scrollIntoView({ block: 'start' }));
+    return null;
   },
 };

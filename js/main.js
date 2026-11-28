@@ -4,6 +4,7 @@ import { BRAND } from './config.js';
 import { getState, isLoggedIn, logout, subscribe } from './store.js';
 import { applyTheme, currentTheme, openThemeChooser, savedTheme } from './theme.js';
 import { refreshCountdowns, startCountdowns } from './ui/countdown.js';
+import { startChangelogNotice } from './ui/changelog-view.js';
 import { closeModal, toast } from './ui/modal.js';
 import { startRealityCheck } from './ui/reality-check.js';
 import { paintDailyDot, renderAccount, renderShell, setActiveNav } from './ui/shell.js';
@@ -282,6 +283,7 @@ function boot() {
   window.addEventListener('hashchange', () => render());
   startCountdowns();
   startRealityCheck();
+  startChangelogNotice();
   render();
 
   // Première visite sur cet appareil : on propose le choix du thème, une seule fois.

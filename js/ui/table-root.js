@@ -3,6 +3,7 @@
 
 import { packTable } from '../catalog.js';
 import { esc } from '../format.js';
+import { returnChangeNote } from './changelog-view.js';
 
 /** Paragraphe « version + racine » de la table du moment, avec la racine complète à la demande. */
 export function tableRootNote(pack) {
@@ -11,5 +12,6 @@ export function tableRootNote(pack) {
   return `<div class="muted small table-root" data-table-root data-root="${esc(table.digest)}">
     <p>Table du coffre en direct : elle change à chaque carte qui entre ou sort. Version <code>${esc(table.version)}</code>. L'achat se fait sur la table que tu vois : si elle change avant ton clic, il est refusé.</p>
     <details class="proof"><summary>Racine complète de la table</summary><code class="proof__path">${esc(table.digest)}</code><a href="#/equite?spec=1">Comment la vérifier</a></details>
+    ${returnChangeNote(pack.slug)}
   </div>`;
 }
