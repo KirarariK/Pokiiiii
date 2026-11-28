@@ -484,6 +484,8 @@ check(THEMES.every((t) => CARDS.some((c) => (!t.match.types || t.match.types.inc
 
 console.log('\nOuverture');
 await (await import('./opening-check.mjs')).run(check);
+// Lot « accueil » : chiffres de résultat des packs, meilleure chance d'une carte, typographie (scripts/smoke-accueil.mjs).
+(await import('./smoke-accueil.mjs')).default(check);
 
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);
