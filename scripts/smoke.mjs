@@ -203,7 +203,7 @@ console.log('\nModèle économique (hypothèses par défaut)');
   check(Math.abs(sim.mean - m.result) / m.contribution < 0.05, `simulation cohérente avec le calcul (${euros(sim.mean)} en moyenne, mauvais mois ${euros(sim.low)})`);
   check(sim.lossRisk < 0.05, `mois type : ${(sim.lossRisk * 100).toFixed(1)} % de mois déficitaires sur ${sim.runs} simulés`);
   const lv = levers(DEFAULTS);
-  check(lv.every((l) => l.gain > 0) && lv[0].key === 'cost', `leviers : ${lv.map((l) => `${l.key} +${euros(l.gain)}`).join(', ')}`);
+  check(lv.every((l) => l.gain > 0), `leviers : ${lv.map((l) => `${l.key} +${euros(l.gain)}`).join(', ')}`);
   check(expectedMonth({ ...DEFAULTS, vat: 0 }).result > m.result && expectedMonth({ ...DEFAULTS, cost: 1 }).result < m.result && expectedMonth({ ...DEFAULTS, rtpShift: -0.01 }).result < m.result, 'le modèle réagit dans le bon sens à la TVA, au prix des cartes et au retour des packs');
 }
 

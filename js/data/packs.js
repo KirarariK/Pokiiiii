@@ -46,7 +46,7 @@ export const PACKS = [
     price: 8_00,
     theme: 'glacier',
     tagline: 'Le premier pas',
-    target: 0.87,
+    target: 0.83,
     tiers: tiers([3, 5], [6, 9], [10, 17], [18, 34], [35, 79], [80, 300]),
   },
   {
@@ -57,7 +57,7 @@ export const PACKS = [
     theme: 'prisme',
     tagline: 'Évoli et ses huit évolutions',
     filter: { names: /(Eevee|Vaporeon|Jolteon|Flareon|Espeon|Umbreon|Leafeon|Glaceon|Sylveon)/ },
-    target: 0.88,
+    target: 0.84,
     tiers: tiers([5, 8], [9, 17], [18, 37], [38, 79], [80, 159], [160, 650]),
   },
   {
@@ -67,7 +67,7 @@ export const PACKS = [
     price: 28_00,
     theme: 'orage',
     tagline: 'Le juste milieu',
-    target: 0.89,
+    target: 0.85,
     tiers: tiers([11, 17], [18, 29], [30, 54], [55, 109], [110, 259], [260, 550]),
   },
   {
@@ -78,7 +78,7 @@ export const PACKS = [
     theme: 'millesime',
     tagline: 'Les séries de 1999 à 2002',
     filter: { sets: ['base1', 'base2', 'base3', 'base5', 'gym1', 'gym2', 'neo1', 'neo2', 'neo3', 'neo4'] },
-    target: 0.88,
+    target: 0.84,
     tiers: tiers([12, 19], [20, 34], [35, 64], [65, 129], [130, 259], [260, 700]),
   },
   {
@@ -92,7 +92,7 @@ export const PACKS = [
     /** Chaque pack ouvert donne un ticket pour ce giveaway. */
     giveaway: 'brasier',
     filter: { types: ['Fire'] },
-    target: 0.86,
+    target: 0.82,
     tiers: tiers([18, 27], [28, 54], [55, 109], [110, 219], [220, 349], [350, 700]),
   },
   {
@@ -102,7 +102,7 @@ export const PACKS = [
     price: 60_00,
     theme: 'jungle',
     tagline: 'Sélection resserrée',
-    target: 0.89,
+    target: 0.85,
     tiers: tiers([24, 35], [36, 59], [60, 99], [100, 179], [180, 349], [350, 750]),
   },
   {
@@ -112,7 +112,7 @@ export const PACKS = [
     price: 120_00,
     theme: 'zenith',
     tagline: 'Pour viser haut',
-    target: 0.89,
+    target: 0.85,
     tiers: tiers([48, 71], [72, 119], [120, 189], [190, 319], [320, 549], [550, 1200]),
   },
   {
@@ -122,7 +122,7 @@ export const PACKS = [
     price: 300_00,
     theme: 'joyau',
     tagline: 'Les plus grosses cartes du coffre',
-    target: 0.9,
+    target: 0.86,
     tiers: tiers([120, 179], [180, 259], [260, 379], [380, 549], [550, 799], [800, 1600]),
   },
 ];
