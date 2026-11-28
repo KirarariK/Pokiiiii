@@ -1,0 +1,77 @@
+/* ==========================================================================
+   Coffreo — lot « confiance » : équité vérifiable, reçus de tirage, journal,
+   registre des règles, jeu responsable, page « Règles du jeu ».
+   Les couleurs viennent des variables du thème (css/themes.css).
+   ========================================================================== */
+
+/* ------------------------------------------------------------ généralités */
+
+/* Les empreintes, graines et racines sont longues : elles passent à la ligne au lieu de faire défiler la page. */
+.receipt__facts code, .vector code, .root, .cmd code, .seeds code, .verify code, .proof__path { overflow-wrap: anywhere; word-break: break-all; }
+.steps { display: flex; flex-direction: column; gap: 8px; padding-left: 22px; margin: 10px 0; list-style: decimal; }
+.steps li::marker { color: var(--muted); font-weight: 800; }
+
+/* Commande à copier : le texte à gauche, le bouton à droite (sous le texte sur petit écran). */
+.cmd { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; padding: 0; border: 0; background: none; white-space: pre-wrap; font-size: 0.82rem; line-height: 1.5; }
+.cmd .btn { flex: none; }
+
+.proof summary { cursor: pointer; font-weight: 700; color: var(--accent-text, var(--accent)); }
+.proof__path { display: block; margin-top: 8px; white-space: pre-wrap; font-size: 0.74rem; line-height: 1.6; }
+
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.cols h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 1rem; }
+.cols ul { display: flex; flex-direction: column; gap: 7px; padding-left: 20px; list-style: disc; font-size: 0.92rem; }
+.cols li::marker { color: var(--muted); }
+
+.spec__actions, .journal__actions, .receipt__actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.vector dd { font-weight: 500; }
+
+/* -------------------------------------------------------------- journal */
+
+.table--journal tbody th a { font-weight: 800; }
+.journal__date { display: block; margin-top: 2px; font-weight: 500; }
+.table--roots .root { display: inline; font-size: 0.8rem; }
+
+/* --------------------------------------------------------- reçu de tirage */
+
+.receipt__summary { flex-direction: row; align-items: center; gap: clamp(14px, 3vw, 28px); flex-wrap: wrap; }
+.receipt__summary .receipt__kv { flex: 1 1 260px; min-width: 0; }
+.receipt__card { display: flex; align-items: center; gap: 14px; flex: 0 1 320px; min-width: 0; }
+.receipt__card .tcg { flex: none; width: 96px; }
+.receipt__card .tcg img { width: 100%; height: auto; }
+.receipt__name { font-weight: 800; font-size: 1.05rem; margin: 6px 0 2px; }
+
+.receipt__status { border-left: 5px solid var(--border-strong); }
+.receipt__status--ok { border-left-color: var(--success); }
+.receipt__status--bad { border-left-color: var(--danger); }
+.receipt__status--pending { border-left-color: var(--warning); }
+.receipt__status h2 { display: inline-flex; align-items: center; gap: 10px; }
+.receipt__status--ok h2 .ico { color: var(--success); }
+.receipt__status--bad h2 .ico { color: var(--danger); }
+.receipt__status--pending h2 .ico { color: var(--warning); }
+.receipt__status h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 6px; }
+
+.checks { display: flex; flex-direction: column; gap: 12px; }
+.checks__item { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.checks__item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.checks__item .ico { margin-top: 2px; flex: none; }
+
+.receipt__nav { display: flex; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 720px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .receipt__summary { flex-direction: column; align-items: stretch; }
+  .receipt__summary .receipt__kv, .receipt__card { flex: none; }
+  .cmd { flex-direction: column; }
+  .cmd .btn { align-self: flex-end; }
+  .journal__actions .btn, .receipt__actions .btn, .spec__actions .btn { flex: 1 1 100%; justify-content: center; }
+  /* Une ligne du journal est une carte : « Conforme » et « Reçu » restent sous le pouce, sans défilement. */
+  .table--journal td[data-label='Vérification'] { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .table--journal td[data-label='Vérification']::before { flex-basis: 100%; }
+  .table--roots td[data-label='Racine'] { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt__status { transition: none; }
+}

@@ -1,7 +1,7 @@
 // Page d'un pack : visuel, répartitions, achat, plus grosses cartes, dernières ouvertures.
 
 import { RULES } from '../config.js';
-import { cardRef, dropTable, expectedValue, packAvailable, packReturn, profitChance, refundChance, tableVersion, topHits } from '../catalog.js';
+import { cardRef, dropTable, expectedValue, packAvailable, packReturn, profitChance, refundChance, topHits } from '../catalog.js';
 import { recentOpenings } from '../data/community.js';
 import { giveawayById, isActive } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
@@ -16,6 +16,7 @@ import { countdownInline } from '../ui/countdown.js';
 import { attachTilt, sfx } from '../ui/effects.js';
 import { confirmDialog, toast } from '../ui/modal.js';
 import { packArt, themeGlow } from '../ui/pack-art.js';
+import { tableRootNote } from '../ui/table-root.js';
 import { openTopup } from '../ui/topup.js';
 
 /** Nombre de lignes de la table de tirage affichées avant « tout afficher ». */
@@ -209,7 +210,7 @@ export default {
 
     <section class="section panel panel--pad">
       ${sectionHead(`Contenu du pack · ${num(drops.length)} cartes différentes`, { iconName: 'list' })}
-      <p class="muted small">Table du coffre en direct : elle change à chaque carte qui entre ou sort. Version <code>${tableVersion(pack)}</code></p>
+      ${tableRootNote(pack)}
       <div class="table-wrap"><table class="table table--drops table--stack">
         <thead><tr><th>Carte</th><th>Rareté</th><th class="num">Cote</th><th class="num">Au coffre</th><th class="num">Probabilité</th><th class="num">Tickets</th></tr></thead>
         <tbody data-drops>${drops.slice(0, PREVIEW_ROWS).map(dropRow).join('')}</tbody>
@@ -266,9 +267,11 @@ export default {
         if (!ok) return;
         setSetting('instant', true);
       }
-      const res = buyPacks(pack.slug, qty);
+      // Verrou de table : l'achat porte la racine affichée sur la page ; si la table a changé depuis, il est refusé.
+      const res = buyPacks(pack.slug, qty, root.querySelector('[data-table-root]')?.dataset.root);
       if (!res.ok) {
         toast(res.message, 'error');
+        if (res.code === 'table') rerender();
         return;
       }
       sfx.tap();
