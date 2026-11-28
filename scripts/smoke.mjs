@@ -19,6 +19,7 @@ import { imgUrl } from '../js/format.js';
 import { adjustStock, clearStock, drawableQty, exportStock, importStock, qtyOf, reservedOf, resetStock, setPrice, setStock, usingDemoStock } from '../js/stock.js';
 import * as store from '../js/store.js';
 import fs from 'node:fs';
+import { run as runCollection } from './smoke-collection.mjs';
 
 let failures = 0;
 /** Lots de giveaway déjà mis de côté au chargement, avant tout appel de ce script. */
@@ -489,6 +490,7 @@ await (await import('./opening-check.mjs')).run(check);
 // === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
 await (await import('./smoke-confiance.mjs')).default(check);
 // === fin du bloc confiance ===
+await runCollection(check);
 
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);

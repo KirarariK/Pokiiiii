@@ -52,9 +52,102 @@ const CARD_ID_RE = /^[A-Za-z0-9._-]{1,40}$/;
 
 /** Cartes d'un état relu : celles dont la forme est impossible sont écartées plutôt que d'atteindre l'affichage. */
 function cleanOwnedCards(list) {
-  return list.filter(
-    (c) => c && typeof c === 'object' && UID_RE.test(c.uid) && CARD_ID_RE.test(String(c.cardId)) && Object.hasOwn(RARITIES, c.rarity) && Number.isFinite(c.value) && Number.isFinite(c.at),
-  );
+  return list
+    .filter((c) => c && typeof c === 'object' && UID_RE.test(c.uid) && CARD_ID_RE.test(String(c.cardId)) && Object.hasOwn(RARITIES, c.rarity) && Number.isFinite(c.value) && Number.isFinite(c.at))
+    .map(cleanCardExtras);
+}
+
+/* ======================================================================
+ * Lot « collection » : champs additifs de l'état (liste de souhaits, suivi
+ * de livraison daté, bilan des Évolutions, identifiant de commande).
+ * Chacun a une valeur par défaut et est nettoyé au chargement : un état
+ * ancien ou altéré ne casse rien. (Les fonctions publiques sont plus bas.)
+ * ==================================================================== */
+
+/** Plafond de la liste de souhaits. */
+export const WISH_MAX = 30;
+/** Étapes d'une livraison, dans l'ordre. `demande` est enregistrée à la création. */
+const SHIP_EVENTS = ['demande', 'preparation', 'expediee', 'livree'];
+/** États d'une carte que le joueur possède encore (au coffre, en route, livrée). */
+export const OWNED = ['coffre', 'livraison', 'livree'];
+const MAX_SHIP_EVENTS = 12;
+/** Format du numéro de demande : L-2026-0012. */
+const SHIP_NUMBER_RE = /^L-\d{4}-\d{3,6}$/;
+
+const collectionDefaults = () => ({
+  /** Cartes que le joueur vise : [{ id, at, notified }]. `notified` : on lui a déjà dit qu'elle est au coffre. */
+  wishlist: [],
+  /** Bilan durable des Évolutions : tentatives, réussites, dont chiffrées (valued), cotes misées, cotes gagnées, retour théorique. */
+  evo: { n: 0, wins: 0, valued: 0, staked: 0, gained: 0, theo: 0 },
+});
+
+/** Champs facultatifs d'une carte : ce qui n'a pas la forme attendue est retiré, la carte reste. */
+function cleanCardExtras(c) {
+  if (c.order != null && !UID_RE.test(String(c.order))) delete c.order;
+  if (c.from != null && !UID_RE.test(String(c.from))) delete c.from;
+  if (c.toId != null && !CARD_ID_RE.test(String(c.toId))) delete c.toId;
+  if (c.shipmentId != null && !UID_RE.test(String(c.shipmentId))) delete c.shipmentId;
+  if (c.deliveredAt != null && !Number.isFinite(c.deliveredAt)) delete c.deliveredAt;
+  return c;
+}
+
+const count = (x) => (Number.isFinite(x) && x >= 0 ? x : 0);
+
+/**
+ * Nettoie ce que le lot « collection » a ajouté à l'état relu : souhaits, événements de livraison,
+ * références de mouvements, bilan des Évolutions. Appelé une fois au chargement.
+ * @param {object} s    état fusionné (modifié sur place)
+ * @param {object} raw  état tel qu'enregistré (pour savoir si un champ existait déjà)
+ */
+function cleanCollectionState(s, raw) {
+  // Liste de souhaits : identifiants valides, sans doublon, bornée.
+  const seen = new Set();
+  const wishes = [];
+  for (const w of Array.isArray(s.wishlist) ? s.wishlist : []) {
+    if (!w || typeof w !== 'object' || !CARD_ID_RE.test(String(w.id)) || seen.has(String(w.id))) continue;
+    seen.add(String(w.id));
+    wishes.push({ id: String(w.id), at: Number.isFinite(w.at) ? w.at : 0, notified: w.notified === true });
+    if (wishes.length >= WISH_MAX) break;
+  }
+  s.wishlist = wishes;
+
+  // Livraisons : numéro et événements valides ; une demande déjà livrée rend ses cartes (états d'avant le suivi daté).
+  s.shipments.forEach((sh) => {
+    if (sh.number != null && !SHIP_NUMBER_RE.test(String(sh.number))) delete sh.number;
+    sh.events = (Array.isArray(sh.events) ? sh.events : [])
+      .filter((e) => e && typeof e === 'object' && SHIP_EVENTS.includes(e.status) && Number.isFinite(e.at))
+      .map((e) => ({ status: e.status, at: e.at }))
+      .slice(-MAX_SHIP_EVENTS);
+  });
+  const delivered = new Map(s.shipments.filter((sh) => sh.status === 'livree').map((sh) => [sh.id, sh.events.findLast((e) => e.status === 'livree')?.at ?? sh.at]));
+  s.cards.forEach((c) => {
+    if (c.status === 'livraison' && delivered.has(c.shipmentId)) {
+      c.status = 'livree';
+      c.deliveredAt = delivered.get(c.shipmentId);
+    }
+  });
+
+  // Mouvements : la référence d'une carte doit avoir la forme d'un identifiant.
+  s.tx.forEach((t) => {
+    if (t.ref != null && !UID_RE.test(String(t.ref))) delete t.ref;
+  });
+
+  // Bilan des Évolutions : chiffres valides, ou reconstruits depuis le journal des tirages (état d'avant ce bilan).
+  const e = raw?.evo;
+  if (e && typeof e === 'object') {
+    s.evo = { n: Math.floor(count(e.n)), wins: Math.floor(count(e.wins)), valued: Math.floor(count(e.valued)), staked: count(e.staked), gained: count(e.gained), theo: count(e.theo) };
+  } else {
+    const done = s.rolls.filter((r) => r.game === 'evolution' && r.outcome && typeof r.outcome === 'object');
+    const priced = done.filter((r) => Number.isFinite(r.outcome.staked) && Number.isFinite(r.outcome.targetValue));
+    s.evo = {
+      n: done.length,
+      wins: done.filter((r) => r.outcome.win === true).length,
+      valued: priced.length,
+      staked: priced.reduce((sum, r) => sum + r.outcome.staked, 0),
+      gained: priced.reduce((sum, r) => sum + (r.outcome.win === true ? r.outcome.targetValue : 0), 0),
+      theo: priced.reduce((sum, r) => sum + (Number.isFinite(r.outcome.winBelow) ? (r.outcome.winBelow / TICKETS) * r.outcome.targetValue : 0), 0),
+    };
+  }
 }
 
 /* === Confiance : reçus de tirage et preuves de table (lot « confiance ») ============================== */
@@ -176,6 +269,7 @@ function fresh() {
     cards: [], // cartes obtenues (voir buyPacks et evolve)
     pending: [], // uid des cartes achetées mais pas encore révélées
     lastOrder: null,
+    ...collectionDefaults(),
     tx: [],
     shipments: [],
     points: { month: monthKey(), monthly: 0, total: 0 },
@@ -284,6 +378,7 @@ function load() {
     if (merged.user != null && (typeof merged.user !== 'object' || typeof merged.user.pseudo !== 'string')) merged.user = null;
     merged.pending = merged.pending.filter((u) => typeof u === 'string' && UID_RE.test(u));
     if (!DAY_RE.test(String(merged.day.key)) || !Number.isFinite(merged.day.spent) || merged.day.spent < 0) merged.day = base.day;
+    cleanCollectionState(merged, data);
     if (!merged.fair.next?.serverSeed) merged.fair = { ...merged.fair, next: seedPair() };
     if (data.totals?.bought == null) {
       // État enregistré avant les compteurs durables : on les reconstruit une fois depuis le journal.
@@ -394,8 +489,11 @@ export function shippingFee(zone, count, value = 0) {
 
 /** Chiffres clés du profil. */
 export function stats() {
-  const best = state.cards.reduce((top, c) => (!top || c.value > top.value ? c : top), null);
-  const vault = vaultCards();
+  // Une carte pas encore révélée n'est ni comptée ni montrée (pas de spoiler), et la meilleure carte
+  // est une carte que le joueur possède encore : pas une carte revendue ou perdue en Évolution.
+  const hidden = new Set(state.pending);
+  const best = state.cards.reduce((top, c) => (OWNED.includes(c.status) && !hidden.has(c.uid) && (!top || c.value > top.value) ? c : top), null);
+  const vault = vaultCards().filter((c) => !hidden.has(c.uid));
   const now = Date.now();
   return {
     packsOpened: state.cards.filter((c) => packBySlug(c.pack)).length,
@@ -477,8 +575,8 @@ export const canShip = (owned) => !(bonusActive() && owned.bonusShare > 0);
 
 /* ------------------------------------------------------------------ interne */
 
-function addTx(type, amount, label) {
-  state.tx.unshift({ id: uid('t'), type, amount, label, at: Date.now() });
+function addTx(type, amount, label, ref) {
+  state.tx.unshift({ id: uid('t'), type, amount, label, at: Date.now(), ...(ref ? { ref } : {}) });
   if (state.tx.length > MAX_TX) state.tx.length = MAX_TX;
 }
 
@@ -692,13 +790,15 @@ export function buyPacks(slug, qty, expectedRoot = null) {
   // Si le coffre ne suit plus en cours de route, la commande s'arrête au dernier pack tiré.
   const pulls = [];
   const edge = packEdge(pack);
+  // Identifiant de commande : il rattache chaque carte à l'achat dont elle sort (bilan par commande).
+  const orderId = uid('o');
   for (let i = 0; i < qty; i++) {
     const table = packTable(pack);
     if (!table.ok) break;
     const roll = nextRoll(`pack:${pack.slug}`);
     const drop = resolveTicket(pack, roll.ticket);
     adjustStock(drop.card.id, -1);
-    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, rarity: drop.rarity, value: drop.card.value, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
+    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, order: orderId, rarity: drop.rarity, value: drop.card.value, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
     // Cote et chemin de preuve : avec eux, n'importe qui recalcule la racine de la table de ce tirage (voir js/fair.js).
     logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
   }
@@ -764,7 +864,7 @@ export function sellCards(uids) {
     adjustStock(owned.cardId, 1);
     total += credit;
     const card = cardById(owned.cardId);
-    addTx('rachat', credit, `Rachat — ${card ? card.name : 'carte'}`);
+    addTx('rachat', credit, `Rachat — ${card ? card.name : 'carte'}`, owned.uid);
   }
   state.balance += total;
   state.totals.sold += total;
@@ -799,11 +899,14 @@ export function requestShipment({ uids, zone, address }) {
   });
   state.shipments.unshift({
     id,
+    number: nextShipmentNumber(now),
     uids: targets.map((c) => c.uid),
     zone,
     fee,
     at: now,
     status: 'preparation',
+    // La demande entre aussitôt en préparation : les deux premières étapes portent la même date.
+    events: [{ status: 'demande', at: now }, { status: 'preparation', at: now }],
     address: Object.fromEntries(['name', 'line1', 'line2', 'zip', 'city'].map((k) => [k, String(address[k] || '').trim().slice(0, 120)])),
   });
   state.pending = state.pending.filter((pid) => !uids.includes(pid));
@@ -813,11 +916,28 @@ export function requestShipment({ uids, zone, address }) {
   return { ok: true, id, fee };
 }
 
-/** Avancement d'une livraison (espace admin) : état et numéro de suivi. */
+/**
+ * Avancement d'une livraison (espace admin) : état et numéro de suivi.
+ * Chaque changement d'état est daté dans `events`, et l'état « livrée » se propage aux cartes
+ * du joueur : elles quittent « En livraison » (et y reviennent si l'admin corrige son erreur).
+ */
 export function updateShipment(id, { status, tracking }) {
   const shipment = state.shipments.find((s) => s.id === id);
   if (!shipment) return fail('none', 'Livraison introuvable.');
-  if (['preparation', 'expediee', 'livree'].includes(status)) shipment.status = status;
+  const now = Date.now();
+  if (['preparation', 'expediee', 'livree'].includes(status) && status !== shipment.status) {
+    shipment.status = status;
+    shipment.events = [...(shipment.events || []), { status, at: now }].slice(-MAX_SHIP_EVENTS);
+    state.cards.filter((c) => c.shipmentId === id).forEach((c) => {
+      if (status === 'livree' && c.status === 'livraison') {
+        c.status = 'livree';
+        c.deliveredAt = now;
+      } else if (status !== 'livree' && c.status === 'livree') {
+        c.status = 'livraison';
+        delete c.deliveredAt;
+      }
+    });
+  }
   shipment.tracking = String(tracking || '').trim().slice(0, 60);
   commit();
   return { ok: true };
@@ -866,6 +986,7 @@ export function evolve(stakeUid, targetId) {
     adjustStock(target.id, -1);
     stake.status = 'evoluee';
     stake.endedAt = now;
+    stake.toId = target.id;
     gained = { uid: uid('c'), cardId: target.id, pack: 'evolution', rarity: rarityByValue(target.value), value: target.value, at: now, status: 'coffre', from: stake.uid, lockAt: stake.lockAt ?? stake.at, roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } };
     // La carte obtenue hérite de la part de bonus de la carte misée.
     if (stake.bonusShare > 0) gained.bonusShare = stake.bonusShare;
@@ -873,12 +994,15 @@ export function evolve(stakeUid, targetId) {
   } else {
     stake.status = 'perdue';
     stake.endedAt = now;
+    stake.toId = target.id;
   }
   state.pending = state.pending.filter((id) => id !== stake.uid);
   // La part de bonus portée par la carte misée ne génère pas de cashback (voir recordWager).
   const stakedBonus = bonusActive() && stake.bonusShare > 0 ? Math.round(staked * stake.bonusShare) : 0;
   recordWager(staked, evolutionEdge(target.value / staked), false, stakedBonus);
-  logRoll(roll, 'Évolution', { win, winBelow, stakeId: stake.cardId, targetId: target.id });
+  // Cotes en centimes au moment du tirage : elles servent au bilan réel contre théorique (voir evolutionLog).
+  logRoll(roll, 'Évolution', { win, winBelow, stakeId: stake.cardId, targetId: target.id, staked, targetValue: target.value });
+  recordEvolution({ win, staked, targetValue: target.value, chance });
   settleBonus();
   commit();
   return { ok: true, win, chance, winBelow, ticket: roll.ticket, gained };
@@ -1161,3 +1285,125 @@ export function setPause(hours) {
   commit();
   return { ok: true };
 }
+
+/* ======================================================================
+ * Lot « collection » : lecture et actions (cote du jour, cartes non
+ * révélées, liste de souhaits, numéros de demande, bilan des Évolutions)
+ * ==================================================================== */
+
+/** Journal des mouvements : nombre de lignes conservées au plus (au-delà, les plus anciennes disparaissent). */
+export const TX_LIMIT = MAX_TX;
+
+/** Journal des tirages : nombre de tirages conservés au plus (toutes parties confondues). */
+export const ROLL_LIMIT = MAX_ROLLS;
+
+/** Une carte achetée dont la révélation n'a pas eu lieu : la collection la montre de dos. */
+export const isPending = (uid) => state.pending.includes(uid);
+
+/** Cartes au coffre déjà révélées : celles qu'on peut montrer, compter, revendre ou miser. */
+export const revealedVault = () => vaultCards().filter((c) => !state.pending.includes(c.uid));
+
+/**
+ * Tout ce qu'il faut pour expliquer le prix d'une carte, avec les mêmes règles que le rachat (heldValue) :
+ *   drawn   cote au tirage ;
+ *   current cote du jour (celle du site, ou null si la carte n'est plus connue) ;
+ *   held    cote retenue pour le rachat : celle du tirage pendant la garantie, la plus basse des deux ensuite ;
+ *   locked  la garantie de prix court encore ;
+ *   rate    taux de rachat applicable ;
+ *   buyback montant crédité si la carte est revendue maintenant (centimes) ;
+ *   change  écart de la cote du jour depuis le tirage (−0,5 = −50 %) ;
+ *   base    'tirage' ou 'jour' : la cote sur laquelle le rachat est calculé.
+ */
+export function valueInfo(owned, now = Date.now()) {
+  const raw = priceOverride(owned.cardId) ?? cardById(owned.cardId)?.value;
+  const current = raw > 0 ? raw : null;
+  const locked = now < lockEnd(owned);
+  const held = heldValue(owned, now);
+  const rate = buybackRate(owned, now);
+  return {
+    drawn: owned.value,
+    current,
+    held,
+    locked,
+    lockUntil: lockEnd(owned),
+    rate,
+    buyback: Math.round(held * rate),
+    change: current ? current / owned.value - 1 : 0,
+    base: held < owned.value ? 'jour' : 'tirage',
+  };
+}
+
+/** Numéro d'une demande de livraison : « L-2026-0012 » (rang dans l'année pour les demandes d'avant la numérotation). */
+export function shipmentNumber(s) {
+  if (typeof s.number === 'string' && SHIP_NUMBER_RE.test(s.number)) return s.number;
+  const year = new Date(s.at).getFullYear();
+  const rank = state.shipments.filter((o) => new Date(o.at).getFullYear() === year && o.at <= s.at).length;
+  return `L-${year}-${String(rank).padStart(4, '0')}`;
+}
+
+function nextShipmentNumber(now) {
+  const year = new Date(now).getFullYear();
+  const rank = state.shipments.filter((o) => new Date(o.at).getFullYear() === year).length + 1;
+  return `L-${year}-${String(rank).padStart(4, '0')}`;
+}
+
+/** Cartes de la liste de souhaits : [{ id, at, notified }], de la plus récente à la plus ancienne. */
+export const wishlist = () => [...state.wishlist].sort((a, b) => b.at - a.at);
+
+export const isWished = (id) => state.wishlist.some((w) => w.id === id);
+
+/** Ajoute ou retire une carte de la liste de souhaits. */
+export function toggleWish(id) {
+  if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour tenir une liste de souhaits.');
+  if (!CARD_ID_RE.test(String(id))) return fail('card', 'Carte inconnue.');
+  const at = state.wishlist.findIndex((w) => w.id === id);
+  if (at >= 0) {
+    state.wishlist.splice(at, 1);
+    commit();
+    return { ok: true, wished: false };
+  }
+  if (state.wishlist.length >= WISH_MAX) return fail('full', `Ta liste est pleine (${WISH_MAX} cartes) : retire-en une pour en ajouter.`);
+  // Déjà au coffre à l'ajout : le joueur le voit, inutile de le lui annoncer ensuite.
+  state.wishlist.push({ id: String(id), at: Date.now(), notified: drawableQty(id) > 0 });
+  commit();
+  return { ok: true, wished: true };
+}
+
+/**
+ * Cartes de la liste qui sont entrées au coffre depuis la dernière vérification : une seule annonce par arrivée.
+ * La carte qui quitte le coffre est « réarmée » : elle sera annoncée de nouveau à son prochain retour.
+ * @returns {string[]} identifiants des cartes à annoncer
+ */
+export function wishAlerts() {
+  const fresh = [];
+  let changed = false;
+  for (const w of state.wishlist) {
+    const here = drawableQty(w.id) > 0;
+    if (here && !w.notified) {
+      w.notified = true;
+      fresh.push(w.id);
+      changed = true;
+    } else if (!here && w.notified) {
+      w.notified = false;
+      changed = true;
+    }
+  }
+  if (changed) commit();
+  return fresh;
+}
+
+/** Cumule une tentative d'Évolution dans le bilan durable (appelée par evolve). */
+function recordEvolution({ win, staked, targetValue, chance }) {
+  const e = state.evo;
+  e.n += 1;
+  e.valued += 1;
+  e.staked += staked;
+  e.theo += chance * targetValue;
+  if (win) {
+    e.wins += 1;
+    e.gained += targetValue;
+  }
+}
+
+/** Bilan des Évolutions : tentatives, réussites, cotes misées et gagnées, retour théorique (cotes en centimes). */
+export const evolutionTotals = () => ({ ...state.evo });

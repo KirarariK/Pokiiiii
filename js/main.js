@@ -24,6 +24,7 @@ import opening from './views/opening.js';
 import evolution from './views/evolution.js';
 import collection from './views/collection.js';
 import shipments from './views/shipments.js';
+import albums from './views/albums.js';
 import giveaways from './views/giveaways.js';
 import giveaway from './views/giveaway.js';
 import rewards from './views/rewards.js';
@@ -56,6 +57,8 @@ const ROUTES = [
   ['/cartes', cards],
   ['/collection', collection],
   ['/livraisons', shipments],
+  ['/albums', albums],
+  ['/albums/:set', albums],
   ['/giveaways', giveaways],
   ['/giveaways/:id', giveaway],
   ['/recompenses', rewards],

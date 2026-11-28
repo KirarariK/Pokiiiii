@@ -1,15 +1,16 @@
 // Cartes : le coffre en direct, et tout le catalogue à la demande.
 // Pour chaque carte : est-elle au coffre, et de quels packs peut-elle sortir, à quelle probabilité.
 
-import { cardRef, dropsOfCard, packCardIds, stockCard, stockCards } from '../catalog.js';
+import { stockCard, stockCards } from '../catalog.js';
 import { fold, loadCatalogue } from '../catalogue.js';
-import { PACKS } from '../data/packs.js';
-import { esc, eur, num, pctFine, plural } from '../format.js';
+import { esc, num, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { drawableQty, qtyOf } from '../stock.js';
+import { qtyOf } from '../stock.js';
+import { isWished } from '../store.js';
 import { emptyState, pageHead } from '../ui/blocks.js';
-import { cardImage, cardTile } from '../ui/card.js';
-import { openModal } from '../ui/modal.js';
+import { cardTile } from '../ui/card.js';
+import { isEvolutionOnly, openCardInfo } from '../ui/card-objective.js';
+import { announceWishes } from '../ui/wish-alert.js';
 
 const STEP = 60;
 
@@ -30,7 +31,7 @@ function list() {
 }
 
 /** Carte au coffre qu'aucune table de pack ne contient : seule l'Évolution permet de l'obtenir. */
-const evolutionOnly = (card) => qtyOf(card.id) > 0 && drawableQty(card.id) > 0 && !packCardIds(PACKS).has(card.id);
+const evolutionOnly = isEvolutionOnly;
 
 function tile(card) {
   const live = stockCard(card.id);
@@ -41,9 +42,10 @@ function tile(card) {
     attrs: `type="button" data-card="${esc(card.id)}"`,
     cls: qty ? '' : 'is-out',
     showValue: shown.value > 0,
-    extra: qty
-      ? `<span class="tile__status">${icon('archive', { size: 13 })}×${num(qty)} au coffre</span>${evolutionOnly(card) ? `<span class="tile__status tile__status--off">Évolution seulement</span>` : ''}`
-      : `<span class="tile__status tile__status--off">Pas au coffre</span>`,
+    extra:
+      (qty
+        ? `<span class="tile__status">${icon('archive', { size: 13 })}×${num(qty)} au coffre</span>${evolutionOnly(card) ? `<span class="tile__status tile__status--off">Évolution seulement</span>` : ''}`
+        : `<span class="tile__status tile__status--off">Pas au coffre</span>`) + (isWished(card.id) ? `<span class="tile__status tile__status--wish">${icon('star', { size: 13 })}Dans ma liste</span>` : ''),
   });
 }
 
@@ -61,37 +63,10 @@ function grid() {
     ${more > 0 ? `<button class="btn btn--secondary" type="button" data-more>${icon('chevron-down', { size: 16 })}Afficher ${num(Math.min(STEP, more))} de plus</button>` : ''}`;
 }
 
-function openCard(card) {
-  const live = stockCard(card.id);
-  const shown = live || card;
-  const qty = qtyOf(card.id);
-  const drops = dropsOfCard(card.id, PACKS);
-  openModal({
-    title: shown.name,
-    size: 'lg',
-    body: `<div class="detail">
-      <div class="detail__art"><span class="detail__card">${cardImage(shown, { hi: true, lazy: false })}</span></div>
-      <div class="detail__info">
-        <p class="muted">${shown.name !== shown.nameEn ? `${esc(shown.nameEn)} · ` : ''}${esc(shown.set)} · ${esc(cardRef(shown))}</p>
-        <p class="detail__value">${shown.value ? eur(shown.value) : 'Cote inconnue'}</p>
-        <p>${qty ? `<span class="badge badge--stock">${icon('archive', { size: 13 })}×${num(qty)} au coffre</span>` : `<span class="badge badge--out">Pas au coffre</span>`}</p>
-        <h3>Où elle sort</h3>
-        ${
-          drops.length
-            ? `<ul class="where">${drops
-                .map(
-                  ({ pack, p }) => `<li>
-                    <a href="#/packs/${pack.slug}" data-close>${esc(pack.name)}<small>${eur(pack.price)}</small></a>
-                    <span><strong>${pctFine(p)}</strong><small>1 sur ${num(Math.round(1 / p))}</small></span>
-                  </li>`,
-                )
-                .join('')}</ul>`
-            : `<p class="muted">${qty ? (evolutionOnly(card) ? '<strong>Évolution seulement</strong> : aucun pack ne la propose en ce moment, on ne peut l\'obtenir qu\'en misant une carte à l\'<a href="#/evolution" data-close>Évolution</a>.' : 'Aucun pack ne la propose en ce moment : elle est mise de côté pour un lot de giveaway.') : 'Elle ne peut sortir que si elle est au coffre.'}</p>`
-        }
-      </div>
-    </div>`,
-  });
-}
+/** Rappelé quand la liste de souhaits change depuis une fiche : la grille affiche l'étoile. */
+let onWish = null;
+
+const openCard = (card) => openCardInfo(card, { onWish: () => onWish?.() });
 
 export default {
   nav: 'cartes',
@@ -128,6 +103,8 @@ export default {
     const paint = () => {
       root.querySelector('[data-grid]').innerHTML = grid();
     };
+    announceWishes();
+    onWish = () => alive && paint();
     const needCatalogue = () => {
       if (ui.cat || ui.failed) return;
       loadCatalogue()
@@ -177,6 +154,7 @@ export default {
     root.addEventListener('change', onChange);
     return () => {
       alive = false;
+      onWish = null;
       clearTimeout(timer);
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);

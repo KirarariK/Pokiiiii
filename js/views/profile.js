@@ -1,6 +1,7 @@
 // Profil : identité du compte démo et chiffres clés.
 
 import { cardById, cardRef } from '../catalog.js';
+import { bilan } from '../collection-lib.js';
 import { communityRanking } from '../data/community.js';
 import { dateFr, esc, eur, initials, num } from '../format.js';
 import { icon } from '../icons.js';
@@ -22,7 +23,8 @@ export default {
     const s = stats();
     const month = monthlyPoints();
     const best = s.best ? cardById(s.best.cardId) : null;
-    const net = s.received - s.spent;
+    // Écart honnête : les cartes encore au coffre comptent pour leur rachat (voir l'onglet Bilan de la collection).
+    const net = bilan().gap;
 
     return `
     ${pageHead({ icon: 'user', title: 'Mon profil' })}
@@ -48,7 +50,7 @@ export default {
       ${statTile({ iconName: 'package-open', label: 'Packs ouverts', value: num(s.packsOpened) })}
       ${statTile({ iconName: 'vault', label: 'Cartes au coffre', value: num(s.vaultCount), hint: eur(s.vaultValue) })}
       ${statTile({ iconName: 'arrow-up-right', label: 'Dépensé en packs', value: eur(s.spent) })}
-      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu en reventes', value: eur(s.received), hint: `solde net : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}` })}
+      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu en reventes', value: eur(s.received), hint: `écart avec la dépense, cartes gardées comprises : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}` })}
     </div>
 
     <section class="panel panel--pad">
