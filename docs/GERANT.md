@@ -19,14 +19,16 @@ document sont relevés sur le stock de démonstration : ils bougent avec le coff
   pack, ni plus ni moins. Un joueur qui la **garde** coûte le prix auquel le
   site a acheté la carte. Tant que le site achète sous 90 % de la cote, une
   carte gardée rapporte plus qu'une carte revendue.
-- Le premier levier n'est donc pas le jeu, c'est **l'approvisionnement** :
-  acheter les cartes 5 points moins cher rapporte plus que vendre 10 % de packs
-  en plus.
+- Le premier levier n'est pas le jeu, c'est le **volume** (10 % de packs en
+  plus : +2 761 € par mois), puis **l'approvisionnement** : acheter les cartes
+  5 points moins cher rapporte +1 526 €, plus que baisser d'un point le retour
+  de tous les packs (+1 130 €).
 - Tout ce qui est rendu au joueur (cashback, classement, giveaways, bonus) est
   **indexé sur ce que le joueur rapporte**. Aucune récompense n'est un montant
   fixe sorti de la caisse.
 - Aucun détour ne rend plus que la revente directe d'une carte, et un bonus
-  joué coûte au moins son montant, quel que soit le pack. Les tests le vérifient.
+  joué coûte au moins le double de son montant, quel que soit le pack. Les
+  tests le vérifient.
 - **Le site ne vend que ce qu'il possède.** Une carte qui n'est pas au coffre
   ne peut sortir d'aucun pack, et un pack que le coffre ne permet pas de
   composer n'est pas en vente.
@@ -74,8 +76,8 @@ compensent les autres. Ce n'est pas la méthode par défaut.
 | Marge, vente par vente (méthode par défaut) | 11 141 € | 17 794 € |
 | TVA sur tout le prix | 28 067 € | 868 € |
 
-Sous la méthode par défaut, le résultat perd un sixième ; sur le prix entier, il
-ne reste presque rien. Le régime applicable dépend de la
+Sous la méthode par défaut, le résultat perd un peu plus d'un sixième (−17,7 %) ;
+sur le prix entier, il ne reste presque rien. Le régime applicable dépend de la
 façon dont le rachat est qualifié (achat d'occasion à un particulier, annulation
 de vente, ou jeu) : c'est la première question à poser à l'expert-comptable.
 Le pilotage affiche les trois lectures côte à côte.
@@ -123,10 +125,11 @@ le rouge même si le modèle est sain.
 | 10 000 | 49 103 € | 44 962 € | 0,0 % |
 
 Conséquence pratique : prévoir une réserve qui couvre plusieurs mauvais mois,
-et ne pas lancer le Pack Joyau (lot de 1 500 €) avant d'avoir le volume
+et ne pas lancer le Pack Joyau (lot de 927 €) avant d'avoir le volume
 qui l'absorbe. Ces simulations supposent des tables fixes et des cotes
-immobiles ; le stock (environ 80 000 € immobilisés pour le coffre d'exemple) et
-son réassort n'apparaissent pas dans le compte : il faut les financer à part.
+immobiles ; le stock (environ 73 000 € immobilisés pour le coffre d'exemple,
+acheté à 75 % de la cote ; 97 000 € à la cote) et son réassort n'apparaissent
+pas dans le compte : il faut les financer à part.
 
 ## Fonctionnalité par fonctionnalité
 
@@ -145,6 +148,12 @@ son réassort n'apparaissent pas dans le compte : il faut les financer à part.
   site préfère ne pas vendre plutôt que vendre à un autre retour que celui affiché.
 - L'admin peut retenir sa propre cote pour une carte (prix d'achat récent, état
   particulier) : c'est elle qui sert au calcul.
+- **Au-delà de 1 000 € de cote, une carte n'entre dans aucun pack** : le dernier
+  palier du Pack Joyau s'arrête à 1 000 € (sa carte la plus chère vaut 927 €).
+  Dans le coffre d'exemple, c'est le cas d'une carte, Noctali VMAX (1 384,52 €) :
+  elle ne peut sortir d'aucun pack, seule l'Évolution peut la donner. Pour la
+  mettre en jeu, il faut relever le palier haut de Joyau dans `js/data/packs.js`,
+  et accepter le gros lot qui va avec.
 
 ### Packs
 
@@ -165,21 +174,25 @@ c'est là que le joueur regarde le retour.
 | Pack Joyau | 300,00 € | 80,0 % | 23,8 % | 48,35 € (16,1 %) | 40,44 € (13,5 %) |
 
 Le Pack Brasier affiche le retour le plus bas parce que 5 % de son prix
-financent son giveaway : lots compris, il rend autant que les autres.
+financent son giveaway : lots compris, il rend 80 % (75 % + 5 %), autant que le
+Pack Joyau et plus que les autres.
 
 **Garde-fou.** Même dans le pire cas testé (tout revendu aussitôt, cashback au
 plus haut, cartes achetées à la cote, 6 % de frais), chaque pack reste
-bénéficiaire : 2,4 % au plus bas (TVA comptée dans sa lecture la plus favorable).
+bénéficiaire : 9,7 % au plus bas (TVA comptée dans sa lecture la plus favorable).
 
 **À surveiller en production.** Les tables se recalculent seules quand le
 stock bouge, mais sur les cotes enregistrées. Si le marché monte et que les
 cotes ne sont pas mises à jour, le site donne plus que ce qu'il affiche. Il
-faut rafraîchir les cotes chaque jour et archiver chaque version de table (son
-numéro est déjà noté avec chaque tirage).
+faut rafraîchir les cotes chaque jour et archiver le contenu de chaque version
+de table : la version et l'empreinte sont déjà notées avec chaque tirage, mais
+la démonstration ne garde pas les anciennes tables, donc ne peut pas les rejouer.
 
 ### Rachat
 
-- 90 % de la cote pendant 10 minutes après l'ouverture, 85 % ensuite.
+- 90 % de la cote pendant 10 minutes après l'achat, 85 % ensuite. Le délai
+  court depuis le tirage, pas depuis la révélation de la carte : une carte qui
+  attend plus de dix minutes avant d'être ouverte a déjà perdu le tarif de 90 %.
 - **Fuite fermée.** Avec un taux unique et sans limite de temps, le joueur
   détenait une option gratuite : garder la carte, attendre, et ne la revendre
   au site que si sa cote baissait. L'écart de 5 points paie ce risque, ainsi
@@ -197,15 +210,16 @@ numéro est déjà noté avec chaque tirage).
 
 ### Évolution
 
-- Chance = cote misée ÷ cote visée × (1 − marge). La marge va de 6 % pour la
-  plus petite marche à 12 % pour les plus grands écarts : plus le joueur vise
+- Chance = cote misée ÷ cote visée × (1 − marge). La marge va de 10 % pour la
+  plus petite marche à 18 % pour les plus grands écarts : plus le joueur vise
   haut, plus le site est exposé à un gros lot, plus il se rémunère.
 - Aucun mouvement d'argent : en moyenne, le site doit moins de cartes après
   qu'avant. C'est le seul jeu qui réduit ce que le site doit sans sortie de caisse.
 - **Fuite fermée : le détour par l'Évolution.** Une carte gagnée ouvrait une
   garantie neuve à 90 % : hors garantie, miser puis revendre rendait 85,07 % de
   la cote, contre 85 % en revente directe. La carte gagnée hérite désormais de
-  la garantie de la carte misée : le détour rend au mieux 79,9 %.
+  la garantie de la carte misée : le détour rend au mieux 76,5 % (85 % × (1 − 10 %),
+  cashback non compris).
 - L'Évolution ne fait pas avancer le déblocage d'un bonus : elle coûte trop peu
   pour cela.
 
@@ -215,24 +229,33 @@ numéro est déjà noté avec chaque tirage).
   à des comptes qui ne jouaient pas. Elle est remplacée par un cashback : 4 % à
   12 % de la **marge théorique** du site sur les mises du joueur, selon son badge.
 - Il est plafonné par construction : le site ne peut pas rendre plus qu'il n'a
-  gagné en moyenne sur ce joueur. Coût : 0,6 % des ventes.
+  gagné en moyenne sur ce joueur. Coût : 1,3 % des ventes (il suit la marge du
+  site, nettement plus haute depuis que les retours sont à 75-80 %).
+- **Fuite fermée : le cashback d'un bonus.** Le cashback est de l'argent
+  retirable. Calculé aussi sur la part d'une mise payée avec un bonus, il
+  transformait un bonus perdu en argent propre. Il ne porte plus que sur la part
+  payée avec l'argent du joueur (achat mixte et mise d'Évolution compris) ; la
+  part de bonus fait quand même avancer l'XP et le classement.
 - La roue qui multiplie la cagnotte (×0,5 à ×5) a une moyenne de exactement ×1 :
   elle donne du jeu sans rien coûter, et son tirage est vérifiable.
-- L'XP suit la marge, pas la mise : 1 € misé sur un pack à 10 % de marge
-  rapporte 1 XP. Un joueur ne monte pas en badge en faisant tourner des mises
-  sur le jeu le moins margé.
+- L'XP suit la marge, pas la mise : 1 € misé sur un pack à 20 % de marge
+  rapporte 2 XP, 2,5 XP à 25 %. Un joueur ne monte pas en badge en faisant
+  tourner des mises sur le jeu le moins margé.
 
 ### Bonus
 
 - Premier dépôt : 10 % du montant, 50 € au plus, **à jouer 10 fois**.
-- **Fuite fermée : le bonus gagnant sur les gros packs.** À 10,4 % de marge
-  moyenne, jouer un bonus 10 fois le fait reperdre en moyenne ; mais sur le pack
-  le plus généreux (8 % de marge) il n'en reperdait que 80 %, et l'audit a
-  mesuré un gain de 9 € par compte. Les mises sont désormais pondérées par la
-  marge : un pack compte en entier à partir de 12 % de marge, au prorata en
-  dessous. Jouer un bonus coûte au moins 120 % de son montant, sur tous les
-  packs. Le compte de résultat le retient quand même en entier, comme un coût
-  d'acquisition.
+- **Fuite fermée : le bonus gagnant sur les gros packs.** À 22,4 % de marge
+  moyenne (de 20 % à 25 % selon le pack), jouer un bonus 10 fois le fait reperdre
+  en moyenne 224 % de son montant, et au moins 200 % sur le pack le plus
+  généreux (Joyau). Avant le resserrement des retours, ce pack (8 % de marge) ne
+  faisait reperdre que 80 %, et l'audit a mesuré un gain de 9 € par compte. Les
+  mises sont donc pondérées par la marge : un pack compte en entier à partir de
+  12 % de marge, au prorata en dessous. Jouer un bonus coûte au moins 120 % de son
+  montant sur tous les packs, et 200 % avec les retours actuels : aujourd'hui les
+  huit packs dépassent 12 % de marge et comptent tous en entier, la pondération
+  n'est plus qu'un garde-fou. Le compte de résultat retient le bonus quand même
+  en entier, comme un coût d'acquisition.
 - **Fuite fermée : le bonus qui ressort.** Les fonds de bonus sont suivis à
   part. L'argent du joueur est joué en premier ; une carte payée en partie avec
   un bonus garde cette part, sa revente retourne aux fonds de bonus dans la
@@ -245,11 +268,21 @@ numéro est déjà noté avec chaque tirage).
 - Un bonus se clôt toujours : joué, épuisé (moins d'un euro et plus de carte
   payée avec), ou bloqué (plus de quoi acheter un pack, coffre vide).
 - **Le crédit de bienvenue de la démo est à couper.** Un bonus sans dépôt de
-  100 € laisse une vingtaine d'euros par compte quand il est joué prudemment,
-  mais **50 à 58 €** quand il est joué sur le pack le plus cher que le solde
-  permet (mesuré sur 1 200 comptes), et il attire les comptes multiples.
-  `welcomeCredit` doit valoir 0. Tout bonus devrait aussi être annulé par un
-  retrait avant la fin des mises, et son gain plafonné.
+  100 € se joue comme les autres : 1 000 € de mises à faire, sans cashback sur
+  la part de bonus. Mesuré avec le vrai store, sans aucun dépôt, il rapporte au
+  joueur **0,07 € par compte** quand il est joué prudemment (Pack Rosée seul,
+  400 comptes), mais **environ 12 €** quand il est joué sur le pack le plus cher
+  que le solde permet (11,6 € ± 1,4 sur 2 400 comptes ; 8 € avec le seul Pack
+  Orage et 13 € sur le pack au meilleur retour abordable, sur 1 200 comptes
+  chacun). Ce gain vient de 6,5 % des comptes seulement, qui vont au bout des
+  mises et repartent avec 180 € en moyenne ; les autres perdent tout le bonus.
+  Quand le cashback portait aussi sur la part de bonus, le même crédit rapportait
+  6,0 € par compte avec le seul Pack Rosée et 16,4 € ± 1,9 sur le pack le plus
+  cher (même mesure, code d'avant). Il coûte donc encore quelque chose, il attire
+  les comptes multiples, et « Réinitialiser la démo » (Paramètres) puis une
+  nouvelle inscription redonnent 100 € : `welcomeCredit` doit valoir 0. Tout
+  bonus devrait aussi être annulé par un retrait avant la fin des mises, et son
+  gain plafonné.
 
 ### Giveaways
 
@@ -261,8 +294,8 @@ numéro est déjà noté avec chaque tirage).
   le nombre de packs qui manque pour le suivant. Ce qui reste dans la cagnotte
   est reporté sur le giveaway suivant : les 5 % annoncés sont bien reversés.
 - **Corrigé.** La liste des lots est dimensionnée sur les ventes attendues
-  (environ 500 packs événement par mois, soit 1 100 € de cagnotte) : sept lots
-  de 130 à 200 €. Avant l'audit, le premier lot (1 509 €) demandait 2 466 packs :
+  (environ 500 packs événement par mois, soit 1 125 € de cagnotte) : sept lots
+  de 135 à 203 €. Avant l'audit, le premier lot (1 509 €) demandait 2 466 packs :
   un gros lot que le volume ne peut pas atteindre est un appât, même affiché
   honnêtement.
 
@@ -294,6 +327,80 @@ numéro est déjà noté avec chaque tirage).
 - Schéma le plus simple pour un vrai service : pas de solde, paiement à chaque
   achat, identité vérifiée avant le premier paiement.
 
+## Ce que dit la vérification du 28 novembre 2026
+
+Une vérification indépendante a rejoué le vrai code (`store.js`, `catalog.js`,
+tirage vérifiable) plutôt qu'un modèle : achats, reventes, Évolution, roue,
+cashback, bonus. Elle n'a trouvé aucun chiffre affiché faux et aucun mécanisme
+trompeur. Les mesures ci-dessous ont été refaites sur le code actuel : chaque
+carte tirée est revendue aussitôt à 90 %, avec le vrai store.
+
+**Les retours mesurés sont les cibles.** Sur 1 648 000 packs (16 000 par pack en
+achats un par un, de 120 000 à 320 000 par pack en achats par dix), aucun retour
+ne s'écarte de sa cible au-delà du bruit statistique : le pire écart vaut 1,7
+écart-type, et la somme des carrés des écarts réduits est de 13,3 pour 16
+mesures (16 attendus).
+
+| Pack | Cible | Mesuré, achats un par un | Mesuré, achats par dix |
+| --- | ---: | ---: | ---: |
+| Pack Rosée | 76,0 % | 75,38 % ± 0,41 | 75,99 % ± 0,13 |
+| Pack Prisme | 77,0 % | 78,02 % ± 0,76 | 77,18 % ± 0,17 |
+| Pack Orage | 78,0 % | 78,12 % ± 0,59 | 78,04 % ± 0,13 |
+| Pack Millésime | 77,0 % | 77,20 % ± 0,63 | 77,03 % ± 0,20 |
+| Pack Brasier | 75,0 % | 75,33 % ± 0,52 | 74,72 % ± 0,16 |
+| Pack Canopée | 78,0 % | 78,63 % ± 0,52 | 78,18 % ± 0,16 |
+| Pack Zénith | 78,0 % | 78,36 % ± 0,51 | 77,91 % ± 0,18 |
+| Pack Joyau | 80,0 % | 79,73 % ± 0,41 | 80,10 % ± 0,15 |
+
+**Acheter un par un ou par dix, c'est pareil.** Les deux colonnes tombent sur la
+même cible. Dans une commande x10, le coffre est recalibré à chaque tirage :
+l'espérance de chacun des dix tirages, stock reconstitué tirage par tirage, vaut
+la cible à 0,001 % près, aux dix positions. Et la part de joueurs en gain
+calculée sur de vraies commandes x10 ne diffère de celle de tirages
+indépendants que de 0,3 point au plus.
+
+**Part de joueurs qui finissent en gain**, en revendant aussitôt à 90 % (sans
+cashback). La colonne « 1 pack » est le chiffre exact de « Rachat ≥ prix » ;
+les autres sont simulées sur la table de chaque pack.
+
+| Pack | Après 1 pack | Après 10 packs | Après 50 packs | Après 200 packs |
+| --- | ---: | ---: | ---: | ---: |
+| Pack Rosée | 14,1 % | 7,9 % | 0,7 % | 0,0 % |
+| Pack Prisme | 16,0 % | 19,8 % | 5,3 % | 0,1 % |
+| Pack Orage | 17,7 % | 15,1 % | 3,1 % | 0,0 % |
+| Pack Millésime | 18,0 % | 16,2 % | 3,4 % | 0,0 % |
+| Pack Brasier | 16,4 % | 11,9 % | 1,0 % | 0,0 % |
+| Pack Canopée | 19,1 % | 14,1 % | 1,6 % | 0,0 % |
+| Pack Zénith | 17,2 % | 13,9 % | 1,4 % | 0,0 % |
+| Pack Joyau | 22,5 % | 11,7 % | 0,6 % | 0,0 % |
+
+- À 10 packs, de 7,9 % à 19,8 % des joueurs sont en gain ; à 50 packs, de 0,6 %
+  à 5,3 % ; à 200 packs, 0,1 % au plus. Le cashback des badges 1 à 4 ajoute de
+  0,3 à 1,6 point à 10 et 50 packs, et laisse 0,2 % au plus à 200 packs.
+- En revendant après dix minutes (85 %), c'est de 5,6 % à 15,9 % à 10 packs, de
+  0,1 % à 2,4 % à 50 packs, 0,0 % à 200.
+- À court terme, le pack où l'on finit le plus souvent en gain est Prisme, pas
+  le plus généreux : Joyau (80 %) est à 11,7 % à 10 packs. Ce qui compte alors
+  est la dispersion des gains, pas le retour moyen.
+- **Le chiffre à lire est « Rachat ≥ prix ».** « Cote ≥ prix » (19,2 % à 25,4 %)
+  compare la cote au prix ; le rachat, lui, rend 90 % de la cote. La vraie chance
+  de récupérer sa mise en revendant est de 14,1 % à 22,5 %, et de 11,9 % à
+  17,8 % après dix minutes ; la perte réelle touche de 77,5 % à 85,9 % des
+  tirages. Le site affiche désormais les deux.
+
+**Aucune stratégie ne gagne en moyenne**, sauf le crédit de bienvenue (voir Bonus).
+Revendre aussitôt, cashback du badge maximum compris, plafonne à 82,4 % de la
+mise (Pack Joyau) ; l'Évolution rend au plus 90 % de la cote misée ; la roue
+vaut ×1 en moyenne ; le bonus de premier dépôt est négatif pour le joueur (mesuré
+sans crédit de bienvenue, en jouant le pack au meilleur retour abordable, ou le
+Pack Joyau pour 500 € : −5,9 € pour 20 € déposés, −14,8 € ± 2,2 pour 100 €,
+−57 € ± 13 pour 500 €).
+
+Les écarts relevés par cette vérification ont été traités ensuite : le site
+affiche « Rachat ≥ prix » à côté de « Cote ≥ prix », le vérificateur de l'Équité
+restitue le résultat enregistré d'un tirage passé, et le cashback ne porte plus
+sur la part de bonus.
+
 ## Ce que le site s'interdit
 
 Chaque point ci-dessous rapporterait à court terme. Tous exposent à une
@@ -306,7 +413,10 @@ nécessaire.
 - Afficher de faux gagnants, de faux compteurs ou de fausses urgences.
 - Bloquer l'argent déposé derrière un bonus.
 - Relancer un joueur en pause, ou lui laisser lever sa pause.
-- Fêter une carte cotée sous le prix du pack comme si c'était un gain.
+- Fêter, ou compter comme un gain, une carte dont le rachat immédiat rend moins
+  que le prix payé : l'ouverture ne fête une carte que si cote × 90 % atteint le
+  prix du pack, et le récapitulatif ne passe en vert que si le rachat de toute
+  la commande rend au moins ce qu'elle a coûté.
 - Rendre un retrait plus difficile qu'un dépôt.
 - Accepter un joueur sans avoir vérifié son âge.
 

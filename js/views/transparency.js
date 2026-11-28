@@ -2,9 +2,9 @@
 // une carte est tirée, limites de la démonstration et reste à faire.
 
 import { PRICES_DATE, PRICES_OLDEST, RULES } from '../config.js';
-import { dropTable, expectedValue, packAvailable, packReturn, profitChance } from '../catalog.js';
+import { dropTable, expectedValue, packAvailable, packReturn, profitChance, refundChance, returnAt } from '../catalog.js';
 import { BADGES } from '../data/badges.js';
-import { belowPriceRange } from '../data/faq.js';
+import { belowPriceRange, bonusWeightNote, lossRange, rangeText, refundRange, returnRange } from '../data/faq.js';
 import { listGiveaways } from '../data/giveaways.js';
 import { PACKS } from '../data/packs.js';
 import { dateFr, esc, eur, num, pct, pctFine } from '../format.js';
@@ -15,15 +15,17 @@ const percent = (x) => `${Math.round(x * 100)} %`;
 
 function packRows() {
   return PACKS.map((pack) => {
-    if (!packAvailable(pack)) return `<tr><th scope="row"><a href="#/packs/${pack.slug}">${esc(pack.name)}</a></th><td class="num">${eur(pack.price)}</td><td class="muted" colspan="4">En rupture</td></tr>`;
+    if (!packAvailable(pack)) return `<tr><th scope="row"><a href="#/packs/${pack.slug}">${esc(pack.name)}</a></th><td class="num" data-label="Prix">${eur(pack.price)}</td><td class="muted" colspan="6">En rupture</td></tr>`;
     const ev = expectedValue(pack);
     return `<tr>
       <th scope="row"><a href="#/packs/${pack.slug}">${esc(pack.name)}</a></th>
-      <td class="num">${eur(pack.price)}</td>
-      <td class="num">${eur(ev)}</td>
-      <td class="num"><strong>${pctFine(packReturn(pack))}</strong></td>
-      <td class="num">${pctFine(profitChance(pack))}</td>
-      <td class="num">${num(dropTable(pack).length)}</td>
+      <td class="num" data-label="Prix">${eur(pack.price)}</td>
+      <td class="num" data-label="Cote moyenne">${eur(ev)}</td>
+      <td class="num" data-label="Retour sous ${RULES.buybackLockMinutes} min"><strong>${pctFine(packReturn(pack))}</strong></td>
+      <td class="num" data-label="Retour après ${RULES.buybackLockMinutes} min">${pctFine(returnAt(pack, RULES.buybackLaterRate))}</td>
+      <td class="num" data-label="Cote ≥ prix">${pctFine(profitChance(pack))}</td>
+      <td class="num" data-label="Rachat ≥ prix"><strong>${pctFine(refundChance(pack))}</strong></td>
+      <td class="num" data-label="Cartes différentes">${num(dropTable(pack).length)}</td>
     </tr>`;
   }).join('');
 }
@@ -43,22 +45,27 @@ export default {
   title: 'Transparence et jeu responsable',
   render() {
     const { edgeMin, edgeMax } = RULES.evolution;
-    const low = Math.min(...PACKS.map((p) => p.target));
-    const high = Math.max(...PACKS.map((p) => p.target));
+    const minutes = RULES.buybackLockMinutes;
+    // Tous les chiffres des packs sont calculés sur les packs en vente, pas sur leurs cibles.
+    const returns = returnRange();
+    const laterReturns = returnRange(RULES.buybackLaterRate);
     const fund = listGiveaways().find((g) => g.fundRate)?.fundRate ?? 0;
     const below = belowPriceRange();
+    const loss = lossRange();
+    const refund = refundRange();
+    const refundLater = refundRange(RULES.buybackLaterRate);
     return `
     ${pageHead({ icon: 'scale', title: 'Transparence et jeu responsable' })}
 
     <section class="panel panel--pad">
       <div class="section__head"><h2>${icon('percent', { size: 22 })}<span>Ce que vaut un pack en moyenne</span></h2></div>
-      <p class="muted">Le retour théorique est ce que tu récupères en moyenne en revendant la carte dans les ${RULES.buybackLockMinutes} minutes, à ${percent(RULES.buybackRate)} de sa cote. Il va de <strong>${percent(low)}</strong> à <strong>${percent(high)}</strong> selon le pack : le reste est la marge du site.</p>
-      <div class="table-wrap"><table class="table">
-        <thead><tr><th>Pack</th><th class="num">Prix</th><th class="num">Cote moyenne</th><th class="num">Retour théorique</th><th class="num">Carte ≥ prix</th><th class="num">Cartes</th></tr></thead>
+      <p class="muted">Le retour théorique est ce que tu récupères en moyenne en revendant la carte dans les ${minutes} minutes qui suivent l'achat, à ${percent(RULES.buybackRate)} de sa cote.${returns ? ` Il est de <strong>${rangeText(returns)}</strong> du prix selon le pack : le reste est la marge du site.` : ''} Passé ce délai, le rachat tombe à ${percent(RULES.buybackLaterRate)} de la cote${laterReturns ? ` et le retour à <strong>${rangeText(laterReturns)}</strong>` : ''}.</p>
+      <div class="table-wrap"><table class="table table--stack table--odds">
+        <thead><tr><th>Pack</th><th class="num">Prix</th><th class="num">Cote moyenne</th><th class="num">Retour sous ${minutes} min</th><th class="num">Retour après ${minutes} min</th><th class="num">Cote ≥ prix</th><th class="num">Rachat ≥ prix</th><th class="num">Cartes différentes</th></tr></thead>
         <tbody>${packRows()}</tbody>
       </table></div>
-      ${below ? `<p><strong>La moyenne cache l'essentiel :</strong> dans ${pct(below.low * 100)} à ${pct(below.high * 100)} des tirages selon le pack, la carte vaut moins que le prix payé.</p>` : ''}
-      <p class="small muted">« Carte ≥ prix » : part des tirages où la carte vaut au moins le prix du pack. Revendue après la garantie, une carte est reprise à ${percent(RULES.buybackLaterRate)} : le retour baisse d'autant. Cotes indicatives relevées entre le ${dateFr(new Date(`${PRICES_OLDEST}T12:00:00`).getTime())} et le ${dateFr(new Date(`${PRICES_DATE}T12:00:00`).getTime())} (Cardmarket, via pokemontcg.io) et abaissées par prudence (voir la FAQ) : un prix observé entre vendeurs tiers, qui ne distingue ni l'état ni la langue de l'exemplaire.</p>
+      ${below && loss ? `<p><strong>La moyenne cache l'essentiel :</strong> dans ${rangeText(below)} des tirages selon le pack, la carte est cotée moins que le prix payé. Et comme le rachat se fait sous la cote, en revendant aussitôt, ${rangeText(loss)} des tirages rendent moins que le prix payé.</p>` : ''}
+      <p class="small muted">« Cote ≥ prix » : part des tirages où la cote de la carte atteint le prix du pack. « Rachat ≥ prix » : part des tirages où le rachat immédiat (cote × ${percent(RULES.buybackRate)}, arrondi au centime) rend au moins le prix du pack${refund ? `, soit ${rangeText(refund)} selon le pack` : ''} : c'est la vraie chance de récupérer sa mise en revendant${refundLater ? `. Après ${minutes} minutes, au tarif de ${percent(RULES.buybackLaterRate)}, elle tombe à ${rangeText(refundLater)}` : ''}. Le délai court depuis l'achat, pas depuis la révélation de la carte. Cotes indicatives relevées entre le ${dateFr(new Date(`${PRICES_OLDEST}T12:00:00`).getTime())} et le ${dateFr(new Date(`${PRICES_DATE}T12:00:00`).getTime())} (Cardmarket, via pokemontcg.io) et abaissées par prudence (voir la FAQ) : un prix observé entre vendeurs tiers, qui ne distingue ni l'état ni la langue de l'exemplaire.</p>
       ${note("Une moyenne ne dit rien d'un tirage isolé : la plupart des cartes sortent dans les premiers paliers, et les gros lots sont rares. Ne compte jamais sur un pack pour te refaire.", 'warn')}
     </section>
 
@@ -67,7 +74,7 @@ export default {
       <ul>
         <li><strong>Évolution</strong> : chance de réussite = cote misée ÷ cote visée × (1 − marge). La marge va de ${percent(edgeMin)} à ${percent(edgeMax)} selon l'écart visé ; le retour théorique de chaque cible est affiché avant de jouer.</li>
         <li><strong>Cashback</strong> : de ${pct(BADGES[0].cashback * 100)} à ${pct(BADGES[BADGES.length - 1].cashback * 100)} de la marge du site sur tes mises, selon ton badge. La roue qui permet de le multiplier a une moyenne de ×1 : elle ne te fait ni gagner ni perdre sur la durée.</li>
-        <li><strong>Bonus</strong> : crédités tout de suite, tenus à part tant que tu n'as pas misé ${RULES.bonus.wagering} fois leur montant en packs. Un pack compte en entier si sa marge atteint ${percent(RULES.bonus.fullWeightEdge)}, au prorata sinon. Un bonus ne bloque jamais le reste de ton solde.</li>
+        <li><strong>Bonus</strong> : crédités tout de suite, tenus à part tant que tu n'as pas misé ${RULES.bonus.wagering} fois leur montant en packs. ${bonusWeightNote()} Un bonus ne bloque jamais le reste de ton solde.</li>
         <li><strong>Giveaways</strong> : financés par ${pct(fund * 100)} du prix de chaque pack événement vendu ; les lots se débloquent au fil des ventes et seuls les lots débloqués sont tirés au sort.</li>
         <li><strong>Classement</strong> : les dix premiers se partagent ${pct(RULES.leaderboardShare * 100)} de la marge du mois. Seuls les achats de packs donnent des points.</li>
         <li><strong>Livraison</strong> : forfait par envoi, plus ${pct(RULES.shippingInsurance.rate * 100)} d'envoi en valeur déclarée sur la cote expédiée au-delà de ${eur(RULES.shippingInsurance.from)}. La perte et la casse restent à la charge du vendeur jusqu'à la remise.</li>
@@ -92,7 +99,7 @@ export default {
         <li><strong>Aucun paiement</strong> : le solde est fait de crédits fictifs, et aucun retrait n'est possible.</li>
         <li><strong>Un coffre d'exemple</strong> : l'inventaire est un stock de démonstration, tenu dans ton navigateur. Il n'est pas partagé entre appareils.</li>
         <li><strong>Aucune expédition</strong> : les demandes de livraison restent locales.</li>
-        <li><strong>Aucune communauté réelle</strong> : classement, dernières ouvertures, ventes et participants aux giveaways sont générés.</li>
+        <li><strong>Aucune communauté réelle</strong> : classement et dotation du mois, dernières ouvertures, ventes et participants aux giveaways (donc les lots débloqués) sont générés.</li>
         <li><strong>Aucun serveur</strong> : compte, tirages et graines vivent dans ton navigateur. La graine « serveur » y est donc lisible.</li>
       </ul>
     </section>

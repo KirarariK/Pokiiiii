@@ -22,7 +22,7 @@ export const RULES = {
   /* ---- Rachat --------------------------------------------------------- */
   /** Part de la cote reversée pour une revente pendant la garantie de prix. */
   buybackRate: 0.9,
-  /** Durée de la garantie de prix après l'ouverture, en minutes. */
+  /** Durée de la garantie de prix, comptée depuis l'achat du pack (le tirage), en minutes. */
   buybackLockMinutes: 10,
   /**
    * Part de la cote reversée une fois la garantie passée. Plus basse : le site
@@ -63,7 +63,7 @@ export const RULES = {
     /** Roue : [multiplicateur, tickets sur 1 000 000]. Moyenne exactement ×1. */
     wheel: [[0.5, 430_000], [1, 350_000], [1.5, 130_000], [2, 70_000], [5, 20_000]],
   },
-  /** XP gagnée par euro de marge théorique (10 XP : un pack à 10 % de marge rapporte 1 XP par euro). */
+  /** XP gagnée par euro de marge théorique (10 XP : un pack à 20-25 % de marge rapporte 2 à 2,5 XP par euro misé). */
   xpPerEuroOfMargin: 10,
   /**
    * Classement : 1 € dépensé en packs = 1 point. Les rachats n'en donnent pas :
@@ -78,18 +78,25 @@ export const RULES = {
   /* ---- Bonus ---------------------------------------------------------- */
   /**
    * Un bonus n'est jamais retirable tel quel : il faut d'abord miser `wagering`
-   * fois son montant en packs. À 10 fois, avec une marge moyenne de 10 %, le
-   * joueur en reperd en moyenne l'équivalent en le jouant : le bonus offre du
-   * temps de jeu, pas de l'argent. L'argent déposé, lui, reste toujours retirable.
+   * fois son montant en packs. À 10 fois, avec une marge moyenne d'environ 22 %
+   * (de 20 % à 25 % selon le pack), jouer un bonus coûte en moyenne 220 % de son
+   * montant (au moins 200 %) : le joueur en reperd plus que le bonus lui-même. Le bonus
+   * offre du temps de jeu, pas de l'argent. L'argent déposé, lui, reste toujours retirable.
+   * Les mises payées avec des fonds de bonus font avancer l'XP et le classement, mais
+   * ne versent pas de cashback : il est retirable, il ne porte que sur l'argent propre.
    * Premier dépôt : firstDepositRate du montant, plafonné à firstDepositMax.
    */
   /**
    * fullWeightEdge : marge à partir de laquelle un pack compte en entier dans les mises d'un bonus.
-   * En dessous, il compte au prorata : sans cela, un bonus joué sur les packs les plus généreux serait gagnant.
+   * En dessous, il compte au prorata : sans cela, un bonus joué sur un pack très généreux serait gagnant.
+   * Garde-fou sans effet aujourd'hui : tous les packs (20 à 25 % de marge) le dépassent et comptent en entier.
    */
   bonus: { wagering: 10, fullWeightEdge: 0.12, firstDepositRate: 0.1, firstDepositMax: 50_00 },
   /**
-   * Crédit fictif offert à la création du compte démo, traité comme un bonus.
+   * Crédit fictif offert à la création du compte démo, traité comme un bonus : à jouer
+   * `bonus.wagering` fois, sans cashback sur ces mises. Le joueur ne risque rien : il ne perd
+   * jamais d'argent à le jouer, et peut encore en convertir une petite part en argent retirable
+   * (voir « bonus sans dépôt » dans scripts/smoke.mjs).
    * À mettre à 0 en production : un bonus sans dépôt attire surtout les comptes multiples.
    */
   welcomeCredit: 100_00,

@@ -1,6 +1,6 @@
 // Équité prouvable : explication, graines du joueur, vérificateur et journal des tirages.
 
-import { cardById, packAvailable, resolveTicket } from '../catalog.js';
+import { cardById, packTable, resolveTicket } from '../catalog.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { TICKETS, isValidClientSeed, sha256Hex, ticketFor } from '../fair.js';
 import { dateTimeFr, esc, eur, num } from '../format.js';
@@ -13,17 +13,68 @@ const short = (hex) => `${hex.slice(0, 10)}…${hex.slice(-6)}`;
 
 const GAMES = [...PACKS.map((p) => ({ id: `pack:${p.slug}`, label: p.name })), { id: 'evolution', label: 'Évolution' }, { id: 'cashback', label: 'Roue du cashback' }];
 
-/** Ce qu'un ticket donne pour un jeu : la carte du pack, ou le ticket seul. */
+/**
+ * Ce qu'un ticket donne sur la table ACTUELLE du pack. Les tables changent : chaque achat retire la
+ * carte gagnée du coffre, et la table du tirage suivant s'en trouve recalculée. Ce résultat vaut donc
+ * pour un ticket saisi à la main ; pour un tirage de l'historique, c'est le résultat enregistré qui fait foi.
+ */
 function describe(game, ticket) {
   if (game.startsWith('pack:')) {
     const pack = packBySlug(game.slice(5));
     if (!pack) return '';
-    if (!packAvailable(pack)) return 'Pack en rupture : aucune table en cours';
+    const table = packTable(pack);
+    if (!table.ok) return 'Pack en rupture : aucune table en cours';
     const drop = resolveTicket(pack, ticket);
-    return `Sur la table du moment : ${esc(drop.card.name)} (${eur(drop.card.value)}), plage ${num(drop.from)} – ${num(drop.to - 1)}`;
+    return `<strong>Sur la table actuelle</strong> (version <code>${esc(table.version)}</code>) : ${esc(drop.card.name)} (${eur(drop.card.value)}), plage ${num(drop.from)} – ${num(drop.to - 1)}.
+      <span class="muted small">Ce ticket ne correspond à aucun tirage de ton historique : ce calcul ne vaut que pour la table actuelle, qui change dès qu'une carte entre au coffre ou en sort. Pour un tirage que tu as fait, utilise « Détail » dans « Mes tirages » : la page affiche alors le résultat enregistré au moment du tirage.</span>`;
   }
   if (game === 'evolution') return 'Réussite si le ticket est inférieur au seuil affiché lors de la tentative';
   return 'Multiplicateur lu dans le barème de la roue du cashback';
+}
+
+/** Tirage de l'historique qui correspond aux graines saisies (graine serveur révélée, graine client, numéro, jeu). */
+function findRoll(server, client, nonce, game) {
+  if (!isLoggedIn()) return null;
+  const hash = sha256Hex(server);
+  return getState().rolls.find((r) => r.hash === hash && r.clientSeed === client && r.nonce === nonce && r.game === game) || null;
+}
+
+/**
+ * Résultat ENREGISTRÉ d'un tirage de l'historique : carte, plage, version et empreinte de la table sur
+ * laquelle il a été fait. Il est comparé à la table actuelle, qui a pu changer depuis (la démonstration
+ * n'archive pas les anciennes tables : seules leur version et leur empreinte sont conservées).
+ */
+function describeRecorded(roll, ticket) {
+  const o = roll.outcome || {};
+  const mismatch = roll.ticket === ticket ? '' : `<span class="neg">${icon('circle-alert', { size: 15 })} Écart : le ticket enregistré pour ce tirage est ${num(roll.ticket)}, le calcul donne ${num(ticket)}.</span> `;
+  if (!roll.game.startsWith('pack:') || !o.cardId) {
+    let detail = outcome(roll);
+    if (roll.game === 'evolution') detail = `${detail} : le ticket ${num(ticket)} est ${ticket < o.winBelow ? 'inférieur' : 'supérieur ou égal'} au seuil.`;
+    else if (roll.game === 'cashback') detail = `multiplicateur ×${Number(o.factor).toLocaleString('fr-FR')} lu dans le barème de la roue, soit ${detail}.`;
+    return `${mismatch}<strong>Résultat enregistré</strong> : ${detail}`;
+  }
+  const pack = packBySlug(roll.game.slice(5));
+  const owned = getState().cards.find((c) => c.roll?.hash === roll.hash && c.roll.nonce === roll.nonce);
+  const name = esc(cardById(o.cardId)?.name || o.cardId);
+  const range = 'from' in o ? `, plage ${num(o.from)} – ${num(o.to - 1)}` : '';
+  const inRange = !('from' in o) || (ticket >= o.from && ticket < o.to);
+  const version = o.table ? `version <code>${esc(o.table)}</code>` : 'version inconnue';
+  const recorded = `${mismatch}<strong>Résultat enregistré</strong> : ${name}${owned ? ` (${eur(owned.value)})` : ''}${range}${inRange ? '' : ` <span class="neg">${icon('circle-alert', { size: 15 })} le ticket est hors de cette plage</span>`}.<br>
+    <span class="muted small">Table du tirage : ${version}${o.digest ? `, empreinte <code>${esc(o.digest)}</code>` : ''}.</span>`;
+  if (!pack) return recorded;
+  const table = packTable(pack);
+  const was = o.table ? `ce tirage a été fait sur la version ${esc(o.table)}` : 'la version de la table de ce tirage est inconnue';
+  let now;
+  if (!o.digest && !o.table) now = "La version de la table de ce tirage n'a pas été enregistrée : on ne peut pas dire si la table actuelle est la même.";
+  else if (!table.ok) now = `La table a changé depuis (${was}) : ce pack est actuellement en rupture, il n'y a plus de table en cours.`;
+  else if (o.digest ? table.digest === o.digest : o.table && table.version === o.table) now = `La table actuelle est toujours celle de ce tirage (version ${esc(table.version)}) : ce ticket y donne bien cette carte.`;
+  else {
+    const drop = resolveTicket(pack, ticket);
+    now = drop.card.id === o.cardId
+      ? `La table a changé depuis (${was} ; la table actuelle est la version ${esc(table.version)}), mais ce ticket y donne toujours la même carte.`
+      : `La table a changé depuis (${was} ; la table actuelle, version ${esc(table.version)}, donnerait ${esc(drop.card.name)} pour ce ticket). Le résultat qui fait foi est celui enregistré au moment du tirage.`;
+  }
+  return `${recorded}<br><span class="muted">${now}</span>`;
 }
 
 function outcome(roll) {
@@ -39,8 +90,8 @@ function status(roll) {
   const seed = revealedSeed(roll.hash);
   if (!seed) return `<span class="muted">${icon('lock', { size: 14 })} Graine en cours</span>`;
   // Trois contrôles : la graine révélée a bien l'empreinte annoncée avant le tirage ; le ticket se
-  // recalcule à partir des graines ; le résultat découle du ticket (plage de la carte sur la table
-  // du moment, seuil de l'Évolution, barème de la roue).
+  // recalcule à partir des graines ; le résultat enregistré découle du ticket (plage de la carte sur
+  // la table du tirage, seuil de l'Évolution, barème de la roue).
   const o = roll.outcome || {};
   const committed = sha256Hex(seed) === roll.hash;
   let consistent = true;
@@ -94,7 +145,7 @@ function verifierPanel() {
         <select class="input" id="v-game" name="game">${GAMES.map((g) => `<option value="${g.id}">${esc(g.label)}</option>`).join('')}</select>
       </div>
       <button class="btn btn--secondary" type="submit">${icon('check', { size: 16 })}Calculer le ticket</button>
-      <div class="verify" data-verify-out hidden></div>
+      <div class="verify" data-verify-out aria-live="polite" hidden></div>
     </form>
   </section>`;
 }
@@ -150,10 +201,10 @@ export default {
       <ol>
         <li><strong>Avant de jouer</strong>, nous créons une graine serveur secrète et nous t'en montrons l'empreinte SHA-256. Une empreinte ne permet pas de retrouver la graine, mais elle nous empêche d'en changer.</li>
         <li><strong>Tu choisis ta graine client</strong> (ou tu gardes celle tirée au hasard). L'empreinte de la graine serveur suivante est déjà affichée à ce moment-là : elle ne peut pas être fabriquée après coup pour s'accorder à ton choix.</li>
-        <li><strong>À chaque tirage</strong>, le ticket vaut <code>HMAC-SHA256(graine serveur, « graine client:numéro:jeu »)</code>, ramené à un nombre entre 0 et ${num(TICKETS - 1)}. La table publiée sur la page du pack dit quelle carte correspond à ce ticket.</li>
+        <li><strong>À chaque tirage</strong>, le ticket vaut <code>HMAC-SHA256(graine serveur, « graine client:numéro:jeu »)</code>, ramené à un nombre entre 0 et ${num(TICKETS - 1)}. La table publiée sur la page du pack dit quelle carte correspond à ce ticket. Cette table change dès qu'une carte entre au coffre ou en sort : chaque tirage garde donc la carte reçue, sa plage de tickets, et la version et l'empreinte de la table sur laquelle il a été fait.</li>
         <li><strong>Quand tu renouvelles tes graines</strong>, l'ancienne graine serveur est révélée : tu vérifies que son empreinte est bien celle annoncée, et tu recalcules tous tes tickets.</li>
       </ol>
-      ${note("Démonstration : la graine serveur est créée et gardée dans ton navigateur, donc lisible par qui sait où chercher. Sur un vrai service, elle resterait côté serveur jusqu'à son renouvellement, et l'empreinte de chaque table serait publiée et datée avant le tirage : sans cela, rien n'empêche de modifier une table après avoir vu un ticket.", 'demo')}
+      ${note("Démonstration : la graine serveur est créée et gardée dans ton navigateur, donc lisible par qui sait où chercher. Sur un vrai service, elle resterait côté serveur jusqu'à son renouvellement, et l'empreinte de chaque table serait publiée et datée avant le tirage : sans cela, rien n'empêche de modifier une table après avoir vu un ticket. Ici, les anciennes tables ne sont pas archivées : pour un tirage passé, le vérificateur montre le résultat enregistré (carte, plage, version et empreinte de la table) et dit si la table actuelle donnerait autre chose.", 'demo')}
     </section>
 
     ${seedsPanel()}
@@ -199,10 +250,12 @@ export default {
           return;
         }
         const ticket = ticketFor(server, client, nonce, game);
+        // Un tirage de l'historique garde son résultat d'origine ; la table actuelle n'est qu'un point de comparaison.
+        const roll = findRoll(server, client, nonce, game);
         out.innerHTML = `<dl class="kv kv--stack">
           <div><dt>Empreinte de cette graine serveur</dt><dd><code>${esc(sha256Hex(server))}</code></dd></div>
           <div><dt>Ticket</dt><dd><strong>${num(ticket)}</strong> sur ${num(TICKETS)}</dd></div>
-          <div><dt>Résultat</dt><dd>${describe(game, ticket)}</dd></div>
+          <div><dt>Résultat</dt><dd data-verify-result="${roll ? 'recorded' : 'current'}">${roll ? describeRecorded(roll, ticket) : describe(game, ticket)}</dd></div>
         </dl>`;
       }
     };

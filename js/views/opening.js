@@ -135,6 +135,27 @@ function sceneHtml(pack, total) {
   </section>`;
 }
 
+/** Ce que rend le rachat immédiat d'une carte (cote × taux de la garantie, arrondi au centime comme à la revente). */
+const refundOf = (value) => Math.round(value * RULES.buybackRate);
+
+/** Une carte est fêtée si son rachat immédiat rend au moins le prix payé : une cote un peu au-dessus du prix ne suffit pas. */
+const refunds = (value, price) => refundOf(value) >= price;
+
+/**
+ * Écart au prix payé, au rachat immédiat : vert seulement s'il est positif.
+ * Une cote supérieure au prix dont le rachat ne rembourse pas reste sans couleur ni fête.
+ */
+function gainHint(gain, value, paid) {
+  const rate = Math.round(RULES.buybackRate * 100);
+  if (gain >= 0) return `<span class="stat__hint pos">+${eur(gain)} au rachat immédiat, par rapport au prix payé</span>`;
+  if (value >= paid) return `<span class="stat__hint">Cote supérieure au prix payé, mais le rachat à ${rate} % rend ${eur(-gain)} de moins</span>`;
+  return `<span class="stat__hint neg">−${eur(-gain)} au rachat immédiat, par rapport au prix payé</span>`;
+}
+
+/** Ligne de garantie : le compte à rebours part de l'achat. */
+const lockLine = (lockUntil) =>
+  `<p class="lock">${icon('timer', { size: 16 })}Rachat à ${Math.round(RULES.buybackRate * 100)} % garanti encore ${countdownInline(lockUntil, 'mmss', 'lock__time')} (${RULES.buybackLockMinutes} min après l'achat), puis ${Math.round(RULES.buybackLaterRate * 100)} %</p>`;
+
 function summaryHtml(session, pack, order, lockUntil) {
   const rows = session.map((o) => ({ owned: ownedByUid(o.uid) || o, card: cardById(o.cardId) }));
   const kept = rows.filter((r) => r.owned.status === 'coffre');
@@ -142,12 +163,14 @@ function summaryHtml(session, pack, order, lockUntil) {
   const keptBuyback = kept.reduce((s, r) => s + buybackOf(r.owned), 0);
   const best = rows.reduce((top, r) => (!top || r.owned.value > top.owned.value ? r : top), null);
   const locked = Date.now() < lockUntil;
-  const diff = totalValue - order.total;
+  // Ce que rendrait le rachat immédiat de toute la commande : c'est lui, et non la cote, qui dit si l'on est remboursé.
+  const refund = rows.reduce((s, r) => s + refundOf(r.owned.value), 0);
+  const gain = refund - order.total;
 
   return `
   <section class="summary">
     <header class="page-head">
-      <span class="page-head__ico">${icon(diff >= 0 ? 'party-popper' : 'package-open', { size: 24 })}</span>
+      <span class="page-head__ico">${icon(gain >= 0 ? 'party-popper' : 'package-open', { size: 24 })}</span>
       <div class="page-head__text">
         <h1>Ton ouverture</h1>
         <p class="page-head__lead">${plural(order.qty, 'pack', 'packs')} ${esc(pack.name)} · payé ${eur(order.total)}</p>
@@ -155,7 +178,7 @@ function summaryHtml(session, pack, order, lockUntil) {
     </header>
 
     <div class="stats">
-      <div class="stat"><span class="stat__label">${icon('gem', { size: 16 })}Cote totale</span><strong class="stat__value">${eur(totalValue)}</strong><span class="stat__hint ${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '−'}${eur(Math.abs(diff))} par rapport au prix payé</span></div>
+      <div class="stat"><span class="stat__label">${icon('gem', { size: 16 })}Cote totale</span><strong class="stat__value">${eur(totalValue)}</strong>${gainHint(gain, totalValue, order.total)}</div>
       <div class="stat"><span class="stat__label">${icon('star', { size: 16 })}Meilleure carte</span><strong class="stat__value stat__value--text">${esc(best.card.name)}</strong><span class="stat__hint">${eur(best.owned.value)}</span></div>
       <div class="stat"><span class="stat__label">${icon('hand-coins', { size: 16 })}Rachat des cartes gardées</span><strong class="stat__value">${eur(keptBuyback)}</strong><span class="stat__hint">${Math.round((locked ? RULES.buybackRate : RULES.buybackLaterRate) * 100)} % de la cote</span></div>
     </div>
@@ -175,7 +198,7 @@ function summaryHtml(session, pack, order, lockUntil) {
         .join('')}
     </div>
 
-    ${locked && kept.length ? `<p class="lock">${icon('timer', { size: 16 })}Rachat à ${Math.round(RULES.buybackRate * 100)} % garanti encore ${countdownInline(lockUntil, 'mmss', 'lock__time')}, puis ${Math.round(RULES.buybackLaterRate * 100)} %</p>` : ''}
+    ${locked && kept.length ? lockLine(lockUntil) : ''}
 
     <div class="summary__actions">
       ${kept.length > 1 ? `<button class="btn btn--secondary" type="button" data-sell-all>${icon('hand-coins', { size: 18 })}Tout revendre — ${eur(keptBuyback)}</button>` : ''}
@@ -421,7 +444,7 @@ export default {
           <button class="btn btn--secondary btn--lg" type="button" data-sell-one>${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(owned))}</button>
           ${next}
         </div>
-        ${locked ? `<p class="lock">${icon('timer', { size: 16 })}Rachat à ${Math.round(RULES.buybackRate * 100)} % garanti encore ${countdownInline(lockUntil, 'mmss', 'lock__time')}, puis ${Math.round(RULES.buybackLaterRate * 100)} %</p>` : ''}
+        ${locked ? lockLine(lockUntil) : ''}
         <p class="opening__kept">${icon('shield-check', { size: 14 })}Ticket n° ${num(owned.roll?.ticket ?? 0)} · <a href="#/equite">vérifier ce tirage</a>${single ? ` · <a href="#/collection">voir ma collection</a>` : ''}</p>`;
     }
 
@@ -530,8 +553,9 @@ export default {
     function reveal(owned, card) {
       scene.dataset.rarity = owned.rarity;
       setPhase('revealed');
-      // On ne fête que ce qui vaut au moins le prix payé : une carte sous le prix n'est pas un gain.
-      const won = owned.value >= pack.price;
+      // On ne fête que ce qui rembourse : le rachat immédiat (cote × taux) doit atteindre le prix payé.
+      // Une carte cotée juste au-dessus du prix, mais qui se revend moins que lui, n'est pas un gain.
+      const won = refunds(owned.value, pack.price);
       scene.dataset.won = won ? '1' : '';
       sfx.reveal(won ? owned.rarity : 'commune');
       if (won && BURST[owned.rarity]) {

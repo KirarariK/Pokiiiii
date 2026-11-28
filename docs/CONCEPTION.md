@@ -15,16 +15,24 @@ récupère en moyenne en revendant la carte aussitôt. Il va de 75 % à 80 % ; l
 reste est la marge du site. Les petits packs margent plus, les gros moins :
 c'est là que le joueur compare.
 
-| Pack | Prix | Cotes | Cartes | Cote moyenne | Retour théorique | Marge affichée | Carte ≥ prix |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Pack Rosée | 8,00 € | 4 à 99 € | 672 | 6,76 € | 76,0 % | 24,0 % | 20,1 % |
-| Pack Prisme | 18,00 € | 5 à 192 € | 78 | 15,40 € | 77,0 % | 23,0 % | 19,2 % |
-| Pack Orage | 28,00 € | 11 à 259 € | 574 | 24,27 € | 78,0 % | 22,0 % | 21,8 % |
-| Pack Millésime | 35,00 € | 12 à 293 € | 167 | 29,94 € | 77,0 % | 23,0 % | 22,2 % |
-| Pack Brasier | 45,00 € | 18 à 303 € | 63 | 37,50 € | 75,0 % | 25,0 % | 21,8 % |
-| Pack Canopée | 60,00 € | 24 à 384 € | 438 | 52,00 € | 78,0 % | 22,0 % | 23,0 % |
-| Pack Zénith | 120,00 € | 48 à 682 € | 228 | 104,00 € | 78,0 % | 22,0 % | 21,6 % |
-| Pack Joyau | 300,00 € | 120 à 927 € | 94 | 266,67 € | 80,0 % | 20,0 % | 25,4 % |
+| Pack | Prix | Cotes | Cartes différentes | Cote moyenne | Retour théorique | Marge affichée | Cote ≥ prix | Rachat ≥ prix |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pack Rosée | 8,00 € | 4 à 100 € | 672 | 6,76 € | 76,0 % | 24,0 % | 20,1 % | 14,1 % |
+| Pack Prisme | 18,00 € | 5 à 193 € | 78 | 15,40 € | 77,0 % | 23,0 % | 19,2 % | 16,0 % |
+| Pack Orage | 28,00 € | 11 à 260 € | 574 | 24,27 € | 78,0 % | 22,0 % | 21,8 % | 17,7 % |
+| Pack Millésime | 35,00 € | 12 à 294 € | 167 | 29,94 € | 77,0 % | 23,0 % | 22,2 % | 18,0 % |
+| Pack Brasier | 45,00 € | 18 à 304 € | 63 | 37,50 € | 75,0 % | 25,0 % | 21,8 % | 16,4 % |
+| Pack Canopée | 60,00 € | 24 à 385 € | 438 | 52,00 € | 78,0 % | 22,0 % | 23,0 % | 19,1 % |
+| Pack Zénith | 120,00 € | 48 à 683 € | 228 | 104,00 € | 78,0 % | 22,0 % | 21,6 % | 17,2 % |
+| Pack Joyau | 300,00 € | 120 à 927 € | 94 | 266,67 € | 80,0 % | 20,0 % | 25,4 % | 22,5 % |
+
+Deux chances de « s'en sortir » sont affichées, et elles ne disent pas la même
+chose. **Cote ≥ prix** : la cote de la carte atteint le prix du pack. **Rachat ≥
+prix** : le rachat immédiat (cote × 90 %, arrondi au centime) rend au moins le
+prix payé. Seule la seconde est la chance réelle de récupérer sa mise en
+revendant : une carte cotée un peu au-dessus du prix ne le rembourse pas. De
+même, le retour affiché suppose une revente dans les dix minutes ; après, au
+tarif de 85 %, il vaut de 70,8 % à 75,6 %.
 
 Comment c'est obtenu, à chaque mouvement du coffre (`packTable()` dans `js/catalog.js`) :
 
@@ -45,7 +53,8 @@ Feu) : même mécanique, sélection restreinte. Le Pack Brasier affiche le retou
 le plus bas parce que 5 % de son prix financent les lots de son giveaway.
 
 **Le rachat a deux taux** : 90 % de la cote pendant les 10 minutes qui suivent
-l'ouverture, 85 % ensuite. Le retour théorique est calculé sur le premier.
+l'achat (le compte à rebours part du tirage, pas de la révélation de la carte),
+85 % ensuite. Le retour théorique est calculé sur le premier.
 
 **À retenir pour un vrai lancement.** Le retour est calculé sur des cotes de
 marché. La marge réelle dépend surtout du prix auquel les cartes sont achetées
@@ -83,11 +92,17 @@ Ce ticket est calculé de façon vérifiable (`js/fair.js`) :
 
 Quand le joueur renouvelle ses graines, l'ancienne graine serveur est révélée.
 La page **Équité** recalcule alors chaque tirage du journal et affiche
-« Conforme », et propose un vérificateur manuel.
+« Conforme », et propose un vérificateur manuel. Pour un tirage de l'historique,
+le résultat qui fait foi est celui **enregistré** au moment du tirage (carte,
+plage de tickets, version et empreinte de la table) : la table a pu changer
+depuis, et le vérificateur le dit au lieu de présenter la table du moment comme
+celle du tirage.
 
-Limite de la démonstration : la graine « serveur » vit dans le navigateur, donc
-elle est lisible. En production elle reste côté serveur, les tables sont figées
-et datées, et le générateur est audité par un laboratoire agréé.
+Limites de la démonstration : la graine « serveur » vit dans le navigateur, donc
+elle est lisible, et les anciennes tables ne sont pas archivées (seules leur
+version et leur empreinte sont conservées avec chaque tirage). En production la
+graine reste côté serveur, les tables sont figées, archivées et datées, et le
+générateur est audité par un laboratoire agréé.
 
 ## 3. Une roulette, mais honnête
 
@@ -108,8 +123,9 @@ Un clic écourte la roulette ; le mode « Rapide » la passe entièrement.
 
 Le joueur mise une carte de son coffre pour tenter d'en obtenir une plus cotée.
 
-- chance de réussite = cote misée ÷ cote visée × (1 − marge), plafonnée à 80 % ;
-- la marge va de 6 % pour la plus petite marche à 12 % pour les plus grands
+- chance de réussite = cote misée ÷ cote visée × (1 − marge), plafonnée à 80 %
+  (plafond jamais atteint avec ces marges : la chance la plus haute vaut 72 %) ;
+- la marge va de 10 % pour la plus petite marche à 18 % pour les plus grands
   écarts : le retour théorique de chaque cible est affiché avant de jouer ;
 - réussite : la carte visée remplace la carte misée ; échec : la carte est perdue.
 
@@ -122,13 +138,17 @@ Tout ce que le site rend au joueur est indexé sur ce que le joueur rapporte,
 jamais sur un montant fixe (le détail est dans `GERANT.md`).
 
 - **XP** : elle suit la marge du site sur les mises. 1 € misé sur un pack à
-  10 % de marge rapporte 1 XP.
+  20-25 % de marge (la marge des huit packs) rapporte 2 à 2,5 XP.
 - **Neuf badges**, un par type, de 0 à 40 000 XP.
 - **Cashback** : de 4 % à 12 % de la marge du site sur les mises, selon le
   badge. La cagnotte s'encaisse telle quelle, ou se joue à une roue (×0,5 à ×5)
-  dont la moyenne vaut exactement ×1.
+  dont la moyenne vaut exactement ×1. Elle est retirable : elle ne porte que sur
+  la part d'une mise payée avec l'argent du joueur, jamais sur la part payée
+  avec un bonus.
 - **Bonus** : 10 % du premier dépôt, à jouer 10 fois avant retrait. L'argent du
-  joueur est joué en premier et reste retirable à tout moment.
+  joueur est joué en premier et reste retirable à tout moment. Les mises payées
+  avec un bonus font avancer l'XP et le classement, mais ne versent pas de
+  cashback.
 - **Classement mensuel** : les dix premiers se partagent 5 % de la marge du mois.
 - **Giveaways** : 5 % du prix de chaque pack événement alimentent une cagnotte ;
   les lots se débloquent au fil des ventes.
@@ -160,7 +180,9 @@ et **refuse d'écrire** si un couple texte/fond tombe sous le seuil de lisibilit
 - limite de dépenses quotidienne, pause du compte (non annulable) ;
 - rappel de session : temps passé et bilan, à intervalle réglable ;
 - mention 18+ à l'entrée et numéro d'aide en pied de page ;
-- contenus simulés signalés comme tels (classement, dernières ouvertures).
+- contenus simulés signalés comme tels (classement et sa dotation, rang du
+  profil, dernières ouvertures, ventes et participants des giveaways, donc leurs
+  lots débloqués).
 
 ## 8. Pistes suivantes
 

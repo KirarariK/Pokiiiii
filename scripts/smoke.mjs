@@ -275,6 +275,8 @@ console.log('\nCompte : bonus, argent du joueur, livraison');
   let converted = 0;
   let paid = 0;
   let ok = true;
+  let noPot = true;
+  let xpGrows = true;
   for (let run = 0; run < runs; run++) {
     store.resetDemo();
     store.signup('Testeur');
@@ -286,18 +288,78 @@ console.log('\nCompte : bonus, argent du joueur, livraison');
       ok = ok && sound();
     }
     ok = ok && !store.bonusStatus().active && st().bonus.balance === 0 && !st().cards.some((c) => c.bonusShare);
+    // Un compte qui ne joue que son crédit de bienvenue ne cumule aucun cashback : tout ce qu'il a misé venait du bonus.
+    noPot = noPot && st().cashback.pot === 0 && st().cashback.paid === 0;
+    xpGrows = xpGrows && st().xp > 0 && st().points.total > 0 && st().totals.theo > 0;
     if (st().balance > 0) {
       converted++;
       paid += st().balance;
     }
   }
   check(ok, `bonus sans dépôt, ${runs} comptes : toujours clos, joué (${converted}) ou épuisé (${runs - converted})`);
+  check(noPot, `bonus sans dépôt, ${runs} comptes : aucun cashback sur des mises payées avec le bonus (cagnotte à 0)`);
+  check(xpGrows, "bonus sans dépôt : l'XP, les points du classement et la marge théorique avancent quand même");
   store.resetDemo();
   const stockEnd = stockCards().reduce((sum, c) => sum + qtyOf(c.id), 0);
   check(stockEnd === stockStart - 1, `coffre : après tous ces comptes, tout est revenu sauf la carte expédiée (${stockStart} -> ${stockEnd})`);
   resetStock();
   check(paid / runs < RULES.welcomeCredit * 0.5, `bonus sans dépôt : ${(paid / runs / 100).toFixed(2)} € retirables en moyenne par compte pour ${RULES.welcomeCredit / 100} € offerts (à couper en production)`);
   store.resetDemo();
+}
+
+console.log('\nCashback : seulement sur la part payée avec de l’argent propre');
+{
+  resetStock();
+  const st = () => store.getState();
+  const pack = (slug) => PACKS.find((p) => p.slug === slug);
+  const rate = () => store.badgeProgress().current.cashback;
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+
+  // Achat mixte : 20 € déposés, le reste du pack est payé avec le crédit de bienvenue (bonus).
+  store.resetDemo();
+  store.signup('Cashback1');
+  store.deposit(20_00);
+  {
+    const orage = pack('orage');
+    const own = store.withdrawable();
+    const expected = own * packEdge(orage) * rate();
+    const before = st().cashback.pot;
+    const buy = store.buyPacks('orage', 1);
+    const part = buy.pulls[0].bonusShare;
+    check(buy.ok && own < orage.price && near(part, (orage.price - own) / orage.price) && near(st().cashback.pot - before, expected), `achat mixte : ${(own / 100).toFixed(2)} € d'argent propre sur ${(orage.price / 100).toFixed(2)} €, le cashback ne porte que sur cette part (${((st().cashback.pot - before) / 100).toFixed(3)} € au lieu de ${((orage.price * packEdge(orage) * rate()) / 100).toFixed(3)} €)`);
+
+    // Évolution d'une carte payée en partie avec le bonus : la part de bonus ne rapporte pas de cashback.
+    const card = buy.pulls[0];
+    const target = stockCards().find((c) => c.value >= card.value * 2 && drawableQty(c.id) >= 1);
+    const potBefore = st().cashback.pot;
+    const r = rate();
+    const evo = store.evolve(card.uid, target.id);
+    const stakedOwn = card.value - Math.round(card.value * part);
+    check(evo.ok && near(st().cashback.pot - potBefore, stakedOwn * store.evolutionEdge(target.value / card.value) * r), "Évolution : la part de bonus portée par la carte misée ne génère pas de cashback");
+  }
+
+  // Un achat payé en entier avec de l'argent propre verse la cagnotte comme avant.
+  {
+    store.deposit(100_00);
+    const rosee = pack('rosee');
+    const expected = rosee.price * 2 * packEdge(rosee) * rate();
+    const before = st().cashback.pot;
+    const buy = store.buyPacks('rosee', 2);
+    check(buy.ok && buy.pulls.every((c) => !c.bonusShare) && near(st().cashback.pot - before, expected), 'achat payé en entier avec de l’argent propre : cashback inchangé (part de la marge selon le badge)');
+  }
+
+  // Tout en bonus : ni achat ni Évolution ne remplit la cagnotte.
+  store.resetDemo();
+  store.signup('Cashback2');
+  {
+    const buy = store.buyPacks('rosee', 3);
+    const card = buy.pulls[0];
+    const target = stockCards().find((c) => c.value >= card.value * 2 && drawableQty(c.id) >= 1);
+    const evo = store.evolve(card.uid, target.id);
+    check(buy.ok && buy.pulls.every((c) => c.bonusShare === 1) && evo.ok && st().cashback.pot === 0 && st().xp > 0, "mises payées entièrement avec le bonus (packs, puis Évolution) : cagnotte à 0, XP gagnée");
+  }
+  store.resetDemo();
+  resetStock();
 }
 
 console.log('\nGiveaways');

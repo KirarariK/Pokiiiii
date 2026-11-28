@@ -1,13 +1,13 @@
 // Page d'un pack : visuel, répartitions, achat, plus grosses cartes, dernières ouvertures.
 
 import { RULES } from '../config.js';
-import { cardRef, dropTable, expectedValue, packAvailable, packEdge, packReturn, profitChance, tableVersion, topHits } from '../catalog.js';
+import { cardRef, dropTable, expectedValue, packAvailable, packReturn, profitChance, refundChance, tableVersion, topHits } from '../catalog.js';
 import { recentOpenings } from '../data/community.js';
 import { giveawayById, isActive } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { esc, eur, num, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { bonusStatus, buyPacks, getState, giveawayEntry, isLoggedIn, setSetting, wagerWeight } from '../store.js';
+import { buyPacks, getState, giveawayEntry, isLoggedIn, setSetting } from '../store.js';
 import { emptyState, oddsGrid, openingItem, packRange, sectionHead } from '../ui/blocks.js';
 import { cardBack, cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { drawFromPack } from '../draw.js';
@@ -60,24 +60,33 @@ const QUANTITIES = [1, 2, 3, 5, 10].filter((n) => n <= RULES.maxPacksPerOrder);
  * Le bilan cumulé montre ce que les essais auraient coûté et rendu.
  */
 function openTrial(pack) {
-  const stats = { n: 0, value: 0, below: 0 };
+  const stats = { n: 0, value: 0, back: 0, below: 0 };
   const rate = RULES.buybackRate;
+  /** Ce que rend la carte au rachat immédiat (cote × taux, au centime), comme à la vraie revente. */
+  const buyback = (card) => Math.round(card.value * rate);
   const view = (drop) => {
     const { card } = drop;
-    const diff = card.value - pack.price;
+    // Un gain, c'est ce que rend le rachat, pas la cote : on ne colore en vert que ce qui rembourse le pack.
+    const diff = buyback(card) - pack.price;
+    const note =
+      diff >= 0
+        ? `<span class="pos">+${eur(diff)} au rachat immédiat, par rapport au prix du pack</span>`
+        : card.value >= pack.price
+          ? `<span class="muted">Cote supérieure au prix du pack, mais le rachat à ${Math.round(rate * 100)} % rend ${eur(Math.abs(diff))} de moins</span>`
+          : `<span class="neg">−${eur(Math.abs(diff))} au rachat immédiat, par rapport au prix du pack</span>`;
     return `<div class="trial__card is-in" data-rarity="${drop.rarity}">${cardImage(card, { hi: true, lazy: false })}</div>
       <div class="trial__info">
         ${rarityBadge(drop.rarity)}
         <strong class="trial__name">${esc(card.name)}</strong>
         <span class="trial__value">${eur(card.value)}</span>
-        <span class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '−'}${eur(Math.abs(diff))} par rapport au prix du pack</span>
+        ${note}
       </div>`;
   };
   const tally = () => {
     if (!stats.n) return `Chaque essai tire une carte dans la table du moment, comme un vrai achat.`;
     const paid = stats.n * pack.price;
-    const back = Math.round(stats.value * rate);
-    return `<strong>${plural(stats.n, 'essai', 'essais')}</strong> : ${eur(paid)} de packs, ${eur(stats.value)} de cote, ${eur(back)} en rachat immédiat. Bilan <strong class="${back >= paid ? 'pos' : 'neg'}">${back >= paid ? '+' : '−'}${eur(Math.abs(back - paid))}</strong> · ${stats.below} sur ${stats.n} sous le prix du pack.`;
+    const back = stats.back;
+    return `<strong>${plural(stats.n, 'essai', 'essais')}</strong> : ${eur(paid)} de packs, ${eur(stats.value)} de cote, ${eur(back)} en rachat immédiat. Bilan <strong class="${back >= paid ? 'pos' : 'neg'}">${back >= paid ? '+' : '−'}${eur(Math.abs(back - paid))}</strong> · ${stats.below} sur ${stats.n} rendent moins que le prix du pack au rachat.`;
   };
   openModal({
     title: `Essai gratuit · ${pack.name}`,
@@ -93,7 +102,8 @@ function openTrial(pack) {
         const drop = drawFromPack(pack);
         stats.n += 1;
         stats.value += drop.card.value;
-        if (drop.card.value < pack.price) stats.below += 1;
+        stats.back += buyback(drop.card);
+        if (buyback(drop.card) < pack.price) stats.below += 1;
         el.querySelector('[data-trial-stage]').innerHTML = view(drop);
         el.querySelector('[data-trial-tally]').innerHTML = tally();
         spin.querySelector('span').textContent = 'Encore un essai';
@@ -112,9 +122,10 @@ function openTrial(pack) {
 function buyPanel(pack, qty) {
   return `
         <div class="bet__facts">
-          <div><small>Retour</small><strong>${pctFine(packReturn(pack))}</strong></div>
+          <div><small>Retour (revente sous ${RULES.buybackLockMinutes} min)</small><strong>${pctFine(packReturn(pack))}</strong></div>
           <div><small>Cote moyenne</small><strong>${eur(expectedValue(pack))}</strong></div>
-          <div><small>Carte ≥ prix</small><strong>${pctFine(profitChance(pack))}</strong></div>
+          <div><small>Cote ≥ prix</small><strong>${pctFine(profitChance(pack))}</strong></div>
+          <div><small>Rachat ≥ prix (immédiat, ${Math.round(RULES.buybackRate * 100)} %)</small><strong>${pctFine(refundChance(pack))}</strong></div>
         </div>
         ${oddsGrid(pack)}
         <div class="bet__qty" role="radiogroup" aria-label="Nombre de packs">
@@ -124,9 +135,8 @@ function buyPanel(pack, qty) {
           ${icon('package-open', { size: 20 })}<span data-buy-label></span>
         </button>
         <button class="btn btn--secondary btn--block" type="button" data-try>${icon('sparkles', { size: 18 })}Essai gratuit · sans solde</button>
-        <p class="small center"><strong>${pctFine(1 - profitChance(pack))}</strong> des tirages donnent une carte cotée moins que le prix du pack.</p>
-        ${isLoggedIn() && bonusStatus().active && wagerWeight(packEdge(pack)) < 1 ? `<p class="small muted center">Bonus en cours : ce pack compte pour ${Math.round(wagerWeight(packEdge(pack)) * 100)} % de son prix dans tes mises.</p>` : ''}
-        <p class="small muted center">${isLoggedIn() ? `Solde <strong>${eur(getState().balance)}</strong> · ` : ''}Rachat ${Math.round(RULES.buybackRate * 100)} % pendant ${RULES.buybackLockMinutes} min, ${Math.round(RULES.buybackLaterRate * 100)} % ensuite · <a href="#/equite">tirage vérifiable</a></p>`;
+        <p class="small center"><strong>${pctFine(1 - refundChance(pack))}</strong> des tirages rendent moins que le prix payé, même revendus aussitôt à ${Math.round(RULES.buybackRate * 100)} % de leur cote. Après ${RULES.buybackLockMinutes} min (${Math.round(RULES.buybackLaterRate * 100)} %), seuls ${pctFine(refundChance(pack, RULES.buybackLaterRate))} des tirages rendent le prix payé.</p>
+        <p class="small muted center">${isLoggedIn() ? `Solde <strong>${eur(getState().balance)}</strong> · ` : ''}Rachat ${Math.round(RULES.buybackRate * 100)} % pendant ${RULES.buybackLockMinutes} min après l'achat, ${Math.round(RULES.buybackLaterRate * 100)} % ensuite · <a href="#/equite">tirage vérifiable</a></p>`;
 }
 
 /** Panneau d'un pack que le coffre ne permet pas de composer. */
@@ -153,6 +163,7 @@ export default {
     const others = PACKS.filter((p) => p.slug !== pack.slug);
     const hits = topHits(pack, 10);
     const drops = dropTable(pack);
+    const copies = drops.reduce((sum, d) => sum + d.copies, 0);
     const pulls = recentOpenings(pack.slug, 5);
 
     return `
@@ -183,7 +194,7 @@ export default {
         <p class="eyebrow">${esc(pack.tagline)}</p>
         <h1 id="pack-title">${esc(pack.name)}</h1>
         ${giveawayBox(pack)}
-        <p class="muted">Cartes de ${packRange(pack)}${open ? ` · ${num(drops.length)} au coffre` : ''}</p>
+        <p class="muted">Cartes de ${packRange(pack)}${open ? ` · ${num(drops.length)} cartes différentes au coffre (${num(copies)} exemplaires)` : ''}</p>
 
         ${open ? buyPanel(pack, qty) : outPanel()}
       </section>
@@ -192,18 +203,18 @@ export default {
     ${open ? `<section class="section panel panel--pad">
       ${sectionHead('Les plus gros hits', { iconName: 'star' })}
       <div class="tile-grid tile-grid--5">
-        ${hits.map(({ card, rarity }) => cardTile(card, { rarity })).join('')}
+        ${hits.map(({ card, rarity, p }) => cardTile(card, { rarity, extra: `<span class="tile__status tile__status--off" title="Probabilité exacte : ${pctFine(p)}">1 sur ${num(Math.round(1 / p))}</span>` })).join('')}
       </div>
     </section>
 
     <section class="section panel panel--pad">
-      ${sectionHead(`Contenu du pack · ${num(drops.length)} cartes`, { iconName: 'list' })}
+      ${sectionHead(`Contenu du pack · ${num(drops.length)} cartes différentes`, { iconName: 'list' })}
       <p class="muted small">Table du coffre en direct : elle change à chaque carte qui entre ou sort. Version <code>${tableVersion(pack)}</code></p>
       <div class="table-wrap"><table class="table table--drops table--stack">
         <thead><tr><th>Carte</th><th>Rareté</th><th class="num">Cote</th><th class="num">Au coffre</th><th class="num">Probabilité</th><th class="num">Tickets</th></tr></thead>
         <tbody data-drops>${drops.slice(0, PREVIEW_ROWS).map(dropRow).join('')}</tbody>
       </table></div>
-      ${drops.length > PREVIEW_ROWS ? `<button class="btn btn--secondary" type="button" data-drops-more>${icon('chevron-down', { size: 16 })}Afficher les ${num(drops.length)} cartes</button>` : ''}
+      ${drops.length > PREVIEW_ROWS ? `<button class="btn btn--secondary" type="button" data-drops-more>${icon('chevron-down', { size: 16 })}Afficher les ${num(drops.length)} cartes différentes</button>` : ''}
     </section>` : ''}
 
     <section class="section panel panel--pad">

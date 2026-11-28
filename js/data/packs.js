@@ -3,10 +3,11 @@
 // Chaque pack a une cible de retour théorique (target) : la part du prix que le
 // joueur récupère, en moyenne, en revendant aussitôt sa carte. La marge du site
 // sur ce parcours vaut donc 1 − target. Les cibles ne sont pas uniformes :
-//   - les petits packs portent plus de marge (87-88 %) ;
-//   - les gros packs sont un peu plus serrés (89-90 %), pour retenir les gros joueurs ; leur
-//     marge reste d'au moins 10 % parce qu'un seul tirage y pèse beaucoup (cartes jusqu'à 1 500 €) ;
-//   - le pack événement est à 86 % : ses points de marge en plus financent le
+//   - les petits packs portent plus de marge (retours de 76 % et 77 %) ;
+//   - les gros packs sont un peu plus serrés (78 % à 80 %), pour retenir les gros joueurs ; leur
+//     marge reste d'au moins 20 % parce qu'un seul tirage y pèse beaucoup (cartes jusqu'à 927 €
+//     dans le coffre d'exemple, 1 000 € au plus : plafond du dernier palier de Joyau) ;
+//   - le pack événement est à 75 % : ses points de marge en plus financent en partie le
 //     giveaway qui lui est attaché (voir js/data/giveaways.js).
 //
 // Un palier : cote minimale et maximale de la carte (euros, bornes incluses) et
@@ -121,7 +122,7 @@ export const PACKS = [
     short: 'Joyau',
     price: 300_00,
     theme: 'joyau',
-    tagline: 'Les plus grosses cartes du coffre',
+    tagline: 'Les plus grosses cartes des packs',
     target: 0.8,
     tiers: tiers([120, 179], [180, 250], [251, 340], [341, 480], [481, 700], [701, 1000]),
   },

@@ -2,32 +2,87 @@
 // rien n'y est promis pour une version en argent réel (voir docs/AUDIT_JURIDIQUE.md).
 
 import { BRAND, PRICES_DATE, PRICES_OLDEST, RULES } from '../config.js';
-import { packAvailable, profitChance } from '../catalog.js';
+import { packAvailable, packEdge, packReturn, profitChance, refundChance, returnAt } from '../catalog.js';
 import { dateFr, pct } from '../format.js';
 import { PACKS } from './packs.js';
 
 const monthFr = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 const rate = Math.round(RULES.buybackRate * 100);
 const later = Math.round(RULES.buybackLaterRate * 100);
-const lowReturn = Math.round(Math.min(...PACKS.map((p) => p.target)) * 100);
-const highReturn = Math.round(Math.max(...PACKS.map((p) => p.target)) * 100);
 
-/** Part des tirages où la carte vaut moins que le prix du pack, du pack le plus généreux au moins généreux. */
+/** Plus petite et plus grande valeur d'une liste, ou null si elle est vide. */
+const span = (values) => (values.length ? { low: Math.min(...values), high: Math.max(...values) } : null);
+
+/** Packs en vente en ce moment : les chiffres affichés ne portent que sur eux. */
+const onSale = () => PACKS.filter(packAvailable);
+
+/**
+ * Retour théorique des packs en vente, de la plus basse à la plus haute valeur.
+ * Sans taux : le retour affiché (revente dans les 10 minutes qui suivent l'achat).
+ * Avec un taux de rachat : le même calcul à ce taux (ex. celui d'après la garantie).
+ */
+export function returnRange(rate) {
+  return span(onSale().map((p) => (rate == null ? packReturn(p) : returnAt(p, rate))));
+}
+
+/** Part des tirages où la cote de la carte est inférieure au prix du pack, du pack le plus généreux au moins généreux. */
 export function belowPriceRange() {
-  const shares = PACKS.filter(packAvailable).map((p) => 1 - profitChance(p));
-  return shares.length ? { low: Math.min(...shares), high: Math.max(...shares) } : null;
+  return span(onSale().map((p) => 1 - profitChance(p)));
+}
+
+/**
+ * Part des tirages où le rachat ne rend PAS le prix payé (cote × taux < prix) :
+ * la perte réelle de celui qui revend aussitôt. Sans taux : celui de la garantie.
+ */
+export function lossRange(rate) {
+  return span(onSale().map((p) => 1 - refundChance(p, rate)));
+}
+
+/** Part des tirages où le rachat rend au moins le prix payé (le contraire de lossRange). */
+export function refundRange(rate) {
+  return span(onSale().map((p) => refundChance(p, rate)));
+}
+
+/**
+ * Phrase sur la pondération des mises d'un bonus. Elle est calculée sur les packs
+ * en vente : elle dit lesquels comptent en entier, sans rien supposer.
+ */
+export function bonusWeightNote() {
+  const edge = RULES.bonus?.fullWeightEdge;
+  if (!(edge > 0)) return '';
+  const open = onSale();
+  const partial = open.filter((p) => packEdge(p) < edge);
+  const rule = `Un pack compte en entier si sa marge atteint ${Math.round(edge * 100)} %, au prorata en dessous.`;
+  if (!open.length) return rule;
+  if (!partial.length) return `${rule} Aujourd'hui, tous les packs en vente ont une marge supérieure : ils comptent tous en entier.`;
+  return `${rule} Aujourd'hui, ${partial.map((p) => p.short).join(', ')} ${partial.length > 1 ? 'comptent' : 'compte'} au prorata.`;
+}
+
+/** « X % à Y % » (ou « X % » si les deux bornes s'affichent pareil), pour une plage de proportions entre 0 et 1. */
+export function rangeText(range) {
+  if (!range) return '';
+  const low = pct(range.low * 100);
+  const high = pct(range.high * 100);
+  return low === high ? low : `${low} à ${high}`;
 }
 
 /** Les questions, recalculées à l'affichage : les chiffres suivent le coffre. */
 export function faq() {
   const below = belowPriceRange();
-  const belowText = below ? `c'est le cas de ${pct(below.low * 100)} à ${pct(below.high * 100)} des tirages selon le pack` : "c'est le cas de la plupart des tirages";
+  const belowText = below ? `c'est le cas de ${rangeText(below)} des tirages selon le pack` : "c'est le cas de la plupart des tirages";
+  const loss = lossRange();
+  const refund = refundRange();
+  const returns = returnRange();
+  const laterReturns = returnRange(RULES.buybackLaterRate);
+  const returnText = returns ? ` Il est de ${rangeText(returns)} du prix selon le pack${laterReturns ? `, et de ${rangeText(laterReturns)} si tu revends plus tard (à ${later} % de la cote)` : ''}.` : '';
+  // « Rachat ≥ prix » : la vraie chance de récupérer sa mise en revendant aussitôt (cote × taux de rachat ≥ prix).
+  const lossText = loss && refund ? `seuls ${rangeText(refund)} des tirages rendent au moins le prix payé, donc ${rangeText(loss)} rendent moins` : 'la plupart des tirages rendent moins que le prix payé';
   return [
     {
       q: `Comment fonctionne ${BRAND.name} ?`,
       a: `<p>${BRAND.name} est une <strong>démonstration</strong> de packs mystère : chaque pack donne <strong>une carte à collectionner</strong>, tirée parmi celles du coffre.</p>
           <p>Tu ouvres ton pack, tu découvres ta carte, puis tu choisis :</p>
-          <ul><li>la <strong>garder</strong> dans ta collection ;</li><li>demander sa <strong>livraison</strong> ;</li><li>la <strong>revendre</strong> à ${rate} % de sa cote dans les ${RULES.buybackLockMinutes} minutes, ${later} % ensuite.</li></ul>
+          <ul><li>la <strong>garder</strong> dans ta collection ;</li><li>demander sa <strong>livraison</strong> ;</li><li>la <strong>revendre</strong> à ${rate} % de sa cote dans les ${RULES.buybackLockMinutes} minutes qui suivent l'achat, ${later} % ensuite.</li></ul>
           <p class="muted">Tout se joue avec des crédits fictifs : rien n'est vendu, rien n'est expédié.</p>`,
     },
     {
@@ -37,13 +92,14 @@ export function faq() {
     },
     {
       q: 'Que vaut un pack en moyenne ?',
-      a: `<p>Chaque pack affiche son <strong>retour moyen</strong> : ce qu'on récupère en moyenne en revendant la carte tout de suite, à ${rate} % de sa cote. Il va de ${lowReturn} % à ${highReturn} % du prix selon le pack.</p>
-          <p>C'est une moyenne, tirée vers le haut par quelques cartes rares. Le plus souvent, ta carte vaut <strong>moins que le prix du pack</strong> : ${belowText}. La page de chaque pack donne le chiffre exact (« Carte ≥ prix »).</p>
+      a: `<p>Chaque pack affiche son <strong>retour moyen</strong> : ce qu'on récupère en moyenne en revendant la carte dans les ${RULES.buybackLockMinutes} minutes qui suivent l'achat, à ${rate} % de sa cote.${returnText}</p>
+          <p>C'est une moyenne, tirée vers le haut par quelques cartes rares. Le plus souvent, ta carte vaut <strong>moins que le prix du pack</strong> : ${belowText} (« Cote ≥ prix » sur la page du pack).</p>
+          <p>Et comme le rachat se fait sous la cote, une carte cotée à peine plus que le prix ne le rembourse pas. En revendant aussitôt à ${rate} %, ${lossText} (« Rachat ≥ prix »). La page de chaque pack donne les chiffres exacts.</p>
           <p>Sur la durée, on dépense plus qu'on ne récupère. Tous les chiffres sont réunis sur la page <a href="#/transparence">Transparence</a>.</p>`,
     },
     {
       q: 'Puis-je perdre ?',
-      a: `<p><strong>Oui, et c'est le cas le plus fréquent.</strong> La carte tirée est le plus souvent cotée moins que le prix du pack, et le rachat se fait sous la cote.</p>
+      a: `<p><strong>Oui, et c'est le cas le plus fréquent.</strong> La carte tirée est le plus souvent cotée moins que le prix du pack, et le rachat se fait sous la cote${loss ? ` : en revendant aussitôt, ${rangeText(loss)} des tirages rendent moins que le prix payé selon le pack` : ''}.</p>
           <p>Ici les crédits sont fictifs. Avec de l'argent réel, la règle serait la même que pour tout jeu de hasard : ne dépense que ce que tu peux te permettre de perdre, et fixe-toi une <a href="#/parametres">limite</a>.</p>`,
     },
     {
@@ -53,7 +109,7 @@ export function faq() {
     },
     {
       q: 'À quel prix puis-je revendre ma carte ?',
-      a: `<p><strong>${rate} % de sa cote</strong> pendant les ${RULES.buybackLockMinutes} minutes qui suivent l'ouverture. Passé ce délai, le rachat se fait à <strong>${later} %</strong>. La cote retenue est celle du tirage pendant la garantie ; ensuite, c'est la plus basse des deux, celle du tirage ou celle du jour.</p>
+      a: `<p><strong>${rate} % de sa cote</strong> pendant les ${RULES.buybackLockMinutes} minutes qui suivent l'achat (le compte à rebours part de l'achat, pas de la révélation de la carte). Passé ce délai, le rachat se fait à <strong>${later} %</strong>. La cote retenue est celle du tirage pendant la garantie ; ensuite, c'est la plus basse des deux, celle du tirage ou celle du jour.</p>
           <p>Le montant est crédité sur ton solde fictif. Tu peux aussi garder ta carte dans ta collection.</p>`,
     },
     {
@@ -63,13 +119,13 @@ export function faq() {
     },
     {
       q: 'Comment fonctionne le cashback ?',
-      a: `<p>Une part de la marge du site sur tes mises alimente ta <a href="#/recompenses">cagnotte</a>. Tu l'encaisses telle quelle, ou tu la joues à la roue, qui la multiplie par 0,5 à 5 avec une moyenne de 1.</p>
+      a: `<p>Une part de la marge du site sur tes mises alimente ta <a href="#/recompenses">cagnotte</a>, sauf sur la part payée avec un bonus. Tu l'encaisses telle quelle, ou tu la joues à la roue, qui la multiplie par 0,5 à 5 avec une moyenne de 1.</p>
           <p>L'XP débloque neuf badges, un par type, et chaque badge augmente ta part. Le cashback rend une partie de ce que le jeu coûte : il ne le rend pas gagnant.</p>`,
     },
     {
       q: "Qu'est-ce qu'un bonus à jouer ?",
       a: `<p>Un bonus (premier dépôt, crédit de bienvenue) s'ajoute à ton solde tout de suite. Tes achats sont payés avec tes crédits d'abord, avec le bonus ensuite.</p>
-          <p>Le bonus, et ce qu'il t'a rapporté, restent à part tant que tu n'as pas misé <strong>${RULES.bonus.wagering} fois son montant</strong> en packs. Un pack compte en entier si sa marge atteint ${Math.round(RULES.bonus.fullWeightEdge * 100)} %, au prorata sinon : les packs les plus généreux comptent donc moins. D'ici là, une carte payée avec un bonus peut être gardée ou revendue, mais pas expédiée.</p>
+          <p>Le bonus, et ce qu'il t'a rapporté, restent à part tant que tu n'as pas misé <strong>${RULES.bonus.wagering} fois son montant</strong> en packs. ${bonusWeightNote()} Les mises payées avec des fonds de bonus font avancer l'XP et le classement, mais ne versent pas de cashback. D'ici là, une carte payée avec un bonus peut être gardée ou revendue, mais pas expédiée.</p>
           <p>Un bonus ne bloque jamais le reste de ton solde : la page <a href="#/solde">Solde</a> sépare les deux.</p>
           <p class="muted">Un bonus prend fin quand il a été joué, ou quand il n'en reste rien à jouer : moins d'un euro de bonus et plus de carte payée avec, ou un solde qui ne permet plus d'acheter un pack avec une collection vide. Le reliquat est alors repris.</p>`,
     },
@@ -88,7 +144,7 @@ export function faq() {
     {
       q: "Qu'est-ce qui est fictif dans cette démonstration ?",
       a: `<p>Le parcours est réel, le reste est simulé :</p>
-          <ul><li>le solde (crédits fictifs, aucun paiement) ;</li><li>le coffre (un inventaire d'exemple, propre à ton navigateur) ;</li><li>les livraisons (rien n'est expédié) ;</li><li>la communauté (classement, dernières ouvertures et participants sont générés).</li></ul>
+          <ul><li>le solde (crédits fictifs, aucun paiement) ;</li><li>le coffre (un inventaire d'exemple, propre à ton navigateur) ;</li><li>les livraisons (rien n'est expédié) ;</li><li>la communauté (classement et sa dotation, dernières ouvertures, participants et ventes des giveaways, donc leurs lots débloqués, sont générés).</li></ul>
           <p>Les visuels et les cotes proviennent d'une base publique et sont indicatifs.</p>`,
     },
     {
