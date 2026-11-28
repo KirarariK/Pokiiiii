@@ -1,5 +1,12 @@
-// Comptes à rebours. Un seul minuteur met à jour tous les éléments
-// [data-countdown="<horodatage ms>"] présents dans la page.
+// Comptes à rebours et heures limites. Un seul minuteur met à jour tous les
+// éléments [data-countdown="<horodatage ms>"] présents dans la page.
+//
+// Deux manières de montrer une échéance :
+//   - un décompte qui défile (« 09:58 », « 5 j 15 h 49 min ») : utile quand le temps restant
+//     renseigne (clôture d'un giveaway, remise à zéro d'un classement) ;
+//   - une HEURE FIXE (« 14:32 »), qui ne bouge pas : pour une garantie ou un tarif, où un
+//     chronomètre à la seconde ne ferait que presser le joueur. Le même minuteur la surveille :
+//     à l'échéance, l'élément envoie « countdown:end » comme un décompte.
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -21,8 +28,48 @@ export function countdownBlocks(until, opts = {}) {
   return `<span class="cd ${cls}" data-countdown="${until}" data-format="blocks" role="timer">${units.join('<i class="cd__sep" aria-hidden="true">:</i>')}</span>`;
 }
 
-/** Compte à rebours en ligne, format « 09:58 » ou « 5 j 15 h 49 min ». */
+const CLOCK = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const CLOCK_DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** Début du jour (heure locale) d'un horodatage : sert à dire « demain » plutôt qu'une date. */
+const dayStart = (ts) => {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+/**
+ * Heure limite en toutes lettres : « 14:32 », « demain 00:04 » ou « 3 déc., 14:32 ».
+ * La minute est arrondie vers le BAS : l'heure affichée n'est jamais plus tardive que la règle
+ * (une garantie qui court jusqu'à 14:32:40 s'annonce « jusqu'à 14:32 », jamais « 14:33 »).
+ * @param {number} until  horodatage cible (ms)
+ * @param {number} [now]
+ */
+export function clockTime(until, now = Date.now()) {
+  if (!Number.isFinite(until)) return '--:--';
+  const floored = Math.floor(until / 60_000) * 60_000;
+  const days = Math.round((dayStart(floored) - dayStart(now)) / 86_400_000);
+  if (days === 0) return CLOCK.format(floored);
+  if (days === 1) return `demain ${CLOCK.format(floored)}`;
+  return CLOCK_DAY.format(floored);
+}
+
+/**
+ * Heure limite fixe, en ligne : le texte est écrit une fois pour toutes (rien ne défile, rien
+ * n'est annoncé à chaque seconde). L'élément reste surveillé : « countdown:end » part à l'échéance.
+ */
+export function deadlineInline(until, cls = '') {
+  const iso = Number.isFinite(until) ? new Date(until).toISOString() : '';
+  return `<time class="${cls}" ${iso ? `datetime="${iso}"` : ''} data-countdown="${until}" data-format="clock">${clockTime(until)}</time>`;
+}
+
+/**
+ * Compte à rebours en ligne, format « 09:58 » ou « 5 j 15 h 49 min ».
+ * Le format « clock » donne l'heure fixe (voir deadlineInline) : c'est celui à préférer
+ * pour une garantie ou un tarif, qu'un décompte à la seconde ne ferait que presser.
+ */
 export function countdownInline(until, format = 'mmss', cls = '') {
+  if (format === 'clock') return deadlineInline(until, cls);
   return `<span class="${cls}" data-countdown="${until}" data-format="${format}" role="timer">--</span>`;
 }
 
@@ -35,6 +82,9 @@ function paint(el, now) {
         const key = b.dataset.unit;
         b.textContent = key === 'd' ? String(p.d) : pad(p[key]);
       });
+      break;
+    case 'clock':
+      // Heure fixe : le texte ne change jamais, seule l'échéance est surveillée (plus bas).
       break;
     case 'long':
       el.textContent = p.d > 0 ? `${p.d} j ${pad(p.h)} h ${pad(p.m)} min` : `${pad(p.h)} h ${pad(p.m)} min ${pad(p.s)} s`;
