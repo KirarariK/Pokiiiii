@@ -90,7 +90,7 @@ export function packFacts(pack) {
     { key: 'return', label: 'Retour moyen', value: pctFine(packReturn(pack)), hint: `Part du prix que rend, en moyenne, la revente immédiate (${rate} % de la cote).` },
     { key: 'gain', label: 'En gain après rachat', value: pctFine(o.gain), extra: oneIn(o.gain), hint: `Part des tirages où le rachat à ${rate} % rend plus que le prix payé.` },
     { key: 'median', label: 'Carte médiane', value: eur(o.median), extra: `${pctRound(o.medianPct)} du prix`, hint: 'Une carte sur deux vaut moins que cette cote.' },
-    { key: 'top', label: 'Plus grosse carte', value: eurShort(o.top.card.value), extra: oneIn(o.top.p), hint: `${o.top.card.name} : la plus chère que ce pack peut donner, et sa chance.` },
+    { key: 'top', label: 'Plus grosse carte', value: eurShort(o.top.card.value), extra: oneIn(o.top.p), hint: `${esc(o.top.card.name)} : la plus chère que ce pack peut donner, et sa chance.` },
   ];
 }
 
