@@ -24,7 +24,7 @@ const signed = (cents) => `${cents >= 0 ? '+' : '−'}${eur(Math.abs(cents))}`;
 export function lockLine(lockUntil) {
   const now = Math.round(RULES.buybackRate * 100);
   const later = Math.round(RULES.buybackLaterRate * 100);
-  return `<p class="lock">${icon('clock', { size: 16 })}<span>Rachat à ${now} % garanti jusqu'à ${deadlineInline(lockUntil, 'lock__time')} (${RULES.buybackLockMinutes} min après l'achat), puis ${later} %.</span></p>`;
+  return `<p class="lock">${icon('clock', { size: 16 })}<span>Rachat à ${now}&nbsp;% garanti jusqu'à ${deadlineInline(lockUntil, 'lock__time')} (${RULES.buybackLockMinutes}&nbsp;min après l'achat), puis ${later}&nbsp;%.</span></p>`;
 }
 
 /** Ce que rapporte une carte au rachat : le montant déjà crédité si elle est revendue, sinon le rachat d'aujourd'hui. */
