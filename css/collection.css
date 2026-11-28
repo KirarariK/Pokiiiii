@@ -110,6 +110,18 @@
 .bilan__notes { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; list-style: disc; }
 .table--bilan th[scope='row'] { font-weight: 700; }
 
+/* -------------------------------------------------------------------- relevé */
+
+.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 16px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); font-weight: 800; font-size: 0.88rem; transition: background 0.15s, border-color 0.15s; }
+.chip:hover { border-color: var(--muted); color: var(--text); }
+.chip.is-active { background: color-mix(in srgb, var(--primary) 20%, transparent); border-color: var(--primary); color: var(--text); }
+.tx-month { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.tx-month__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tx-month__head h3 { font-size: 1rem; }
+.tx-month__head .input--sm { min-height: 44px; text-transform: capitalize; }
+.tx-month .stat { background: var(--surface); }
+.table--tx td.num { font-variant-numeric: tabular-nums; }
+
 /* --------------------------------------------------------------- Évolution */
 
 .evo__search { max-width: 520px; }

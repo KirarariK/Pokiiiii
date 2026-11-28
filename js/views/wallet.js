@@ -1,11 +1,17 @@
 // Solde : recharge, part retirable, bonus à jouer et historique des mouvements.
 
 import { RULES } from '../config.js';
-import { dateTimeFr, esc, eur } from '../format.js';
+import { TX_FILTERS, monthSummary, monthsOf, transactionsCsv, withBalances } from '../collection-lib.js';
+import { dateTimeFr, esc, eur, monthYearFr, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { bonusStatus, getState, spentToday, subscribe, withdrawable } from '../store.js';
+import { TX_LIMIT, bonusStatus, getState, monthKey, spentToday, subscribe, withdrawable } from '../store.js';
 import { emptyState, note, pageHead, statTile } from '../ui/blocks.js';
-import { openModal } from '../ui/modal.js';
+import { openModal, toast } from '../ui/modal.js';
+
+const PAGE = 50;
+
+/** Réglages du relevé : famille de mouvements, mois du résumé, nombre de lignes affichées. */
+const ui = { filter: 'all', month: '', shown: PAGE };
 
 const TYPES = {
   depot: { label: 'Recharge', icon: 'arrow-down-left' },
@@ -15,6 +21,72 @@ const TYPES = {
   rachat: { label: 'Revente', icon: 'hand-coins' },
   livraison: { label: 'Livraison', icon: 'truck' },
 };
+
+/** Libellés des opérations, pour l'affichage et l'export. */
+const LABELS = () => Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, v.label]));
+
+/** Mouvements de la famille choisie, avec le solde après chaque opération (calculé sur le journal complet). */
+function filteredRows() {
+  const { tx, balance } = getState();
+  const types = TX_FILTERS.find((f) => f.key === ui.filter)?.types;
+  return withBalances(tx, balance).filter((t) => !types || types.includes(t.type));
+}
+
+/** Résumé d'un mois : dépensé, reçu, recharges, net. */
+function monthPanel() {
+  const { tx } = getState();
+  const months = monthsOf(tx);
+  if (!months.length) return '';
+  if (!months.includes(ui.month)) ui.month = months.includes(monthKey()) ? monthKey() : months[0];
+  const m = monthSummary(tx, ui.month);
+  const label = (k) => monthYearFr(new Date(Number(k.slice(0, 4)), Number(k.slice(5)) - 1, 1).getTime());
+  return `<div class="tx-month">
+    <div class="tx-month__head">
+      <h3>Résumé du mois</h3>
+      <label class="select"><span class="sr-only">Mois</span><select class="input input--sm" data-month>${months.map((k) => `<option value="${k}" ${k === ui.month ? 'selected' : ''}>${esc(label(k))}</option>`).join('')}</select></label>
+    </div>
+    <div class="stats stats--4 tx-month__stats">
+      ${statTile({ iconName: 'arrow-up-right', label: 'Dépensé', value: eur(m.spent), hint: 'packs et livraison' })}
+      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu', value: eur(m.received), hint: 'reventes et cashback' })}
+      ${statTile({ iconName: 'plus', label: 'Recharges', value: eur(m.deposits), hint: 'hors bonus' })}
+      ${statTile({ iconName: 'receipt', label: 'Net du mois', value: `${m.net < 0 ? '−' : '+'}${eur(Math.abs(m.net))}`, hint: 'reçu − dépensé' })}
+    </div>
+  </div>`;
+}
+
+/** Tableau des mouvements : filtre, pagination, solde après opération, lignes de revente cliquables. */
+function txTable() {
+  const rows = filteredRows();
+  const { tx } = getState();
+  if (!tx.length) return emptyState({ iconName: 'receipt', title: 'Aucun mouvement', text: 'Tes recharges, achats et reventes apparaîtront ici.' });
+  const shown = rows.slice(0, ui.shown);
+  const more = rows.length - shown.length;
+  const family = TX_FILTERS.find((f) => f.key === ui.filter);
+  return `
+    <p class="coll-count"><span><strong>${plural(rows.length, 'mouvement', 'mouvements')}</strong>${ui.filter !== 'all' ? ` · ${esc(family.label.toLowerCase())}` : ''}</span>${tx.length >= TX_LIMIT ? `<small class="muted">Le journal garde les ${TX_LIMIT} derniers mouvements : les plus anciens ne sont plus affichés ni exportés.</small>` : ''}</p>
+    ${
+      shown.length
+        ? `<div class="table-wrap"><table class="table table--stack table--tx">
+            <thead><tr><th>Date</th><th>Opération</th><th>Détail</th><th class="num">Montant</th><th class="num">Solde après</th></tr></thead>
+            <tbody>
+              ${shown
+                .map((t) => {
+                  const type = TYPES[t.type] || { label: t.type, icon: 'receipt' };
+                  return `<tr>
+                    <td class="nowrap muted" data-label="Date">${dateTimeFr(t.at)}</td>
+                    <td data-label="Opération"><span class="tx-type">${icon(type.icon, { size: 16 })}${esc(type.label)}</span></td>
+                    <td data-label="Détail">${t.ref ? `<a href="#/collection?carte=${encodeURIComponent(t.ref)}">${esc(t.label)}</a>` : esc(t.label)}</td>
+                    <td data-label="Montant" class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${t.amount >= 0 ? '+' : '−'}${eur(Math.abs(t.amount))}</td>
+                    <td data-label="Solde après" class="num">${eur(t.after)}</td>
+                  </tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table></div>`
+        : emptyState({ iconName: 'search', title: 'Aucun mouvement de ce type', text: 'Change de filtre pour voir les autres opérations.' })
+    }
+    ${more > 0 ? `<p class="center"><button class="btn btn--secondary" type="button" data-more-tx>${icon('chevron-down', { size: 16 })}Afficher ${Math.min(PAGE, more)} de plus <span class="muted">(${more} restants)</span></button></p>` : ''}`;
+}
 
 function openWithdraw() {
   const bonus = bonusStatus();
@@ -62,34 +134,65 @@ export default {
 
     ${bonus.active ? note(`Tes achats sont payés avec ton argent d'abord, avec le bonus ensuite. Le bonus, et ce qu'il t'a rapporté, rejoignent le reste de ton solde une fois que tu as misé ${RULES.bonus.wagering} fois son montant en packs. Un bonus ne bloque jamais tes autres crédits.`, 'info') : ''}
 
-    <section class="panel panel--pad">
-      <div class="section__head"><h2>${icon('receipt', { size: 22 })}<span>Mouvements</span></h2></div>
+    <section class="panel panel--pad" data-statement>
+      <div class="section__head"><h2>${icon('receipt', { size: 22 })}<span>Mouvements</span></h2>
+        ${tx.length ? `<button class="btn btn--secondary btn--sm" type="button" data-export-csv>${icon('download', { size: 16 })}Exporter en CSV</button>` : ''}
+      </div>
+      ${monthPanel()}
       ${
         tx.length
-          ? `<div class="table-wrap"><table class="table table--stack table--tx">
-              <thead><tr><th>Date</th><th>Opération</th><th>Détail</th><th class="num">Montant</th></tr></thead>
-              <tbody>
-                ${tx
-                  .slice(0, 100)
-                  .map((t) => {
-                    const type = TYPES[t.type] || { label: t.type, icon: 'receipt' };
-                    return `<tr>
-                      <td class="nowrap muted" data-label="Date">${dateTimeFr(t.at)}</td>
-                      <td data-label="Opération"><span class="tx-type">${icon(type.icon, { size: 16 })}${esc(type.label)}</span></td>
-                      <td data-label="Détail">${esc(t.label)}</td>
-                      <td data-label="Montant" class="num ${t.amount >= 0 ? 'pos' : 'neg'}">${t.amount >= 0 ? '+' : '−'}${eur(Math.abs(t.amount))}</td>
-                    </tr>`;
-                  })
-                  .join('')}
-              </tbody>
-            </table></div>`
-          : emptyState({ iconName: 'receipt', title: 'Aucun mouvement', text: 'Tes recharges, achats et reventes apparaîtront ici.' })
+          ? `<div class="chips tx-filters" role="group" aria-label="Type de mouvement">${TX_FILTERS.map((f) => `<button class="chip ${ui.filter === f.key ? 'is-active' : ''}" type="button" data-tx-filter="${f.key}" aria-pressed="${ui.filter === f.key}">${f.label}</button>`).join('')}</div>`
+          : ''
       }
+      <div class="stack" data-tx>${txTable()}</div>
     </section>`;
   },
   mount(root, { rerender }) {
+    const paintTx = () => {
+      const el = root.querySelector('[data-tx]');
+      if (el) el.innerHTML = txTable();
+      root.querySelectorAll('[data-tx-filter]').forEach((b) => {
+        const on = b.dataset.txFilter === ui.filter;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    };
+    /** Export du relevé affiché (famille choisie), généré dans le navigateur : rien n'est envoyé ailleurs. */
+    const exportCsv = () => {
+      const rows = filteredRows();
+      if (!rows.length) {
+        toast('Rien à exporter pour ce filtre.', 'info');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([transactionsCsv(rows, LABELS())], { type: 'text/csv;charset=utf-8' }));
+      const day = new Date().toISOString().slice(0, 10);
+      const a = Object.assign(document.createElement('a'), { href: url, download: `releve-${day}.csv` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`${plural(rows.length, 'ligne exportée', 'lignes exportées')}.`, 'success');
+    };
     const onClick = (e) => {
       if (e.target.closest('[data-withdraw]')) openWithdraw();
+      const f = e.target.closest('[data-tx-filter]');
+      if (f) {
+        ui.filter = f.dataset.txFilter;
+        ui.shown = PAGE;
+        paintTx();
+        return;
+      }
+      if (e.target.closest('[data-more-tx]')) {
+        ui.shown += PAGE;
+        paintTx();
+        return;
+      }
+      if (e.target.closest('[data-export-csv]')) exportCsv();
+    };
+    const onChange = (e) => {
+      if (!e.target.matches('[data-month]')) return;
+      ui.month = e.target.value;
+      rerender();
     };
     // La recharge passe par l'action globale « topup » : on redessine la page quand le solde change.
     let last = getState().balance;
@@ -99,9 +202,11 @@ export default {
       rerender();
     });
     root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
     return () => {
       unsubscribe();
       root.removeEventListener('click', onClick);
+      root.removeEventListener('change', onChange);
     };
   },
 };
