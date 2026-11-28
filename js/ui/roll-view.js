@@ -57,6 +57,6 @@ export function receiptText(roll, seed) {
   if (o.digest) lines.push(`Racine de la table : ${o.digest}`);
   lines.push(`Empreinte de la graine serveur : ${roll.hash}`, `Graine client : ${roll.clientSeed}`, `Numéro : ${roll.nonce}`);
   lines.push(seed ? `Graine serveur (révélée) : ${seed}` : 'Graine serveur : pas encore révélée');
-  lines.push('Vérification : page « Équité » du site, ou « node verify.mjs journal.json » (spécification : docs/EQUITE_SPEC.md)');
+  lines.push('Vérification : page « Équité » du site, ou « node verify.mjs journal.json » (spécification exacte : page « Équité », section « Spécification exacte »)');
   return lines.join('\n');
 }

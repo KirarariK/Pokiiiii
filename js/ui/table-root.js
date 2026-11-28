@@ -10,7 +10,7 @@ export function tableRootNote(pack) {
   const table = packTable(pack);
   if (!table.ok) return '';
   return `<div class="muted small table-root" data-table-root data-root="${esc(table.digest)}">
-    <p>Table du coffre en direct : elle change à chaque carte qui entre ou sort. Version <code>${esc(table.version)}</code>. L'achat se fait sur la table que tu vois : si elle change avant ton clic, il est refusé.</p>
+    <p>Table du coffre en direct : elle change à chaque carte qui entre ou sort. Version <code>${esc(table.version)}</code>. Le premier tirage se fait sur la table que tu vois : si elle change avant ton clic, l'achat est refusé. Dans une commande de plusieurs packs, chaque tirage suivant se fait sur la table recalculée après la carte gagnée.</p>
     <details class="proof"><summary>Racine complète de la table</summary><code class="proof__path">${esc(table.digest)}</code><a href="#/equite?spec=1">Comment la vérifier</a></details>
     ${returnChangeNote(pack.slug)}
   </div>`;

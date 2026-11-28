@@ -201,11 +201,45 @@ function fresh() {
   };
 }
 
+/**
+ * Objet d'une clé de premier niveau dans un texte JSON peut-être tronqué : on lit le bloc `"clé":{…}` à accolades
+ * équilibrées (en sautant les chaînes). Un stockage coupé en cours d'écriture ne fait ainsi pas perdre les garde-fous.
+ */
+function extractObject(raw, key) {
+  const start = raw.indexOf(`"${key}":{`);
+  if (start < 0) return null;
+  const open = start + key.length + 3;
+  let depth = 0;
+  let inString = false;
+  for (let i = open; i < raw.length; i++) {
+    const c = raw[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) {
+      try {
+        return JSON.parse(raw.slice(open, i + 1));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
 /** Garde-fous (limites, pause, exclusion) et activité d'un état illisible ou d'un ancien schéma : ils ne se perdent pas avec le reste. */
 function salvageLimits(raw) {
   const out = fresh();
   try {
-    const old = JSON.parse(raw);
+    let old;
+    try {
+      old = JSON.parse(raw);
+    } catch {
+      // Texte tronqué ou abîmé : on récupère les blocs qui restent lisibles.
+      old = typeof raw === 'string' ? { limits: extractObject(raw, 'limits'), activity: extractObject(raw, 'activity'), day: extractObject(raw, 'day') } : null;
+    }
     out.limits = cleanLimits(old?.limits);
     out.activity = cleanActivity(old?.activity);
     const d = old?.day;

@@ -113,7 +113,7 @@ function journalPanel() {
                      <th scope="row"><a href="#${receiptPath(roll)}">${esc(rollTitle(roll))}</a><span class="muted small journal__date">${dateTimeFr(roll.at)}</span></th>
                      <td data-label="Résultat">${outcomeText(roll)}</td>
                      <td class="num" data-label="Ticket">${num(roll.ticket)}</td>
-                     <td data-label="Vérification">${stateBadge(state)} <a class="btn btn--ghost btn--sm" href="#${receiptPath(roll)}">Reçu</a></td>
+                     <td data-label="Vérification">${stateBadge(state)} <a class="btn btn--ghost btn--sm" href="#${receiptPath(roll)}" aria-label="Reçu du tirage ${esc(rollTitle(roll))}">Reçu</a></td>
                    </tr>`,
                  )
                  .join('')}
@@ -185,7 +185,8 @@ function specPanel() {
       <li><strong>Message</strong> : <code>graine client:numéro:jeu</code>, en UTF-8. Le jeu vaut <code>pack:rosee</code>, <code>evolution</code> ou <code>cashback</code>.</li>
       <li><strong>Condensat</strong> : <code>HMAC-SHA256(clé, message)</code>, en hexadécimal minuscule.</li>
       <li><strong>Ticket</strong> : les <strong>13 premiers chiffres hexadécimaux</strong> forment un entier <code>n</code> de 52 bits ; <code>ticket = ⌊ n × 1 000 000 / 2<sup>52</sup> ⌋</code>, en entiers exacts.</li>
-      <li><strong>Carte</strong> : celle dont la plage <code>[de, à[</code> contient le ticket dans la table du pack ; la racine de cette table est un arbre de Merkle (voir la spécification complète).</li>
+      <li><strong>Carte</strong> : celle dont la plage <code>[de, à[</code> contient le ticket dans la table du pack (les plages se suivent et couvrent exactement 0 à 1 000 000, sans trou).</li>
+      <li><strong>Racine de la table</strong> : <code>feuille = SHA-256("L|" id "|" cote "|" de "|" à)</code> pour chaque carte dans l'ordre des tickets ; <code>nœud = SHA-256("N|" gauche "|" droite "|" de "|" à)</code>, où <em>de</em> est le début de la plage de gauche et <em>à</em> la fin de celle de droite. Les nœuds s'apparient deux par deux de gauche à droite ; un dernier nœud sans voisin remonte tel quel. La racine est le sommet de l'arbre ; le chemin de preuve d'un tirage liste les frères rencontrés de la feuille à la racine (<code>g:empreinte:borne</code> ou <code>d:empreinte:borne</code>).</li>
     </ol>
     <h3>Exemple à refaire</h3>
     <dl class="kv kv--stack vector">
@@ -195,10 +196,13 @@ function specPanel() {
       <div><dt>Ticket attendu</dt><dd><strong>${num(v.ticket)}</strong></dd></div>
     </dl>
     <div class="cmd"><code>${esc(cmd)}</code><button class="btn btn--ghost btn--sm" type="button" data-copy="${esc(cmd)}">Copier</button></div>
+    <details class="proof"><summary>Exemple de table à cinq cartes (racine)</summary>
+      <p class="small muted">Cartes <code>(id, cote en centimes, de, à)</code> : <code>(sv1-1, 450, 0, 300000)</code>, <code>(sv1-2, 300, 300000, 600000)</code>, <code>(sv1-3, 250, 600000, 800000)</code>, <code>(sv1-4, 125, 800000, 950000)</code>, <code>(sv1-5, 90, 950000, 1000000)</code>. Racine attendue :</p>
+      <code class="proof__path">acf4bfa3698db62de0446350b5b27ae62a35abdf5db20ee3eefaa1afe7164d91</code>
+    </details>
     <p class="note note--warn">${icon('triangle-alert', { size: 16 })}<span><strong>Piège classique</strong> : avec <code>-macopt hexkey:…</code> (graine décodée en octets), le même message donne le ticket <strong>${num(v.wrongTicket)}</strong>, pas ${num(v.ticket)}. Ce n'est pas le site qui diffère : la clé se lit comme du texte.</span></p>
     <div class="spec__actions">
       <button class="btn btn--secondary" type="button" data-example>${icon('check', { size: 16 })}Essayer l'exemple dans le vérificateur</button>
-      <a class="btn btn--ghost" href="docs/EQUITE_SPEC.md" target="_blank" rel="noopener">${icon('file-text', { size: 16 })}Spécification complète</a>
       <a class="btn btn--ghost" href="assets/verify.mjs" download>${icon('download', { size: 16 })}verify.mjs</a>
     </div>
   </section>`;

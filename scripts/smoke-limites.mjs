@@ -101,7 +101,19 @@ export default async function limitsChecks(check) {
   const old = await reload({ v: 1, limits: { daily: 50_00, weekly: 80_00, monthly: 'x', deposit: null, pauseUntil: future, pend: { weekly: { value: 200_00, from: future } }, exclusion: { until: future, resume: 0 } }, activity: { days: { [today]: { spent: 12_00, deposited: 0, received: 0 } } }, day: { key: today, spent: 12_00 } });
   check(old.limits.daily === 50_00 && old.limits.weekly === 80_00 && old.limits.pauseUntil === future && old.limits.pend.weekly?.value === 200_00 && old.limits.exclusion?.until === future && old.activity.days[today].spent === 12_00 && old.day.spent === 12_00, 'ancien schéma : limites, pause, exclusion, relèvements en attente et activité survivent');
   const broken = await reload(null, JSON.stringify(forged).slice(0, 500));
-  check(broken.balance === 0 && broken.limits.exclusion === null, 'JSON tronqué : état neuf, sans erreur');
+  check(broken.balance === 0 && broken.limits.exclusion === null, 'JSON illisible, sans garde-fou à sauver : état neuf, sans erreur');
+  // Stockage coupé en cours d'écriture : limites, exclusion et activité sont récupérées dans ce qui reste lisible.
+  const guarded = JSON.parse(JSON.stringify(st()));
+  guarded.limits.weekly = 40_00;
+  guarded.limits.exclusion = { until: future, resume: 0 };
+  guarded.activity.days[today] = { spent: 33_00, deposited: 0, received: 0 };
+  guarded.day = { key: today, spent: 21_00 };
+  const text = JSON.stringify(guarded);
+  const cut = await reload(null, text.slice(0, text.length - 250));
+  check(cut.balance === 0 && cut.limits.weekly === 40_00 && cut.limits.exclusion?.until === future && cut.activity.days[today]?.spent === 33_00 && cut.day.spent === 21_00, 'JSON tronqué : limites, exclusion, activité et dépense du jour récupérées, le reste repart de zéro');
+  const trap = JSON.stringify({ ...guarded, tx: [{ label: '"limits":{"weekly":1}', type: 'achat', amount: -1, at: 1 }] });
+  const tricky = await reload(null, trap.slice(0, trap.length - 250));
+  check(tricky.limits.weekly === 40_00, 'JSON tronqué : un libellé qui imite un bloc « limits » ne dévie pas la récupération');
   // Un état enregistré avant le registre d'activité : l'activité est reconstruite une fois depuis les mouvements.
   const legacy = JSON.parse(JSON.stringify(forged));
   legacy.limits = { daily: null, pauseUntil: 0, pending: null };
