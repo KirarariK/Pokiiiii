@@ -105,6 +105,7 @@ function renderFooter() {
       </div>
       <div>
         <h2 class="footer__title">Confiance</h2>
+        <a href="#/regles">Règles du jeu</a>
         <a href="#/equite">Équité prouvable</a>
         <a href="#/transparence">Transparence et jeu responsable</a>
         <a href="#/faq">FAQ</a>

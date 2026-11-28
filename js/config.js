@@ -7,11 +7,14 @@ export const BRAND = {
   name: 'Coffreo',
   tagline: 'Chaque carte est au coffre. Chaque chance est affichée.',
   baseline: 'Packs mystère à table de tirage publique.',
-  /** Coordonnées provisoires : à compléter une fois la société immatriculée. */
+  /**
+   * Identité de démonstration : aucune société n'existe, aucun siège non plus. Les adresses e-mail sont des exemples
+   * (aucune boîte derrière). À remplacer par les vraies mentions une fois la société immatriculée (voir js/views/legal.js).
+   */
   email: 'contact@exemple.fr',
   supportEmail: 'support@exemple.fr',
-  company: '[Raison sociale à compléter]',
-  address: '[Adresse du siège à compléter]',
+  company: 'Projet de démonstration, aucune société',
+  address: 'Aucun siège : site de démonstration',
   social: { instagram: '#', tiktok: '#', x: '#' },
 };
 

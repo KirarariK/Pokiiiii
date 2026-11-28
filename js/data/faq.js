@@ -4,6 +4,7 @@
 import { BRAND, PRICES_DATE, PRICES_OLDEST, RULES } from '../config.js';
 import { packAvailable, packEdge, packReturn, profitChance, refundChance, returnAt } from '../catalog.js';
 import { dateFr, pct } from '../format.js';
+import { CHANGELOG } from './changelog.js';
 import { PACKS } from './packs.js';
 
 const monthFr = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -66,6 +67,12 @@ export function rangeText(range) {
   return low === high ? low : `${low} à ${high}`;
 }
 
+/** Début de la réponse sur les changements de retour : date et titre du dernier, lus dans le registre des règles. */
+function changeSentence() {
+  const last = CHANGELOG.find((e) => e.kind === 'retour');
+  return last ? `Oui, plusieurs fois : le dernier changement de retour date du ${dateFr(new Date(`${last.date}T12:00:00`).getTime())} (« ${last.title} »). ` : '';
+}
+
 /** Les questions, recalculées à l'affichage : les chiffres suivent le coffre. */
 export function faq() {
   const below = belowPriceRange();
@@ -89,6 +96,16 @@ export function faq() {
       q: 'Comment les cartes sont-elles tirées ?',
       a: `<p>Un pack ne peut donner que des cartes <strong>réellement au coffre</strong>. Sa table de tirage, publiée sur sa page, liste chacune d'elles avec sa probabilité exacte et le nombre d'exemplaires. Le tirage désigne un ticket parmi un million ; la table dit à quelle carte il correspond.</p>
           <p>Ce ticket est <strong>vérifiable</strong> : il est calculé à partir d'une graine fixée à l'avance, d'une graine que tu choisis et d'un compteur. Le détail est sur la page <a href="#/equite">Équité prouvable</a>. Pour savoir d'où sort une carte précise, cherche-la dans <a href="#/cartes">Cartes</a>.</p>`,
+    },
+    {
+      q: 'Comment vérifier un tirage ?',
+      a: `<p>Chaque tirage a son <strong>reçu</strong> : ticket, plage de la carte, graines, racine de la table. Sur la page <a href="#/equite">Équité prouvable</a>, « Vérifier maintenant » révèle la graine serveur en cours et refait tous les calculs en un clic ; le résultat est enregistré.</p>
+          <p>Tu peux aussi tout refaire <strong>sans nous croire</strong> : la <a href="#/equite?spec=1">spécification exacte</a> donne la formule et un exemple à rejouer avec <code>openssl</code>, et le script <a href="assets/verify.mjs" download>verify.mjs</a> (Node, sans dépendance, sans code du site) contrôle un journal exporté.</p>`,
+    },
+    {
+      q: 'Le tirage peut-il être truqué ?',
+      a: `<p><strong>Ici, rien ne t'en protège au sens strict</strong> : cette démonstration n'a pas de serveur. La graine « serveur » est créée et gardée dans ton navigateur ; elle y est lisible, et un journal fabriqué à la main passerait les contrôles.</p>
+          <p>Ce que le dispositif prouve : le ticket découle des graines, la graine n'a pas changé après coup (son empreinte était affichée avant), et la carte reçue figurait dans une table dont la racine est enregistrée avec le tirage. Sur un vrai service, la graine resterait côté serveur et chaque racine serait publiée et datée avant le tirage. La page <a href="#/equite">Équité prouvable</a> détaille ce qui est prouvé et ce qui ne l'est pas.</p>`,
     },
     {
       q: 'Que vaut un pack en moyenne ?',
@@ -152,6 +169,16 @@ export function faq() {
       a: `<p>${BRAND.name} est une <strong>maquette</strong> : rien n'y est vendu, et aucune autorité ne l'a autorisé, agréé ni certifié.</p>
           <p>En France, payer pour un tirage au sort dont le lot se revend contre de l'argent est un jeu d'argent et de hasard, interdit en dehors des opérateurs autorisés. Aucun agrément n'existe pour ce type de jeu. Le site ne sera donc pas ouvert en argent réel sous cette forme.</p>
           <p>Le détail est sur la page <a href="#/transparence">Transparence</a>.</p>`,
+    },
+    {
+      q: 'Puis-je fixer des limites, faire une pause ou m’exclure ?',
+      a: `<p>Oui, dans les <a href="#/parametres">paramètres</a> : limites de dépenses par jour, sur 7 jours et sur 30 jours, limite de recharge sur 30 jours, bilan de ton activité, rappel de session, pause (24 heures, 7 jours) et exclusion volontaire (de 30 jours à 12 mois).</p>
+          <p>Une limite se <strong>resserre tout de suite</strong> et ne se <strong>relève qu'après ${RULES.limitRaiseDelayHours} heures</strong> : on ne desserre pas un garde-fou sur un coup de tête. Pause et exclusion ne se lèvent pas avant leur terme, même en réinitialisant la démo ; après une exclusion, la reprise est une décision de ta part, effective ${RULES.limitRaiseDelayHours} heures plus tard.</p>
+          <p class="muted">En démonstration, ces garde-fous sont gardés dans ton navigateur : effacer les données du site les efface aussi.</p>`,
+    },
+    {
+      q: 'Les retours ou les règles ont-ils changé ?',
+      a: `<p>${changeSentence()}Chaque changement est daté dans l'<a href="#/transparence?historique=1">historique des règles et des retours</a>, et un contrôle automatique empêche d'en modifier un sans l'y inscrire. Les règles complètes tiennent en une page : <a href="#/regles">Règles du jeu</a>.</p>`,
     },
     {
       q: "Besoin d'aide ?",
