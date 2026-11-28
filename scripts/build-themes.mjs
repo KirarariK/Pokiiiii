@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contrast, mix, tune } from './color-utils.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'css/themes.css');
@@ -115,19 +116,6 @@ const THEMES = {
 
 /* ------------------------------------------------------------- contrastes */
 
-const lum = (hex) => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-};
-const contrast = (a, b) => {
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-
 let failures = 0;
 function check(theme, label, fg, bg, min) {
   const ratio = contrast(fg, bg);
@@ -158,6 +146,24 @@ for (const [id, t] of Object.entries(THEMES)) {
   check(id, 'bordure marquée', t.borderStrong, t.surface, 1.3);
 }
 
+/* -------------------------------------------------- jetons calculés */
+
+/**
+ * Deux jetons dérivés, recalculés à chaque génération pour rester conformes :
+ *  --danger-text    couleur de danger utilisable en texte, y compris sur le voile de 14 % des messages d'erreur ;
+ *  --control-border bordure des champs, interrupteurs et pastilles de choix : 3:1 contre tous les fonds (WCAG 1.4.11).
+ */
+function derived(t) {
+  const st = STATUS[t.scheme];
+  const dark = t.scheme === 'dark';
+  const backgrounds = [t.bg, t.bg2, t.surface, t.surface2];
+  const veils = backgrounds.map((bg) => mix(st.danger, bg, 0.14));
+  return {
+    dangerText: tune(st.danger, dark ? '#ffffff' : '#000000', [...backgrounds, ...veils], 4.7),
+    controlBorder: tune(t.borderStrong, t.text, backgrounds, 3.2),
+  };
+}
+
 /* ---------------------------------------------------------------- écriture */
 
 const motif = (id, t) => {
@@ -169,6 +175,7 @@ const block = (id, t) => {
   const st = STATUS[t.scheme];
   const ra = RARITY[t.scheme];
   const dark = t.scheme === 'dark';
+  const d = derived(t);
   const selector = id === 'electrik' ? `:root,\n[data-theme='${id}']` : `[data-theme='${id}']`;
   return `${selector} {
   color-scheme: ${t.scheme};
@@ -191,6 +198,8 @@ const block = (id, t) => {
   --link: ${t.link};
   --success: ${st.success};
   --danger: ${st.danger};
+  --danger-text: ${d.dangerText};
+  --control-border: ${d.controlBorder};
   --warning: ${st.warning};
   --on-success: ${st.onSuccess};
   --tab-active: ${dark ? t.surface3 : t.surface};

@@ -93,6 +93,9 @@ html.has-nav { overflow: hidden; }
 @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
 @keyframes bump { 35% { transform: scale(1.16); color: var(--primary-text); } }
 
+/* Liens dans le texte d'une fenêtre (fiche d'une carte, rappels) : soulignés, pas seulement colorés (WCAG 1.4.1). */
+.modal__body p a:not(.btn), .modal__body dd a:not(.btn), .modal__body li a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+
 /* ----------------------------------------------------- 6. Hygiène tactile */
 
 /* Supprime le délai du double-toucher et le surlignage gris des navigateurs mobiles. */
