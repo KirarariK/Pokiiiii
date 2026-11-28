@@ -50,6 +50,8 @@ export default {
         ${toggle('sound', 'Sons', "Effets sonores pendant l'ouverture des packs", settings.sound)}
         ${toggle('motion', 'Animations', 'Roulette, particules et inclinaison des cartes', settings.motion)}
         ${toggle('fast', 'Ouverture rapide', 'Passe la roulette : la carte se révèle tout de suite', settings.fast)}
+        ${toggle('chain', 'Ouverture en chaîne', "Dès 5 packs : les cartes dont le rachat ne couvre pas le prix du pack défilent seules, l'ouverture ne s'arrête que sur les autres", settings.chain)}
+        ${toggle('haptics', 'Vibrations', "Retour haptique à la révélation d'une belle carte ; sur un téléphone qui ne vibre pas, une courte secousse de l'écran", settings.haptics)}
         <div class="setting"><span><strong>Langue</strong><small>D'autres langues viendront plus tard</small></span><span class="muted setting__value">${icon('globe', { size: 16 })}Français</span></div>
       </div>
     </section>
