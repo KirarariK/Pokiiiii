@@ -1,0 +1,217 @@
+/* ==========================================================================
+   Coffreo : lot « accueil »
+   Chargé après app.css. 1. Micro-typographie   2. Bandeau compact et vitrine
+   3. Barre de répartition   4. Comment ça marche   5. Recherche et carte du jour
+   6. Joueur connecté   7. Ouvertures simulées et légendes   8. Packs : comparateur
+   9. Page d'un pack   10. Essai gratuit   11. Carte de repli   12. Inscription
+   ========================================================================== */
+
+/* ------------------------------------------------------ 1. Micro-typographie */
+
+h1, h2, .lead, .page-head__lead { text-wrap: balance; }
+p, li { text-wrap: pretty; }
+.eyebrow { width: fit-content; align-self: flex-start; }
+.stat__value, .balance, .wallet__amount, .tile__meta strong, .pack-tile__foot strong, .vpack__price, .feed__value, .bet__facts strong, .odds__p { font-variant-numeric: tabular-nums; }
+
+/* Nom de carte : deux lignes avant de couper ; l'extension et le numéro ne sont plus tronqués. */
+.tile__name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  white-space: normal; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25;
+}
+.tile__meta { flex-wrap: wrap; row-gap: 2px; }
+.tile__meta span { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; }
+
+/* Mention « simulé » : une phrase lisible (14 px), pas une pastille en infobulle. */
+.sim-note {
+  display: flex; align-items: flex-start; gap: 8px; padding: 9px 13px; border-radius: 12px;
+  font-size: 0.9rem; color: var(--text-2); border: 1px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.sim-note .ico { flex: none; margin-top: 2px; color: var(--accent-text); }
+.sim-note--plain { border-style: solid; }
+.simulated { font-size: 0.84rem; }
+
+/* Pour les sections sous le pli : le navigateur ne dessine que ce qui approche de l'écran. */
+.section--lazy { content-visibility: auto; contain-intrinsic-size: auto 520px; }
+
+/* ------------------------------------------------ 2. Bandeau compact, vitrine */
+
+.hero--compact {
+  min-height: 0; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 14px 24px;
+  padding: clamp(14px, 1.6vw, 20px) clamp(20px, 3vw, 40px);
+}
+.hero--compact .hero__copy { gap: 8px; }
+.hero--compact h1 { font-size: clamp(1.5rem, 2.4vw, 1.95rem); line-height: 1.12; }
+.hero--compact h1 em { display: block; }
+.hero__lead { max-width: 50ch; color: var(--text-2); font-size: 1rem; line-height: 1.45; }
+.hero__fine { max-width: 60ch; color: var(--muted); font-size: 0.84rem; line-height: 1.45; }
+.hero__fine--after { display: none; }
+.hero__fine strong { color: var(--text-2); }
+.hero__fine a { text-decoration: underline; text-underline-offset: 2px; }
+.hero--compact .hero__cta { align-self: stretch; margin-top: 2px; }
+
+.hero__stage { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hero--compact .hero__art { height: 232px; min-height: 0; }
+.hero__caption { max-width: 34ch; margin: 0 auto; text-align: center; font-size: 0.8rem; line-height: 1.4; color: var(--text-2); }
+.hero__caption a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Vitrine : titre dans le cadre (le premier écran garde la place des prix), barre de répartition en miniature. */
+.hero + .section--vitrine { margin-top: -14px; }
+.vitrine { padding-top: 12px; padding-bottom: 14px; }
+.vitrine__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 6px 2px; }
+.vitrine__head h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.vitrine__head h2 .ico { color: var(--primary-text); }
+.vpack__stage { margin-bottom: 8px; }
+.vpack { padding-top: 6px; }
+.vpack__tag { font-size: 0.74rem; }
+.vpack .oddsbar--mini { width: 74%; margin-top: 7px; }
+
+@media (max-width: 1180px) {
+  .hero--compact { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
+}
+
+/* Mobile : le texte d'abord, l'illustration disparaît (les sachets de la vitrine sont le visuel du premier écran). */
+@media (max-width: 860px) {
+  .hero--compact { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 0; }
+  .hero--compact .hero__stage { display: none; }
+  .hero__fine--in { display: none; }
+  .hero__fine--after { display: block; margin: 12px 4px 0; }
+  .hero--compact .hero__cta { flex-wrap: nowrap; gap: 10px; }
+  .hero--compact .hero__cta .btn { flex: 1 1 0; padding: 0 12px; font-size: 0.95rem; }
+  .hero--compact h1 { font-size: clamp(1.45rem, 6.2vw, 2rem); }
+}
+@media (max-width: 480px) {
+  .hero--compact .hero__cta .btn .ico { display: none; }
+}
+@media (max-width: 620px) {
+  .vitrine { padding-top: 12px; padding-bottom: 14px; }
+  .view { gap: 18px; }
+}
+
+/* ----------------------------------------------- 3. Barre de répartition */
+
+.oddsbar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.oddsbar__track {
+  position: relative; display: flex; height: 16px; border-radius: 999px; overflow: hidden;
+  background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+/* Largeur = probabilité du palier (flex-grow en pourcentage) ; 4 px au moins pour qu'un palier rare reste visible. */
+.oddsbar__seg { flex: 1 1 0; min-width: 4px; background: var(--rc); box-shadow: inset -2px 0 0 var(--surface); }
+.oddsbar__seg:nth-last-child(2) { box-shadow: none; }
+/* Ligne du prix : à sa gauche, le rachat rend moins que la mise. */
+.oddsbar__cut { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--text); box-shadow: 0 0 0 1px var(--surface); }
+.oddsbar__legend { display: flex; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
+.oddsbar__legend strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.oddsbar__loss, .oddsbar__win { display: inline-flex; align-items: center; gap: 4px; }
+.oddsbar--mini { display: block; width: 100%; }
+.oddsbar--mini .oddsbar__track { height: 6px; box-shadow: none; }
+.oddsbar--mini .oddsbar__cut { width: 2px; margin-left: -1px; box-shadow: none; }
+
+/* ---------------------------------------------------- 4. Comment ça marche */
+
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; margin-top: 6px; }
+.step {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 14px;
+  padding: 20px 16px 16px; background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius-lg); box-shadow: 0 5px 0 var(--ink);
+}
+.step__n {
+  position: absolute; top: -14px; left: 14px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--primary); color: var(--on-primary); font-family: var(--font-display); font-size: 0.86rem; font-weight: 800; box-shadow: 0 2px 0 var(--ink);
+}
+.step__ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)); color: var(--primary-text); }
+.step__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.step__body h3 { font-size: 1rem; }
+.step__body p { color: var(--text-2); font-size: 0.92rem; line-height: 1.5; }
+.step__body a { text-decoration: underline; text-underline-offset: 2px; }
+.franchise {
+  display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: var(--radius); font-size: 0.95rem; line-height: 1.5;
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface)); border: 2px solid color-mix(in srgb, var(--accent) 34%, var(--border)); color: var(--text-2);
+}
+.franchise .ico { flex: none; margin-top: 2px; color: var(--accent-text); }
+.franchise strong { color: var(--text); }
+.franchise a { text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 860px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}
+
+/* ------------------------------------------ 5. Recherche et carte du jour */
+
+.search-band {
+  display: grid; gap: 18px; padding: clamp(16px, 2.4vw, 26px); background: var(--surface);
+  border: 2px solid var(--edge); border-radius: var(--radius-lg); box-shadow: 0 5px 0 var(--ink);
+}
+.search-band--with-aside { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); align-items: start; }
+.search-band__main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.search-band__copy { display: flex; flex-direction: column; gap: 4px; }
+.search-band__copy h2 { display: inline-flex; align-items: center; gap: 10px; }
+.search-band__copy h2 .ico { color: var(--primary-text); }
+
+.combo { position: relative; }
+.combo__field {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 16px;
+  background: var(--bg-2); border: 2px solid var(--border-strong); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.combo__field:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent); }
+.combo__ico { display: grid; place-items: center; color: var(--muted); }
+.combo__input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 1rem; outline: none; }
+.combo__input::placeholder { color: var(--muted); opacity: 1; }
+.combo__list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 2px;
+  max-height: min(62vh, 460px); overflow-y: auto; padding: 6px; margin: 0; list-style: none;
+  background: var(--surface-2); border: 2px solid var(--border-strong); border-radius: 16px; box-shadow: var(--shadow);
+}
+.combo__opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; border-radius: 10px; cursor: pointer; min-height: 44px; }
+.combo__opt:hover, .combo__opt[aria-selected='true'] { background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)); }
+.combo__opt[aria-selected='true'] { box-shadow: inset 3px 0 0 var(--primary); }
+.combo__name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.combo__name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo__name small, .combo__chance small { color: var(--muted); font-weight: 600; }
+.combo__chance { display: flex; flex-direction: column; align-items: flex-end; flex: none; text-align: right; line-height: 1.3; font-size: 0.9rem; }
+.combo__chance small { font-size: 0.76rem; }
+.combo__opt--all { justify-content: flex-start; gap: 10px; color: var(--text-2); font-weight: 700; border-top: 1px solid var(--border); border-radius: 0 0 10px 10px; margin-top: 4px; }
+.combo__opt--all .ico { flex: none; color: var(--primary-text); }
+
+.daily-card { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.daily-card__body { display: flex; flex-direction: column; gap: 5px; min-width: 0; align-items: flex-start; }
+.daily-card__body h3 { font-family: var(--font-display); font-size: 1.02rem; }
+.daily-card__body a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+.daily-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 860px) {
+  .search-band--with-aside { grid-template-columns: minmax(0, 1fr); }
+  .combo__go { padding-inline: 12px; }
+  .combo__chance small { display: none; }
+}
+
+/* ------------------------------------------------------ 6. Joueur connecté */
+
+.hero--member .hero__copy { gap: 14px; }
+.hero--member h1 em { display: inline; }
+.member-pills { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 560px; }
+.member-pill {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; font-size: 0.9rem; line-height: 1.35;
+  color: var(--text-2) !important; background: color-mix(in srgb, var(--surface-2) 84%, transparent); border: 1px solid var(--border); text-decoration: none !important;
+}
+.member-pill:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.member-pill .ico { flex: none; color: var(--primary-text); }
+.member-pill strong { color: var(--text); }
+
+/* ---------------------------------- 7. Ouvertures simulées et légendes de chance */
+
+.split { display: flex; flex-direction: column; gap: 6px; }
+.split__bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface-3); }
+.split__seg { min-width: 4px; flex-basis: 0; }
+.split__seg.is-low { background: color-mix(in srgb, var(--danger) 70%, var(--surface)); }
+.split__seg.is-mid { background: color-mix(in srgb, var(--muted) 80%, var(--surface)); }
+.split__seg.is-high { background: color-mix(in srgb, var(--success) 75%, var(--surface)); }
+.split__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.82rem; color: var(--text-2); font-weight: 700; }
+.split__k::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.split__k.is-low::before { background: color-mix(in srgb, var(--danger) 70%, var(--surface)); }
+.split__k.is-mid::before { background: color-mix(in srgb, var(--muted) 80%, var(--surface)); }
+.split__k.is-high::before { background: color-mix(in srgb, var(--success) 75%, var(--surface)); }
+.feed__more { align-self: flex-start; }
+
+.tile__odds { display: flex; flex-direction: column; gap: 1px; font-size: 0.86rem; font-weight: 700; color: var(--text-2); }
+.tile__odds strong { color: var(--text); }
+.tile__odds small { font-size: 0.76rem; font-weight: 600; color: var(--muted); }

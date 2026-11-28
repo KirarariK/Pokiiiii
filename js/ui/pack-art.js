@@ -128,12 +128,9 @@ const ART = {
 /** Proportions du cadre réservé à un booster dans la mise en page (largeur / hauteur). */
 const FRAME = 240 / 340;
 
-/**
- * Visuel d'un booster : son illustration, avec son nom posé sur le bandeau du bas.
- * @param {object} pack  pack de js/data/packs.js (slug, theme, short)
- * @param {{ title?: string, lazy?: boolean }} [opts]
- * @returns {string} balisage HTML
- */
+/** Largeur, en pixels, de la version réduite d'un sachet (assets/packs/<pack>-sm.webp) : celle des listes et des vignettes. */
+export const SMALL_WIDTH = 240;
+
 /** Géométrie de l'illustration d'un pack dans son cadre, pour les effets qui la découpent. */
 export function packArtInfo(pack) {
   const art = ART[pack.slug];
@@ -142,17 +139,29 @@ export function packArtInfo(pack) {
   return { src: `assets/packs/${pack.slug}.webp`, w, h, width: ((w / h / FRAME) * 100).toFixed(2) };
 }
 
+/**
+ * Visuel d'un booster : son illustration, avec son nom posé sur le bandeau du bas.
+ * Deux tailles : « full » (475 px, page d'un pack, ouverture) et « sm » (240 px, dérivée de la première :
+ * vitrines, vignettes, carrousels, où le sachet s'affiche à moins de 160 px de large).
+ * @param {object} pack  pack de js/data/packs.js (slug, theme, short)
+ * @param {{ title?: string, lazy?: boolean, size?: 'sm'|'full' }} [opts]
+ * @returns {string} balisage HTML
+ */
 export function packArt(pack, opts = {}) {
   const art = ART[pack.slug];
   if (!art) return drawnPack(pack, opts);
   const [w, h, top, height, ink, scale] = art;
-  const src = `assets/packs/${pack.slug}.webp`;
+  const small = opts.size === 'sm';
+  const src = `assets/packs/${pack.slug}${small ? '-sm' : ''}.webp`;
+  // Dimensions de l'image réellement servie : le navigateur réserve la place avant le chargement.
+  const imgW = small ? SMALL_WIDTH : w;
+  const imgH = small ? Math.round((h * SMALL_WIDTH) / w) : h;
   const label = esc((pack.short || pack.name).toUpperCase());
   // Le booster occupe toute la hauteur du cadre ; sa largeur s'en déduit.
   const width = ((w / h / FRAME) * 100).toFixed(2);
   return `<span class="pack-art pack-art--img" role="img" aria-label="${esc(opts.title || pack.name)}">
     <span class="pack-art__in" style="width:${width}%;aspect-ratio:${w}/${h}">
-      <img src="${src}" alt="" width="${w}" height="${h}" ${opts.lazy === false ? '' : 'loading="lazy"'} decoding="async" draggable="false">
+      <img src="${src}" alt="" width="${imgW}" height="${imgH}" ${opts.lazy === false ? '' : 'loading="lazy"'} decoding="async" draggable="false">
       <span class="pack-art__shine" aria-hidden="true" style="-webkit-mask-image:url(${src});mask-image:url(${src})"></span>
       <span class="pack-art__label pack-art__label--${ink} ${label.length > 6 ? 'is-long' : ''}" style="top:${top}%;height:${height}%;--s:${scale}" aria-hidden="true"><b>${label}</b><i>1 carte mystère</i></span>
     </span>

@@ -8,6 +8,14 @@ import { packAvailable } from '../catalog.js';
 import { drawFromPack } from '../draw.js';
 import { intFrom, seeded } from '../rng.js';
 
+/**
+ * Étiquetage de la preuve sociale. Tout ce que ce module produit est simulé : les tirages sont de vrais
+ * tirages de la table du pack (mêmes probabilités qu'un achat), mais les joueurs, leurs pseudos et leurs
+ * heures sont fictifs. La phrase est affichée en clair (pas dans une infobulle, inactive au toucher).
+ */
+export const SIMULATED_NOTE = "Ouvertures simulées : de vrais tirages de la table du pack, attribués à des pseudos fictifs. Aucun de ces joueurs n'existe.";
+export const SIMULATED_LABEL = 'Simulé';
+
 const PSEUDOS = [
   'Nox', 'Brumeo', 'CapitaineHolo', 'LuneRousse', 'Tibo_TCG', 'Krokmou77', 'PixelBaie', 'Mistral', 'ZenoCartes', 'Odyssee',
   'RaveDeRares', 'Kiwi_Sleeve', 'DocteurFoil', 'Azur', 'PetitTonnerre', 'Sakado', 'MaitreClasseur', 'Brioche', 'VoltFace', 'Soleil_Vert',
