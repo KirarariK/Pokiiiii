@@ -6,11 +6,12 @@ import './shim-storage.mjs';
 import { ACHIEVEMENTS, KINDS, isoWeek, titlesOf, weeklyIdeas } from '../js/data/achievements.js';
 import { communityCollectors, communityRanking, simulatedEntries } from '../js/data/community.js';
 import { HISTORY_MONTHS, drawnLots, giveawayById, giveawayPhase, giveawayPool, listGiveaways, parseGiveawayId } from '../js/data/giveaways.js';
+import { BADGES, cashbackPerEuro, spendForXp, xpPerEuro } from '../js/data/badges.js';
 import { PACKS } from '../js/data/packs.js';
 import { buildProof, chances, compareCodes, inclusionPath, merkleRoot, pickWinners, seedCommitment, drawSeed, ticketRanges, verifyInclusion, verifyProof } from '../js/giveaway-draw.js';
 import { cleanGiveaways, cleanRetention, freshRetention } from '../js/retention.js';
 import { bilan, drawsCsv, movementsCsv, twoSidedTail } from '../js/bilan-calc.js';
-import { CARDS, cardById, packAvailable } from '../js/catalog.js';
+import { CARDS, cardById, packAvailable, packEdge } from '../js/catalog.js';
 import { RULES } from '../js/config.js';
 import { sha256Hex } from '../js/fair.js';
 import { resetStock } from '../js/stock.js';
@@ -102,6 +103,17 @@ export function runRetentionChecks(check) {
     store.buyPacks(event.slug, 2);
     const e = store.giveawayEntry(gid);
     check(e.packs === 2 && e.free === 1 && e.tickets === 3, 'un ticket par pack, de même poids que le ticket gratuit (1 + 2 = 3)');
+    // Les taux affichés sont les vrais : ce que le compte a réellement gagné en cashback et en XP.
+    const paid = 2 * event.price;
+    const edge = packEdge(event);
+    const per = cashbackPerEuro(BADGES[0], [edge]);
+    const real = store.getState();
+    check(Math.abs(real.cashback.pot - paid * per.low) / (paid * per.low) < 0.03, `cashback affiché = cashback réel : ${(per.low * 100).toFixed(2)} € pour 100 € dépensés, cagnotte ${(real.cashback.pot / 100).toFixed(2)} € pour ${(paid / 100).toFixed(0)} €`);
+    const xp = xpPerEuro([edge]);
+    check(Math.abs(real.xp - (paid / 100) * xp.low) / real.xp < 0.03, `XP affichée = XP réelle : ${xp.low.toFixed(1)} par euro, ${real.xp.toFixed(0)} XP pour ${(paid / 100).toFixed(0)} €`);
+    const edges = PACKS.filter(packAvailable).map(packEdge);
+    const need = spendForXp(BADGES.at(-1).xp, edges);
+    check(need.low > 0 && need.low < need.high && Math.abs(need.low * xpPerEuro(edges).high - BADGES.at(-1).xp) < 1e-6, `le dernier badge demande ${Math.round(need.low)} à ${Math.round(need.high)} € de packs : l'XP ne s'obtient qu'en dépensant`);
   }
   const ledger = JSON.parse(localStorage.getItem('coffreo.demo.v1'));
   check(Object.keys(ledger.giveaways).every((k) => parseGiveawayId(k)) && ledger.giveaways[gid].joined === true, 'participations rangées sous leur identifiant mensuel');
