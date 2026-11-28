@@ -301,8 +301,34 @@ export const packEdge = (pack) => 1 - packReturn(pack);
  */
 export const tableVersion = (pack) => packTable(pack).version;
 
-/** Probabilité d'obtenir une carte valant au moins le prix du pack. */
+/** Probabilité d'obtenir une carte dont la cote atteint au moins le prix du pack (la cote n'est pas ce que rend la revente : voir refundChance). */
 export const profitChance = (pack) => dropTable(pack).reduce((sum, d) => sum + (d.card.value >= pack.price ? d.p : 0), 0);
+
+/**
+ * Probabilité que le rachat de la carte rende au moins le prix du pack, au centime
+ * près comme à la revente (cote × taux, arrondi). Par défaut au tarif de la garantie
+ * (revente dans les 10 minutes qui suivent l'achat) ; passer RULES.buybackLaterRate
+ * pour le tarif d'ensuite. C'est la vraie chance « de s'en sortir » en revendant.
+ */
+export const refundChance = (pack, rate = RULES.buybackRate) => dropTable(pack).reduce((sum, d) => sum + (Math.round(d.card.value * rate) >= pack.price ? d.p : 0), 0);
+
+/** Retour théorique d'un pack à un taux de rachat donné (ex. RULES.buybackLaterRate après la garantie). */
+export const returnAt = (pack, rate) => (packTable(pack).ev * rate) / pack.price;
+
+let reachable = { v: -1, packs: null, ids: new Set() };
+
+/**
+ * Identifiants des cartes qui peuvent sortir d'au moins un des packs donnés en ce moment
+ * (une carte au coffre qu'aucune table ne contient ne s'obtient que par l'Évolution).
+ * @returns {Set<string>}
+ */
+export function packCardIds(packs) {
+  const v = stockVersion();
+  if (reachable.v !== v || reachable.packs !== packs) {
+    reachable = { v, packs, ids: new Set(packs.flatMap((pack) => dropTable(pack).map((d) => d.card.id))) };
+  }
+  return reachable.ids;
+}
 
 /** Packs dont une carte peut sortir en ce moment, avec sa probabilité dans chacun. */
 export function dropsOfCard(cardId, packs) {

@@ -31,7 +31,6 @@ function lotsOf(type, count, minValue, inVault, maxValue = Infinity) {
  * @property {number} drawAt     tirage au sort
  * @property {import('../catalog.js').Card[]} lots  du plus coté au moins coté
  * @property {number} total      valeur totale des lots, en centimes
- * @property {boolean} [hot]
  */
 
 /** @returns {Giveaway[]} giveaways, les actifs d'abord */
@@ -59,7 +58,6 @@ function buildGiveaways(now) {
       lots: lotsOf('Fire', 7, 40_00, true, 220_00),
       /** Part du prix de chaque pack vendu versée à la cagnotte : les lots se débloquent au fil des ventes. */
       fundRate: 0.05,
-      hot: true,
     }),
     withTotal({
       id: 'aurore',

@@ -58,7 +58,7 @@ export default {
 
         ${note(
           signupMode
-            ? `Démonstration : aucun mot de passe ni e-mail. Le compte est enregistré dans ce navigateur et reçoit <strong>${eur(RULES.welcomeCredit)}</strong> de crédits fictifs.`
+            ? `Démonstration : aucun mot de passe ni e-mail. Le compte est enregistré dans ce navigateur et reçoit <strong>${eur(RULES.welcomeCredit)}</strong> de crédits fictifs, un <strong>bonus à jouer ${RULES.bonus.wagering} fois</strong> en packs : il reste à part, avec ce qu'il rapporte, tant qu'il n'a pas été joué (<a href="#/faq">voir la FAQ</a>).`
             : "Démonstration : le compte n'existe que dans ce navigateur.",
           'demo',
         )}
@@ -91,7 +91,7 @@ export default {
       if (signupMode && !form.elements.terms.checked) return fail("Tu dois accepter les conditions d'utilisation.", form.elements.terms);
       const res = signupMode ? signup(form.elements.pseudo.value) : login(form.elements.pseudo.value);
       if (!res.ok) return fail(res.message);
-      toast(signupMode ? `Bienvenue ! ${eur(RULES.welcomeCredit)} de crédits fictifs t'attendent.` : 'Content de te revoir.', 'success');
+      toast(signupMode ? `Bienvenue ! ${eur(RULES.welcomeCredit)} de crédits fictifs t'attendent, un bonus à jouer ${RULES.bonus.wagering} fois.` : 'Content de te revoir.', 'success');
       navigate(safeRedirect(query.redirect), { replace: true });
       return undefined;
     };

@@ -155,7 +155,7 @@ Commun à tous les sites de ce genre, et gardé :
 Propre à la maquette (détail dans `docs/CONCEPTION.md`) :
 
 - **la gamme** : huit packs à prix ronds, avec leurs noms, leurs paliers et
-  leur retour théorique affiché (86 % à 92 %). L'audit d'originalité avait
+  leur retour théorique affiché (75 % à 80 %). L'audit d'originalité avait
   relevé que les noms et les prix de quatre packs et plusieurs paliers venaient
   encore du site de référence : la gamme a été refaite ;
 - **le stock réel** : un pack ne donne que des cartes au coffre, et sa table de

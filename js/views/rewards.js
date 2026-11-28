@@ -5,7 +5,10 @@
 // joueur joue, et la roue qui permet de la multiplier a une moyenne de ×1.
 
 import { RULES } from '../config.js';
+import { packAvailable, packEdge } from '../catalog.js';
 import { BADGES } from '../data/badges.js';
+import { rangeText } from '../data/faq.js';
+import { PACKS } from '../data/packs.js';
 import { TICKETS } from '../fair.js';
 import { esc, eur, num, pct, pctFine } from '../format.js';
 import { icon } from '../icons.js';
@@ -60,13 +63,24 @@ function cashbackPanel() {
   </section>`;
 }
 
+/** Exemple d'XP, calculé sur les marges réelles des packs en vente (jamais écrit en dur). */
+function xpExample() {
+  const edges = PACKS.filter(packAvailable).map(packEdge);
+  if (!edges.length) return `Chaque euro de marge rapporte ${RULES.xpPerEuroOfMargin} XP.`;
+  const xp = (e) => (e * RULES.xpPerEuroOfMargin).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  const low = Math.min(...edges);
+  const high = Math.max(...edges);
+  const gain = xp(low) === xp(high) ? xp(low) : `${xp(low)} à ${xp(high)}`;
+  return `1 € misé sur un pack rapporte ${gain} XP, selon sa marge (${rangeText({ low, high })}).`;
+}
+
 function badgesPanel() {
   const logged = isLoggedIn();
   const xp = logged ? Math.floor(getState().xp) : 0;
   const { current, next, ratio } = badgeProgress();
   return `<section class="panel panel--pad">
     <div class="section__head"><h2>${icon('award', { size: 22 })}<span>Badges</span></h2>${logged ? `<span class="badge badge--info">${num(xp)} XP</span>` : ''}</div>
-    <p class="muted">L'XP suit la marge du site sur tes mises : 1 € misé sur un pack à 10 % de marge rapporte 1 XP. Chaque badge augmente ta part de cashback.</p>
+    <p class="muted">L'XP suit la marge du site sur tes mises : ${xpExample()} Chaque badge augmente ta part de cashback.</p>
     ${
       logged && next
         ? `<div class="xpbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ratio * 100)}" aria-label="Avancement vers ${esc(next.name)}">

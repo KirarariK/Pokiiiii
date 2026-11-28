@@ -1,7 +1,7 @@
 // Blocs réutilisés par plusieurs pages.
 
-import { CARDS, cardRef, packAvailable, packTiers, topHits } from '../catalog.js';
-import { ago, esc, eur, eurShort, pct } from '../format.js';
+import { CARDS, cardRef, packAvailable, packTiers, tierPool, topHits } from '../catalog.js';
+import { ago, esc, eur, eurShort, pctFine } from '../format.js';
 import { icon } from '../icons.js';
 import { PACKS, RARITIES } from '../data/packs.js';
 import { stockVersion } from '../stock.js';
@@ -29,12 +29,14 @@ export function sectionHead(title, { iconName = '', link = '', note = '' } = {})
   </div>`;
 }
 
-/** Étendue des cotes d'un pack : « 4 à 275 € ». */
-/** Fourchette de cotes d'un pack : celle des cartes qui peuvent en sortir en ce moment. */
+/**
+ * Fourchette de cotes d'un pack, « 4 à 100 € » : celle des cartes qui peuvent en sortir en ce moment,
+ * élargie à l'euro (vers le bas pour la borne basse, vers le haut pour la borne haute) pour qu'aucune carte n'en dépasse.
+ */
 export function packRange(pack) {
   const drops = topHits(pack, Infinity);
   if (!drops.length) return `${pack.tiers[0].min} à ${eurShort(pack.tiers[pack.tiers.length - 1].max * 100)}`;
-  return `${Math.floor(drops[drops.length - 1].card.value / 100)} à ${eurShort(Math.floor(drops[0].card.value / 100) * 100)}`;
+  return `${Math.floor(drops[drops.length - 1].card.value / 100)} à ${eurShort(Math.ceil(drops[0].card.value / 100) * 100)}`;
 }
 
 /** Vignette d'un pack (listes et accueil). */
@@ -77,14 +79,27 @@ export function packTile(pack) {
   </a>`;
 }
 
-/** Grille des répartitions d'un pack. */
+/**
+ * Cotes réelles d'un palier : la plus basse et la plus haute carte au coffre qu'il contient.
+ * Les bornes nominales du pack (3 à 5 €, 201 à 380 €…) sont des plafonds de sélection : la carte la plus chère
+ * d'un palier est souvent plus basse que son plafond, et c'est elle qu'on montre.
+ */
+function tierSpan(pack, index, tier) {
+  const values = tier.count ? tierPool(pack, index).map((card) => card.value) : [];
+  if (!values.length) return `${tier.min} € – ${tier.max} €`;
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  return low === high ? eurShort(low) : `${eurShort(low)} – ${eurShort(high)}`;
+}
+
+/** Grille des répartitions d'un pack : la probabilité de chaque palier, et les vraies cotes des cartes qu'il contient. */
 export function oddsGrid(pack) {
   return `<div class="odds">
     ${packTiers(pack)
       .map(
-        (t) => `<div class="odds__cell ${t.count ? '' : 'is-empty'}" data-rarity="${t.rarity}">
-          <span class="odds__range">${t.min} € – ${t.max} €</span>
-          <strong class="odds__p">${t.count ? pct(t.p * 100) : '—'}</strong>
+        (t, i) => `<div class="odds__cell ${t.count ? '' : 'is-empty'}" data-rarity="${t.rarity}">
+          <span class="odds__range">${tierSpan(pack, i, t)}</span>
+          <strong class="odds__p">${t.count ? pctFine(t.p) : '—'}</strong>
           <span class="odds__rarity">${RARITIES[t.rarity].label}</span>
         </div>`,
       )

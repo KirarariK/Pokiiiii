@@ -1,13 +1,14 @@
 // Accueil : le lobby. Les packs, les jeux, le coffre et les ouvertures en direct.
 
 import { RULES } from '../config.js';
-import { CARDS, packAvailable, packReturn, profitChance, stockCards } from '../catalog.js';
+import { CARDS, packAvailable, packCardIds, packReturn, stockCards } from '../catalog.js';
 import { giveawayTickets, recentOpenings } from '../data/community.js';
+import { lossRange } from '../data/faq.js';
 import { giveawayPool, isActive, listGiveaways } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
-import { ago, esc, eur, eurShort, initials, num, pct } from '../format.js';
+import { ago, esc, eur, eurShort, initials, num, pct, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { qtyOf } from '../stock.js';
+import { drawableQty, qtyOf } from '../stock.js';
 import { evolutionChance, getState, isLoggedIn } from '../store.js';
 import { currentTheme, signatureCard } from '../theme.js';
 import { sectionHead } from '../ui/blocks.js';
@@ -17,6 +18,7 @@ import { attachTilt } from '../ui/effects.js';
 import { packArt, themeGlow } from '../ui/pack-art.js';
 
 const rate = Math.round(RULES.buybackRate * 100);
+const later = Math.round(RULES.buybackLaterRate * 100);
 
 /** Onglet du tableau des ouvertures, gardé tant qu'on reste sur le site. */
 const ui = { feed: 'all' };
@@ -51,7 +53,7 @@ function showcase() {
       <span class="vpack__stage">${packArt(p, { lazy: i > 3 })}</span>
       <span class="vpack__name">${esc(p.short || p.name)}</span>
       <strong class="vpack__price">${eurShort(p.price)}</strong>
-      <span class="vpack__tag">${open ? `retour moyen ${pct(packReturn(p) * 100)}` : 'bientôt de retour'}</span>
+      <span class="vpack__tag">${open ? `retour moyen ${pct(packReturn(p) * 100).replace(' ', '\u00a0')}` : 'bientôt de retour'}</span>
     </a>`;
   }).join('')}</div></div>`;
 }
@@ -70,11 +72,12 @@ function ring(chance) {
 }
 
 /** Les trois jeux à côté des packs : Évolution, viser une carte, giveaway en cours. */
-function games() {
+function games(drawable) {
   const pool = stockCards().length >= 2 ? stockCards() : CARDS;
   const stake = [...pool].reverse().find((c) => c.value >= 18_00) || pool[pool.length - 1];
   const target = [...pool].reverse().find((c) => c.value >= stake.value * 2 && c.nameEn !== stake.nameEn) || pool[0];
-  const wanted = pool.slice(0, 3);
+  // « Vise une carte » promet de trouver le pack d'où elle sort : on n'y montre que des cartes que l'on peut tirer.
+  const wanted = (drawable.length >= 3 ? drawable : pool).slice(0, 3);
   const g = listGiveaways().find((x) => isActive(x) && x.lots.length);
   const gPool = g ? giveawayPool(g, giveawayTickets(g)) : null;
   return `<div class="games">
@@ -96,7 +99,7 @@ function games() {
       g
         ? `<a class="game" href="#/giveaways/${g.id}">
             <span class="game__art game__art--fan" aria-hidden="true">${g.lots.slice(0, 3).map((c) => cardImage(c)).join('')}</span>
-            <span class="game__body"><strong>${esc(g.title)}</strong><small>${gPool.funded ? `${eurShort(gPool.pool)} de lots débloqués` : `${eurShort(g.total)} de lots`} · fin dans ${countdownInline(g.end, 'long')}</small></span>
+            <span class="game__body"><strong>${esc(g.title)}</strong><small>${gPool.funded ? `${eurShort(gPool.pool)} de lots débloqués (ventes simulées)` : `${eurShort(g.total)} de lots`} · fin dans ${countdownInline(g.end, 'long')}</small></span>
             ${icon('arrow-right', { size: 18 })}
           </a>`
         : `<a class="game" href="#/recompenses">
@@ -156,8 +159,14 @@ export default {
     const vault = stockCards();
     const open = PACKS.filter(packAvailable);
     const returns = open.map(packReturn);
-    const below = open.map((p) => 1 - profitChance(p));
-    const top = vault.slice(0, 6);
+    // Perte réelle de celui qui revend aussitôt : le rachat rend moins que le prix payé (pas seulement une cote sous le prix).
+    const loss = lossRange();
+    const copies = vault.reduce((sum, c) => sum + qtyOf(c.id), 0);
+    // Seules les cartes présentes dans une table de pack sont mises en avant ; les autres restent dans Cartes.
+    const inPacks = packCardIds(PACKS);
+    const drawable = vault.filter((c) => inPacks.has(c.id));
+    const evoOnly = vault.filter((c) => !inPacks.has(c.id) && drawableQty(c.id) > 0).length;
+    const top = drawable.slice(0, 6);
     const open0 = PACKS.find(packAvailable);
     return `
     <section class="hero">
@@ -169,10 +178,10 @@ export default {
           <a class="btn btn--secondary btn--lg" href="#/packs/${(open0 || PACKS[0]).slug}?essai=1">${icon('sparkles', { size: 18 })}Essai gratuit</a>
         </div>
         <ul class="hero__chips">
-          ${returns.length ? `<li><strong>${pct(Math.min(...returns) * 100)} – ${pct(Math.max(...returns) * 100)}</strong>retour moyen</li>
-          <li><strong>${pct(Math.min(...below) * 100)} – ${pct(Math.max(...below) * 100)}</strong>des tirages sous le prix</li>` : ''}
-          <li><strong>${num(vault.length)}</strong>cartes au coffre</li>
-          <li><strong>${rate} %</strong>de la cote au rachat</li>
+          ${returns.length ? `<li><strong>${pct(Math.min(...returns) * 100)} – ${pct(Math.max(...returns) * 100)}</strong>retour moyen (revente sous ${RULES.buybackLockMinutes} min)</li>` : ''}
+          ${loss ? `<li><strong>${pct(loss.low * 100)} – ${pct(loss.high * 100)}</strong>des tirages rendent moins que le prix au rachat</li>` : ''}
+          <li><strong>${num(vault.length)}</strong>références au coffre (${num(copies)} exemplaires)</li>
+          <li><strong>${rate} %</strong>de la cote pendant ${RULES.buybackLockMinutes} min, puis ${later}\u00a0%</li>
           <li><a href="#/equite"><strong>${icon('shield-check', { size: 16 })}</strong>tirage vérifiable</a></li>
         </ul>
       </div>
@@ -192,16 +201,17 @@ export default {
 
     <section class="section">
       ${sectionHead('Jeux', { iconName: 'gamepad-2' })}
-      ${games()}
+      ${games(drawable)}
     </section>
 
     ${
       top.length
         ? `<section class="section">
-            ${sectionHead('Au coffre', { iconName: 'vault', link: `<a class="link-more" href="#/cartes">Tout le coffre${icon('arrow-right', { size: 15 })}</a>` })}
+            ${sectionHead('Au coffre : les plus grosses cartes tirables', { iconName: 'vault', link: `<a class="link-more" href="#/cartes">Tout le coffre${icon('arrow-right', { size: 15 })}</a>` })}
             <div class="tile-grid tile-grid--6">
               ${top.map((card) => cardTile(card, { tag: 'a', attrs: `href="#/cartes?q=${encodeURIComponent(card.name)}"`, extra: `<span class="tile__status">${icon('archive', { size: 13 })}×${num(qtyOf(card.id))} au coffre</span>` })).join('')}
             </div>
+            ${evoOnly ? `<p class="muted small">${plural(evoOnly, 'autre carte du coffre ne sort', 'autres cartes du coffre ne sortent')} d'aucun pack : ${evoOnly > 1 ? 'elles restent trouvables' : 'elle reste trouvable'} dans <a href="#/cartes">Cartes</a>, avec la mention « Évolution seulement ».</p>` : ''}
           </section>`
         : ''
     }

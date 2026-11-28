@@ -86,7 +86,9 @@ Ce sont les cartes les plus risquées à racheter : à surveiller dans l'espace 
 
 ## Et la marge ?
 
-Le modèle est rentable en moyenne mais fragile : la marge de jeu tenait à 14,6 % des ventes, et les gros packs en gardaient le
-moins (8 % pour Joyau) alors qu'une seule carte peut y dépasser le prix du pack de plusieurs fois. Les retours affichés ont donc
-été baissés d'un point sur sept packs (deux sur Zénith et Joyau), sans toucher au pack événement : ils vont maintenant de 86 % à 90 %. Le détail chiffré est
-dans [GERANT.md](GERANT.md) : le seuil de rentabilité passe de 2 176 à 1 985 packs par mois et le résultat mensuel de 7 791 € à 9 117 € dans l'hypothèse de référence.
+Le modèle était rentable en moyenne mais fragile : à l'époque de cette relecture, la marge de jeu tenait à 14,6 % des ventes, et
+les gros packs en gardaient le moins (8 % pour Joyau) alors qu'une seule carte peut y dépasser le prix du pack de plusieurs fois.
+Les retours affichés ont donc été baissés à plusieurs reprises et les gros lots resserrés : ils vont maintenant de 75 % à 80 %
+(Joyau à 80 %, soit 20 % de marge, avec des cartes de 927 € au plus). Le détail chiffré est dans [GERANT.md](GERANT.md) : dans
+l'hypothèse de référence, la marge de jeu est de 26,1 % des ventes, le seuil de rentabilité de 1 087 packs par mois et le
+résultat mensuel de 21 610 €.

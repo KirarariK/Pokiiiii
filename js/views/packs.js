@@ -11,6 +11,6 @@ export default {
     return `
     ${pageHead({ icon: 'package', title: 'Packs mystère' })}
     <div class="pack-grid pack-grid--wide">${PACKS.map(packTile).join('')}</div>
-    <p class="muted small center">${icon('shield-check', { size: 14 })} État garanti : Near Mint minimum pour les séries récentes, Excellent pour les anciennes.</p>`;
+    <p class="muted small center">${icon('info', { size: 14 })} Démonstration : aucune carte physique, aucun état garanti. Les cotes ne distinguent pas l'état.</p>`;
   },
 };

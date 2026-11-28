@@ -103,8 +103,8 @@ export default {
     }
 
     <div class="stats">
-      <div class="stat"><span class="stat__label">${icon('circle-dollar-sign', { size: 16 })}${pool.funded ? 'Lots débloqués' : 'Valeur totale'}</span><strong class="stat__value">${eurShort(pool.pool)}</strong>${pool.funded ? `<span class="stat__hint">sur ${eurShort(g.total)} possibles</span>` : ''}</div>
-      <div class="stat"><span class="stat__label">${icon('gift', { size: 16 })}Lots</span><strong class="stat__value">${pool.unlocked}${pool.funded ? ` / ${g.lots.length}` : ''}</strong></div>
+      <div class="stat"><span class="stat__label">${icon('circle-dollar-sign', { size: 16 })}${pool.funded ? 'Lots débloqués' : 'Valeur totale'}</span><strong class="stat__value">${eurShort(pool.pool)}</strong>${pool.funded ? `<span class="stat__hint">sur ${eurShort(g.total)} possibles · ventes simulées</span>` : ''}</div>
+      <div class="stat"><span class="stat__label">${icon('gift', { size: 16 })}Lots</span><strong class="stat__value">${pool.unlocked}${pool.funded ? ` / ${g.lots.length}` : ''}</strong>${pool.funded ? `<span class="stat__hint">ventes simulées</span>` : ''}</div>
       <div class="stat"><span class="stat__label">${icon('users', { size: 16 })}Participants</span><strong class="stat__value">${num(giveawayParticipants(g, now))}</strong><span class="stat__hint">simulé</span></div>
     </div>
 

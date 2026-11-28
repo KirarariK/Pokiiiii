@@ -346,13 +346,18 @@ export const wagerWeight = (edge) => Math.min(1, edge / RULES.bonus.fullWeightEd
  * Enregistre une mise. Tout ce que le site rend au joueur (XP, cashback) est
  * calculé sur la MARGE théorique de cette mise, jamais sur son montant brut :
  * la fidélité ne peut pas coûter plus que ce que le joueur rapporte.
+ * Le cashback est de l'argent retirable : il ne se calcule que sur la part de la mise payée avec
+ * l'argent du joueur. La part payée avec des fonds de bonus fait gagner de l'XP et des points,
+ * mais pas de cagnotte (sinon un bonus joué en perdant rapporterait quand même de l'argent propre).
  * @param {number} cents  montant misé
  * @param {number} edge   marge théorique du jeu (0 à 1)
  * @param {boolean} money vrai si la mise est payée avec le solde (elle fait alors avancer le déblocage des bonus)
+ * @param {number} [bonusPart] part de la mise financée par des fonds de bonus, en centimes (sans cashback)
  */
-function recordWager(cents, edge, money) {
+function recordWager(cents, edge, money, bonusPart = 0) {
   const margin = cents * edge;
-  state.cashback.pot += margin * badgeProgress().current.cashback;
+  const ownMoney = Math.max(0, cents - bonusPart);
+  state.cashback.pot += ownMoney * edge * badgeProgress().current.cashback;
   state.xp += (margin / 100) * RULES.xpPerEuroOfMargin;
   state.totals.theo += margin;
   if (money) {
@@ -538,7 +543,8 @@ export function buyPacks(slug, qty) {
 
   // La part payée en bonus est portée par le moins de cartes possible (les dernières tirées) :
   // un petit reste de bonus ne retient pas toute une commande au coffre.
-  let fromBonus = debit(paid);
+  const bonusPaid = debit(paid);
+  let fromBonus = bonusPaid;
   for (let i = pulls.length - 1; i >= 0 && fromBonus > 0; i--) {
     const part = Math.min(pack.price, fromBonus);
     pulls[i].bonusShare = part / pack.price;
@@ -552,7 +558,7 @@ export function buyPacks(slug, qty) {
   if (state.day.key !== dayKey(now)) state.day = { key: dayKey(now), spent: 0 };
   state.day.spent += paid;
   addPoints(paid);
-  recordWager(paid, edge, true);
+  recordWager(paid, edge, true, bonusPaid);
   settleBonus();
 
   if (pack.giveaway) {
@@ -703,7 +709,9 @@ export function evolve(stakeUid, targetId) {
     stake.endedAt = now;
   }
   state.pending = state.pending.filter((id) => id !== stake.uid);
-  recordWager(staked, evolutionEdge(target.value / staked), false);
+  // La part de bonus portée par la carte misée ne génère pas de cashback (voir recordWager).
+  const stakedBonus = bonusActive() && stake.bonusShare > 0 ? Math.round(staked * stake.bonusShare) : 0;
+  recordWager(staked, evolutionEdge(target.value / staked), false, stakedBonus);
   logRoll(roll, 'Évolution', { win, winBelow, stakeId: stake.cardId, targetId: target.id });
   settleBonus();
   commit();

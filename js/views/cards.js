@@ -1,12 +1,12 @@
 // Cartes : le coffre en direct, et tout le catalogue à la demande.
 // Pour chaque carte : est-elle au coffre, et de quels packs peut-elle sortir, à quelle probabilité.
 
-import { cardRef, dropsOfCard, stockCard, stockCards } from '../catalog.js';
+import { cardRef, dropsOfCard, packCardIds, stockCard, stockCards } from '../catalog.js';
 import { fold, loadCatalogue } from '../catalogue.js';
 import { PACKS } from '../data/packs.js';
-import { esc, eur, num, pctFine } from '../format.js';
+import { esc, eur, num, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { qtyOf } from '../stock.js';
+import { drawableQty, qtyOf } from '../stock.js';
 import { emptyState, pageHead } from '../ui/blocks.js';
 import { cardImage, cardTile } from '../ui/card.js';
 import { openModal } from '../ui/modal.js';
@@ -29,6 +29,9 @@ function list() {
   return out;
 }
 
+/** Carte au coffre qu'aucune table de pack ne contient : seule l'Évolution permet de l'obtenir. */
+const evolutionOnly = (card) => qtyOf(card.id) > 0 && drawableQty(card.id) > 0 && !packCardIds(PACKS).has(card.id);
+
 function tile(card) {
   const live = stockCard(card.id);
   const qty = qtyOf(card.id);
@@ -38,7 +41,9 @@ function tile(card) {
     attrs: `type="button" data-card="${esc(card.id)}"`,
     cls: qty ? '' : 'is-out',
     showValue: shown.value > 0,
-    extra: qty ? `<span class="tile__status">${icon('archive', { size: 13 })}×${num(qty)} au coffre</span>` : `<span class="tile__status tile__status--off">Pas au coffre</span>`,
+    extra: qty
+      ? `<span class="tile__status">${icon('archive', { size: 13 })}×${num(qty)} au coffre</span>${evolutionOnly(card) ? `<span class="tile__status tile__status--off">Évolution seulement</span>` : ''}`
+      : `<span class="tile__status tile__status--off">Pas au coffre</span>`,
   });
 }
 
@@ -47,8 +52,11 @@ function grid() {
   const cards = list();
   if (!cards.length) return emptyState({ iconName: 'search', title: 'Aucune carte', text: ui.scope === 'vault' ? 'Rien au coffre pour cette recherche. Essaie dans tout le catalogue.' : 'Aucune carte ne porte ce nom.' });
   const more = cards.length - ui.shown;
+  // Au coffre, une référence est une carte différente ; elle peut y avoir plusieurs exemplaires.
+  const copies = ui.scope === 'vault' ? cards.reduce((sum, c) => sum + qtyOf(c.id), 0) : 0;
+  const count = ui.scope === 'vault' ? `${plural(cards.length, 'référence', 'références')} · ${plural(copies, 'exemplaire', 'exemplaires')}` : plural(cards.length, 'carte', 'cartes');
   return `
-    <p class="muted small">${num(cards.length)} ${cards.length > 1 ? 'cartes' : 'carte'}</p>
+    <p class="muted small">${count}</p>
     <div class="tile-grid">${cards.slice(0, ui.shown).map(tile).join('')}</div>
     ${more > 0 ? `<button class="btn btn--secondary" type="button" data-more>${icon('chevron-down', { size: 16 })}Afficher ${num(Math.min(STEP, more))} de plus</button>` : ''}`;
 }
@@ -78,7 +86,7 @@ function openCard(card) {
                   </li>`,
                 )
                 .join('')}</ul>`
-            : `<p class="muted">${qty ? "Aucun pack ne la propose en ce moment." : 'Elle ne peut sortir que si elle est au coffre.'}</p>`
+            : `<p class="muted">${qty ? (evolutionOnly(card) ? '<strong>Évolution seulement</strong> : aucun pack ne la propose en ce moment, on ne peut l\'obtenir qu\'en misant une carte à l\'<a href="#/evolution" data-close>Évolution</a>.' : 'Aucun pack ne la propose en ce moment : elle est mise de côté pour un lot de giveaway.') : 'Elle ne peut sortir que si elle est au coffre.'}</p>`
         }
       </div>
     </div>`,
@@ -100,7 +108,7 @@ export default {
     ${pageHead({ icon: 'library', title: 'Cartes' })}
     <div class="toolbar">
       <div class="tabs" role="tablist" aria-label="Périmètre">
-        ${tab('vault', `Au coffre <span class="tab__count">${num(stockCards().length)}</span>`)}
+        ${tab('vault', `Au coffre <span class="tab__count" title="${esc(`${plural(stockCards().length, 'référence', 'références')}, ${plural(stockCards().reduce((sum, c) => sum + qtyOf(c.id), 0), 'exemplaire', 'exemplaires')}`)}">${num(stockCards().length)}</span>`)}
         ${tab('all', 'Tout le catalogue')}
       </div>
       <div class="toolbar__filters cards__filters">

@@ -1,6 +1,6 @@
 // Progression : l'expérience (XP) débloque des badges, un par type.
 // L'XP est indexée sur la marge théorique du site (RULES.xpPerEuroOfMargin) :
-// un euro misé sur un pack à 10 % de marge rapporte 1 XP.
+// un euro misé sur un pack à 20-25 % de marge rapporte 2 à 2,5 XP.
 // Chaque badge fixe la part de cette marge qui revient au joueur en cashback.
 
 export const BADGES = [

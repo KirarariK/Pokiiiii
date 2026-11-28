@@ -3,10 +3,11 @@
 // Chaque pack a une cible de retour théorique (target) : la part du prix que le
 // joueur récupère, en moyenne, en revendant aussitôt sa carte. La marge du site
 // sur ce parcours vaut donc 1 − target. Les cibles ne sont pas uniformes :
-//   - les petits packs portent plus de marge (87-88 %) ;
-//   - les gros packs sont un peu plus serrés (89-90 %), pour retenir les gros joueurs ; leur
-//     marge reste d'au moins 10 % parce qu'un seul tirage y pèse beaucoup (cartes jusqu'à 1 500 €) ;
-//   - le pack événement est à 86 % : ses points de marge en plus financent le
+//   - les petits packs portent plus de marge (retours de 76 % et 77 %) ;
+//   - les gros packs sont un peu plus serrés (78 % à 80 %), pour retenir les gros joueurs ; leur
+//     marge reste d'au moins 20 % parce qu'un seul tirage y pèse beaucoup (cartes jusqu'à 927 €
+//     dans le coffre d'exemple, 1 000 € au plus : plafond du dernier palier de Joyau) ;
+//   - le pack événement est à 75 % : ses points de marge en plus financent en partie le
 //     giveaway qui lui est attaché (voir js/data/giveaways.js).
 //
 // Un palier : cote minimale et maximale de la carte (euros, bornes incluses) et
@@ -46,8 +47,8 @@ export const PACKS = [
     price: 8_00,
     theme: 'glacier',
     tagline: 'Le premier pas',
-    target: 0.83,
-    tiers: tiers([3, 5], [6, 9], [10, 17], [18, 34], [35, 79], [80, 300]),
+    target: 0.76,
+    tiers: tiers([3, 5], [6, 9], [10, 15], [16, 25], [26, 45], [46, 100]),
   },
   {
     slug: 'prisme',
@@ -57,8 +58,8 @@ export const PACKS = [
     theme: 'prisme',
     tagline: 'Évoli et ses huit évolutions',
     filter: { names: /(Eevee|Vaporeon|Jolteon|Flareon|Espeon|Umbreon|Leafeon|Glaceon|Sylveon)/ },
-    target: 0.84,
-    tiers: tiers([5, 8], [9, 17], [18, 37], [38, 79], [80, 159], [160, 650]),
+    target: 0.77,
+    tiers: tiers([5, 8], [9, 15], [16, 28], [29, 50], [51, 90], [91, 200]),
   },
   {
     slug: 'orage',
@@ -67,8 +68,8 @@ export const PACKS = [
     price: 28_00,
     theme: 'orage',
     tagline: 'Le juste milieu',
-    target: 0.85,
-    tiers: tiers([11, 17], [18, 29], [30, 54], [55, 109], [110, 259], [260, 550]),
+    target: 0.78,
+    tiers: tiers([11, 17], [18, 28], [29, 45], [46, 75], [76, 130], [131, 260]),
   },
   {
     slug: 'millesime',
@@ -78,8 +79,8 @@ export const PACKS = [
     theme: 'millesime',
     tagline: 'Les séries de 1999 à 2002',
     filter: { sets: ['base1', 'base2', 'base3', 'base5', 'gym1', 'gym2', 'neo1', 'neo2', 'neo3', 'neo4'] },
-    target: 0.84,
-    tiers: tiers([12, 19], [20, 34], [35, 64], [65, 129], [130, 259], [260, 700]),
+    target: 0.77,
+    tiers: tiers([12, 19], [20, 33], [34, 55], [56, 90], [91, 160], [161, 320]),
   },
   {
     slug: 'brasier',
@@ -92,8 +93,8 @@ export const PACKS = [
     /** Chaque pack ouvert donne un ticket pour ce giveaway. */
     giveaway: 'brasier',
     filter: { types: ['Fire'] },
-    target: 0.82,
-    tiers: tiers([18, 27], [28, 54], [55, 109], [110, 219], [220, 349], [350, 700]),
+    target: 0.75,
+    tiers: tiers([18, 27], [28, 45], [46, 75], [76, 120], [121, 200], [201, 380]),
   },
   {
     slug: 'canopee',
@@ -102,8 +103,8 @@ export const PACKS = [
     price: 60_00,
     theme: 'jungle',
     tagline: 'Sélection resserrée',
-    target: 0.85,
-    tiers: tiers([24, 35], [36, 59], [60, 99], [100, 179], [180, 349], [350, 750]),
+    target: 0.78,
+    tiers: tiers([24, 35], [36, 55], [56, 85], [86, 130], [131, 210], [211, 400]),
   },
   {
     slug: 'zenith',
@@ -112,8 +113,8 @@ export const PACKS = [
     price: 120_00,
     theme: 'zenith',
     tagline: 'Pour viser haut',
-    target: 0.85,
-    tiers: tiers([48, 71], [72, 119], [120, 189], [190, 319], [320, 549], [550, 1200]),
+    target: 0.78,
+    tiers: tiers([48, 71], [72, 105], [106, 160], [161, 250], [251, 400], [401, 700]),
   },
   {
     slug: 'joyau',
@@ -121,9 +122,9 @@ export const PACKS = [
     short: 'Joyau',
     price: 300_00,
     theme: 'joyau',
-    tagline: 'Les plus grosses cartes du coffre',
-    target: 0.86,
-    tiers: tiers([120, 179], [180, 259], [260, 379], [380, 549], [550, 799], [800, 1600]),
+    tagline: 'Les plus grosses cartes des packs',
+    target: 0.8,
+    tiers: tiers([120, 179], [180, 250], [251, 340], [341, 480], [481, 700], [701, 1000]),
   },
 ];
 

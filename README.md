@@ -137,24 +137,27 @@ docs/                 analyse du site de référence, choix de conception, vue d
 
 ## Les règles du jeu, en bref
 
-- **Packs** : huit packs, chacun avec son retour théorique, de 82 % à 86 %,
+- **Packs** : huit packs, chacun avec son retour théorique, de 75 % à 80 %,
   affiché sur sa page avec sa table de tirage. La table ne contient que des
-  cartes au coffre et se recalcule à chaque mouvement du stock.
-- **Rachat** : 90 % de la cote pendant 10 minutes après l'ouverture, 85 % ensuite.
+  cartes au coffre et se recalcule à chaque mouvement du stock. Ce retour
+  suppose une revente aussitôt ; il tombe de 70,8 % à 75,6 % après dix minutes.
+- **Rachat** : 90 % de la cote pendant 10 minutes après l'achat, 85 % ensuite.
 - **Tirage** : un ticket parmi un million, calculé à partir d'une graine
   serveur (dont l'empreinte est publiée avant), d'une graine client et d'un
   compteur. Vérifiable après coup sur la page Équité.
 - **Évolution** : chance = cote misée ÷ cote visée × (1 − marge), la marge
-  allant de 6 % à 12 % selon l'écart visé.
-- **Cashback** : 4 % à 12 % de la marge du site sur les mises, selon le badge.
+  allant de 10 % à 18 % selon l'écart visé.
+- **Cashback** : 4 % à 12 % de la marge du site sur les mises, selon le badge ;
+  il ne porte pas sur la part d'une mise payée avec un bonus.
 - **Bonus** : 10 % du premier dépôt, à jouer 10 fois ; l'argent déposé reste
   toujours retirable.
 - **Giveaways et classement** : financés par une part des ventes et de la
   marge, jamais par un montant fixe.
 
 Les raisons de ces choix sont dans `docs/CONCEPTION.md`. Ce que chaque
-fonctionnalité rapporte ou coûte au site, et le compte de résultat d'un mois,
-sont dans `docs/GERANT.md`.
+fonctionnalité rapporte ou coûte au site, le compte de résultat d'un mois et
+ce que la vérification indépendante a mesuré (retours réels contre cibles, part
+de joueurs en gain) sont dans `docs/GERANT.md`.
 
 ## Avant une ouverture au public
 

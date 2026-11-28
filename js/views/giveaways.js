@@ -17,9 +17,8 @@ function giveawayCard(g, active) {
     <div class="gw-card__top">
       <div>
         <h2>${esc(g.title)}</h2>
-        <p class="gw-card__value">${active && pool.funded ? `${eurShort(pool.pool)} de lots débloqués sur ${eurShort(g.total)} · ${pool.unlocked} gagnants sur ${g.lots.length}` : `${eurShort(g.total)} de lots · ${g.lots.length} gagnants`}</p>
+        <p class="gw-card__value">${active && pool.funded ? `${eurShort(pool.pool)} de lots débloqués sur ${eurShort(g.total)} · ${pool.unlocked} gagnants sur ${g.lots.length} <span class="simulated" title="Les ventes de packs qui débloquent les lots sont générées pour la démonstration">${icon('info', { size: 13 })}Ventes simulées</span>` : `${eurShort(g.total)} de lots · ${g.lots.length} gagnants`}</p>
       </div>
-      ${active && g.hot ? `<span class="badge badge--hot">${icon('flame', { size: 13 })}Hot</span>` : ''}
       ${!active ? `<span class="badge badge--info">Terminé</span>` : ''}
     </div>
     <div class="gw-card__lots">
@@ -32,7 +31,7 @@ function giveawayCard(g, active) {
       ${
         active
           ? `<div><span class="muted small">Clôture dans :</span>${countdownBlocks(g.end, { seconds: false })}</div>`
-          : `<p class="muted">Clos le ${dateFr(g.end)} · ${num(giveawayParticipants(g))} participants</p>`
+          : `<p class="muted">Clos le ${dateFr(g.end)} · ${num(giveawayParticipants(g))} participants <span class="simulated" title="Nombre généré pour la démonstration">${icon('info', { size: 13 })}Simulé</span></p>`
       }
       <a class="btn ${active ? 'btn--primary' : 'btn--secondary'} btn--lg" href="#/giveaways/${g.id}">${active ? 'Voir le giveaway' : 'Voir les résultats'}${icon('arrow-right', { size: 18 })}</a>
     </div>

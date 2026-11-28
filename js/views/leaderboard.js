@@ -74,8 +74,8 @@ function rewards() {
     { rank: '4e – 10e', icon: 'star', tone: '', amount: (pool * rest) / 7, each: true },
   ];
   return `<section class="panel panel--pad">
-    ${sectionHead('Dotation du mois', { iconName: 'gift', note: 'Estimation' })}
-    <p class="muted">Environ <strong>${eurShort(Math.round(pool / 100) * 100)}</strong> à ce jour, versés en crédits. Viser le classement coûte presque toujours plus que ce qu'il rapporte.</p>
+    ${sectionHead('Dotation du mois', { iconName: 'gift', note: 'Estimation sur joueurs fictifs' })}
+    <p class="muted">Environ <strong>${eurShort(Math.round(pool / 100) * 100)}</strong> à ce jour, estimés d'après les points de joueurs fictifs et versés en crédits fictifs. Viser le classement coûte presque toujours plus que ce qu'il rapporte.</p>
     <div class="grid-4">
       ${tiers
         .map(
