@@ -150,7 +150,7 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 
 @media (pointer: coarse) {
-  .feed__sub a, .hero__chips a, .where a, .toast__close, .link-more { min-height: 44px; display: inline-flex; align-items: center; }
+  .feed__sub a, .hero__chips a, .where a, .toast__close, .link-more, .stat__hint a, .table td > a, .table th > a, .kv dd > a { min-height: 44px; display: inline-flex; align-items: center; }
   .toast__close { min-width: 44px; justify-content: center; margin-block: -10px; }
 }
 

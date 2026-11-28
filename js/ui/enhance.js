@@ -40,15 +40,35 @@ function watchImages() {
 /** Zones live qui servent à annoncer un résultat : relayées quand elles deviennent visibles avec du texte. */
 const RELAYED = '[aria-live="polite"], [aria-live="assertive"], [data-verdict]';
 
+const readText = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+
+/**
+ * Annonce le texte d'une zone une fois qu'il ne bouge plus : un montant qui s'incrémente à l'écran
+ * (« 0,00 € » puis « 4,28 € ») ne doit pas être lu à moitié.
+ */
+function announceWhenStable(el) {
+  let last = readText(el);
+  let attempts = 0;
+  const check = () => {
+    if (el.hidden || !document.contains(el)) return;
+    const now = readText(el);
+    if (now === last || ++attempts > 8) {
+      if (now) announce(now, { urgent: el.getAttribute('aria-live') === 'assertive' });
+      return;
+    }
+    last = now;
+    setTimeout(check, 350);
+  };
+  setTimeout(check, 350);
+}
+
 function relayLiveRegions() {
   new MutationObserver((records) => {
     for (const record of records) {
       const el = record.target;
-      if (!(el instanceof HTMLElement) || el.hidden || !el.matches(RELAYED)) continue;
-      const text = el.textContent.replace(/\s+/g, ' ').trim();
-      if (!text) continue;
+      if (!(el instanceof HTMLElement) || el.hidden || !el.matches(RELAYED) || !readText(el)) continue;
       // Au pire une lecture double sur les lecteurs qui annoncent aussi la zone d'origine : mieux que le silence.
-      announce(text, { urgent: el.getAttribute('aria-live') === 'assertive' });
+      announceWhenStable(el);
     }
   }).observe(document.body, { attributes: true, attributeFilter: ['hidden'], subtree: true });
 }
