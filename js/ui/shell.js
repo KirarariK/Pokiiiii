@@ -24,6 +24,7 @@ const NAV_MAIN = [
   { key: 'evolution', href: '#/evolution', label: 'Évolution', icon: 'chevrons-up' },
   { key: 'cartes', href: '#/cartes', label: 'Cartes', icon: 'library' },
   { key: 'collection', href: '#/collection', label: 'Collection', icon: 'archive' },
+  { key: 'albums', href: '#/albums', label: 'Albums', icon: 'list-checks' },
   { key: 'giveaways', href: '#/giveaways', label: 'Giveaways', icon: 'gift' },
   { key: 'recompenses', href: '#/recompenses', label: 'Récompenses', icon: 'hand-coins', dot: true },
   { key: 'classement', href: '#/classement', label: 'Classement', icon: 'trophy' },
