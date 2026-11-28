@@ -49,7 +49,7 @@ export const RULES = {
    * La marge grandit avec l'ambition : edgeMin pour la plus petite marche
    * (minRatio), puis + edgeSlope par unité de multiplicateur, jusqu'à edgeMax.
    */
-  evolution: { minRatio: 1.25, maxChance: 0.8, edgeMin: 0.06, edgeSlope: 0.006, edgeMax: 0.12 },
+  evolution: { minRatio: 1.25, maxChance: 0.8, edgeMin: 0.1, edgeSlope: 0.008, edgeMax: 0.18 },
 
   /* ---- Fidélité ------------------------------------------------------- */
   /**

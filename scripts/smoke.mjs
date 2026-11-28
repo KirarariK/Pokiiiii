@@ -210,7 +210,7 @@ console.log('\nModèle économique (hypothèses par défaut)');
 {
   // TVA : le modèle par défaut retient la lecture la plus favorable ; les deux autres doivent rester chiffrées.
   const byRegime = [1, 2, 3].map((vat) => expectedMonth({ ...DEFAULTS, vat }));
-  check(byRegime[0].vat < byRegime[1].vat && byRegime[1].vat < byRegime[2].vat && byRegime[2].result < 0, `TVA selon le régime : ${byRegime.map((m) => Math.round(m.vat / 100) + ' €').join(' / ')} ; résultat ${byRegime.map((m) => Math.round(m.result / 100) + ' €').join(' / ')}`);
+  check(byRegime[0].vat < byRegime[1].vat && byRegime[1].vat < byRegime[2].vat && byRegime[2].result < byRegime[1].result && byRegime[1].result < byRegime[0].result, `TVA selon le régime : ${byRegime.map((m) => Math.round(m.vat / 100) + ' €').join(' / ')} ; résultat ${byRegime.map((m) => Math.round(m.result / 100) + ' €').join(' / ')}`);
 }
 
 console.log('\nCompte : bonus, argent du joueur, livraison');
