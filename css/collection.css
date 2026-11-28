@@ -110,6 +110,13 @@
 .bilan__notes { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; list-style: disc; }
 .table--bilan th[scope='row'] { font-weight: 700; }
 
+/* --------------------------------------------------------------- Évolution */
+
+.evo__search { max-width: 520px; }
+[data-target-found]:not(:empty) { display: flex; flex-direction: column; gap: 10px; }
+.evo__targets--found { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.table--evo td { vertical-align: top; }
+
 /* -------------------------------------------------------------- livraisons */
 
 .shipment__eta { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent); font-weight: 700; }

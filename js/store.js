@@ -974,6 +974,9 @@ export function setPause(hours) {
 /** Journal des mouvements : nombre de lignes conservées au plus (au-delà, les plus anciennes disparaissent). */
 export const TX_LIMIT = MAX_TX;
 
+/** Journal des tirages : nombre de tirages conservés au plus (toutes parties confondues). */
+export const ROLL_LIMIT = MAX_ROLLS;
+
 /** Une carte achetée dont la révélation n'a pas eu lieu : la collection la montre de dos. */
 export const isPending = (uid) => state.pending.includes(uid);
 
