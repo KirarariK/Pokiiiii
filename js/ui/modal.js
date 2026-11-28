@@ -103,6 +103,7 @@ export function openModal({ title, body, footer = '', size = 'md', onMount, onCl
     }
     if (e.target.closest('[data-close]')) close();
   });
+  swipeToClose(wrap, close);
   document.addEventListener('keydown', onKey);
   host().appendChild(wrap);
   backdrop(true);
@@ -119,6 +120,42 @@ export function openModal({ title, body, footer = '', size = 'md', onMount, onCl
 
 export function closeModal() {
   current?.close();
+}
+
+/**
+ * Sur téléphone, la fenêtre est une feuille posée en bas : un glissement vers le bas depuis son
+ * en-tête la referme, la feuille suit le doigt (la poignée est dessinée par css/design.css).
+ */
+function swipeToClose(wrap, close) {
+  const head = wrap.querySelector('.modal__head');
+  const dialog = wrap.querySelector('.modal__dialog');
+  let startY = null;
+  const reset = () => {
+    startY = null;
+    dialog.style.transition = '';
+    dialog.style.transform = '';
+  };
+  head.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || e.target.closest('button')) return;
+    startY = e.clientY;
+    dialog.style.transition = 'none';
+    try {
+      head.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointeur déjà relâché : le glissement continue sans capture.
+    }
+  });
+  head.addEventListener('pointermove', (e) => {
+    if (startY == null) return;
+    dialog.style.transform = `translateY(${Math.max(0, e.clientY - startY)}px)`;
+  });
+  head.addEventListener('pointerup', (e) => {
+    if (startY == null) return;
+    const far = e.clientY - startY > 90;
+    reset();
+    if (far) close();
+  });
+  head.addEventListener('pointercancel', reset);
 }
 
 /**
@@ -167,6 +204,9 @@ export function toast(message, type = 'info', ms = 3600) {
   if (!stack) {
     stack = document.createElement('div');
     stack.className = 'toasts';
+    // Repère nommé (le texte est déjà lu par les zones live globales) : le contenu n'est jamais hors de tout repère.
+    stack.setAttribute('role', 'region');
+    stack.setAttribute('aria-label', 'Notifications');
     host().appendChild(stack);
   }
   while (stack.children.length >= MAX_TOASTS) stack.firstElementChild.remove();

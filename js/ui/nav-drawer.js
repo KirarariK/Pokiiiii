@@ -101,6 +101,18 @@ export function initNavDrawer({ navigate }) {
     if (!MOBILE.matches) closeNav({ restoreFocus: false });
     sync();
   });
+  // Glissement vers la gauche : le tiroir se referme comme il est venu.
+  let from = null;
+  sidebar()?.addEventListener('pointerdown', (e) => {
+    from = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY };
+  });
+  sidebar()?.addEventListener('pointerup', (e) => {
+    if (from && e.clientX - from.x < -70 && Math.abs(e.clientY - from.y) < 60) closeNav();
+    from = null;
+  });
+  sidebar()?.addEventListener('pointercancel', () => {
+    from = null;
+  });
   // Un lien du menu ferme le tiroir PUIS navigue : history.back() est asynchrone, une navigation
   // lancée dans le même temps serait annulée par le retour en attente.
   sidebar()?.addEventListener('click', (e) => {

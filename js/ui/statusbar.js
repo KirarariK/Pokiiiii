@@ -83,7 +83,7 @@ function render() {
 /** Page courante : le budget du jour n'est rappelé que là où l'on dépense. */
 export function paintStatusBar(currentPath) {
   path = currentPath;
-  render();
+  safeRender();
 }
 
 /** L'enregistrement a échoué : bandeau persistant jusqu'à ce que le joueur le ferme. */
@@ -91,24 +91,34 @@ export function showStorageError() {
   if (storageFailed) return;
   storageFailed = true;
   announce("Impossible d'enregistrer : tes dernières actions seront perdues au rechargement.", { urgent: true });
-  render();
+  safeRender();
 }
 
 export function dismissStorageError() {
   storageFailed = false;
-  render();
+  safeRender();
+}
+
+/** Un bandeau défaillant (état enregistré illisible) ne doit jamais interrompre l'action du joueur : on journalise et on continue. */
+function safeRender() {
+  try {
+    render();
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 export function initStatusBar() {
-  render();
-  subscribe(render);
+  safeRender();
+  // Abonné au store : une exception ici ferait échouer l'achat ou la recharge qui a déclenché la notification.
+  subscribe(safeRender);
   // La pause expire d'elle-même : on relit l'horloge chaque minute.
-  setInterval(render, 60_000);
+  setInterval(safeRender, 60_000);
   const set = (value) => {
     offline = value;
     if (value) announce('Connexion perdue : la navigation continue, mais certaines données peuvent manquer.');
     else announce('Connexion rétablie.');
-    render();
+    safeRender();
   };
   window.addEventListener('offline', () => set(true));
   window.addEventListener('online', () => set(false));

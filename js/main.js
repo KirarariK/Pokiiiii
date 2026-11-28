@@ -270,7 +270,11 @@ function render({ keepScroll = false } = {}) {
     console.error(err);
   }
 
-  enhanceTabs(main);
+  try {
+    enhanceTabs(main);
+  } catch (err) {
+    console.error(err);
+  }
   const restored = resolveFocus(focused, main);
   if (restored) restored.focus({ preventScroll: true });
   if (keepScroll && path === currentPath) window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });

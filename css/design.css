@@ -108,6 +108,8 @@ html.has-nav { overflow: hidden; }
 
 /* Liens dans le texte d'une fenêtre (fiche d'une carte, rappels) : soulignés, pas seulement colorés (WCAG 1.4.1). */
 .modal__body p a:not(.btn), .modal__body dd a:not(.btn), .modal__body li a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+/* Les packs de « Où elle sort » sont des cartes cliquables (bordure, prix, probabilité), pas des liens dans une phrase. */
+.modal__body .where li a:not(.btn) { text-decoration: none; }
 
 /* Onglets plus larges que l'écran : défilement discret et fondu sur le bord qui déborde. */
 .tabs { scrollbar-width: none; }
@@ -266,6 +268,16 @@ html:not(.js) .boot { display: none; }
 
 /* Un geste vers le bas dans une fenêtre ou le tiroir ne fait pas défiler (ni actualiser) la page derrière. */
 .modal__dialog, .modal__body, .sidebar { overscroll-behavior: contain; }
+
+/* Feuille du bas sur téléphone : une poignée annonce le glissement vers le bas qui la ferme (js/ui/modal.js). */
+@media (max-width: 720px) {
+  .modal__head { position: relative; padding-top: 24px; touch-action: none; }
+  .modal__head::before { content: ''; position: absolute; top: 9px; left: 50%; width: 42px; height: 4px; margin-left: -21px; border-radius: 4px; background: var(--control-border); opacity: 0.7; }
+  .modal__dialog { transition: transform 0.2s var(--ease); }
+}
+@media (max-width: 1023px) {
+  .sidebar { touch-action: pan-y; }
+}
 
 /* Un pseudo trop long ne fait jamais déborder le profil. */
 .profile__id { min-width: 0; overflow-wrap: anywhere; }
