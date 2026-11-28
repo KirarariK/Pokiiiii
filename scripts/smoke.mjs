@@ -19,6 +19,7 @@ import { imgUrl } from '../js/format.js';
 import { adjustStock, clearStock, drawableQty, exportStock, importStock, qtyOf, reservedOf, resetStock, setPrice, setStock, usingDemoStock } from '../js/stock.js';
 import * as store from '../js/store.js';
 import fs from 'node:fs';
+import { run as runCollection } from './smoke-collection.mjs';
 
 let failures = 0;
 /** Lots de giveaway déjà mis de côté au chargement, avant tout appel de ce script. */
@@ -481,6 +482,8 @@ const init = fs.readFileSync(new URL('../js/theme-init.js', import.meta.url), 'u
 check(THEMES.every((t) => css.includes(`[data-theme='${t.id}']`)), `${THEMES.length} thèmes présents dans css/themes.css`);
 check(THEMES.every((t) => init.includes(`'${t.id}'`)), 'identifiants repris dans js/theme-init.js');
 check(THEMES.every((t) => CARDS.some((c) => (!t.match.types || t.match.types.includes(c.type)) && (!t.match.names || t.match.names.test(c.nameEn)))), 'chaque thème a une carte pour l’illustrer');
+
+await runCollection(check);
 
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);

@@ -1,0 +1,146 @@
+/* ==========================================================================
+   Coffreo — collection, albums, livraisons, relevé de compte, journal d'Évolution
+   (lot « collection » : chargé après app.css, il ne retouche que ce qui touche la collection)
+   ========================================================================== */
+
+/* ------------------------------------------------------- prix et cote du jour */
+
+.delta { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Sobre : ni rouge ni vert criard, juste une pastille teintée. */
+.delta--down { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--text-2); border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent); }
+.delta--up { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--text-2); border: 1px solid color-mix(in srgb, var(--success) 34%, transparent); }
+.tile .delta { align-self: flex-start; margin-top: 1px; }
+
+.kv--price { padding: 4px 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.kv .calc { display: block; font-weight: 600; font-size: 0.8rem; color: var(--muted); }
+.detail__rarity { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.detail__where { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.9rem; }
+.detail--coll .detail__info { align-items: stretch; gap: 12px; }
+
+/* --------------------------------------------------------- revente et envoi */
+
+.sell-list { display: flex; flex-direction: column; max-height: min(40vh, 300px); overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; }
+.sell-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+.sell-list li:last-child { border-bottom: 0; }
+.sell-list__name { display: flex; flex-direction: column; min-width: 0; }
+.sell-list__name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sell-list__name small, .sell-list__calc { color: var(--muted); font-size: 0.8rem; }
+.sell-list__name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sell-list strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sell-list__calc { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.ship-cards { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ship-cards__img { display: block; width: 52px; }
+.ship-cards__more { display: grid; place-items: center; width: 52px; height: 72px; border-radius: 8px; background: var(--surface-2); border: 1px dashed var(--border-strong); font-weight: 800; color: var(--muted); }
+.ship-fees { padding: 4px 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
+.ship-fees__total dt { color: var(--text); font-weight: 800; }
+.ship-fees__total strong { font-size: 1.05rem; }
+
+/* ------------------------------------------------------ blocs de la collection */
+
+.coll-hidden { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--primary) 42%, transparent); }
+.coll-hidden__backs { display: flex; }
+.coll-hidden__back { width: 46px; margin-right: -22px; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4)); }
+.coll-hidden__back:nth-child(odd) { transform: rotate(-5deg); }
+.coll-hidden__back:nth-child(even) { transform: rotate(4deg) translateY(2px); }
+.coll-hidden__back:last-child { margin-right: 0; }
+.coll-hidden__text { flex: 1; min-width: min(100%, 220px); display: flex; flex-direction: column; gap: 2px; padding-left: 26px; }
+
+.coll-albums { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.coll-albums > a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--text) !important; text-decoration: none !important; font-size: 0.9rem; font-weight: 700; }
+.coll-albums > a:hover { border-color: var(--border-strong); }
+.coll-albums__wish { background: color-mix(in srgb, var(--accent) 12%, var(--surface)) !important; border-color: color-mix(in srgb, var(--accent) 34%, transparent) !important; }
+.coll-albums__wish .ico { color: var(--accent-text); }
+.coll-albums__name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coll-albums__all { margin-left: auto; color: var(--muted) !important; }
+
+/* Barre d'avancement (collection, albums). */
+.meter { position: relative; display: block; flex: 1; min-width: 56px; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: linear-gradient(90deg, var(--primary), var(--primary-2)); }
+.meter--done > i { background: var(--success); }
+
+/* Onglets : quatre onglets tiennent à 390 px sans défiler. */
+.coll-tabs { max-width: 100%; }
+
+/* ------------------------------------------------------ recherche et filtres */
+
+.coll-filters { display: flex; flex-direction: column; gap: 10px; }
+.coll-filters__main, .coll-filters__more { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.coll-search { position: relative; flex: 1 1 260px; min-width: 0; display: block; }
+.coll-search .ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.coll-search .input { padding-left: 38px; }
+.coll-filters .select { flex: 1 1 150px; max-width: 250px; min-width: 0; }
+.coll-filters__main .select { flex: 0 0 auto; max-width: none; }
+.coll-filters .input--sm { min-height: 44px; width: 100%; }
+.coll-filters__toggle { display: none; min-height: 44px; }
+.coll-group { align-items: center; min-height: 44px; font-weight: 700; }
+.coll-count { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+.coll-select { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.coll-select .btn { min-height: 44px; }
+
+/* ------------------------------------------------------- cases et sélection */
+
+.tile-count { position: absolute; top: 18px; left: 18px; z-index: 2; padding: 1px 9px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 800; font-size: 0.84rem; box-shadow: var(--shadow-sm); }
+/* Case à cocher : zone tactile de 44 px, case visible plus petite. */
+.tile-check { top: 8px; right: 8px; width: 44px; height: 44px; background: none; border: 0; border-radius: 12px; }
+.tile-check::before { content: ''; position: absolute; inset: 7px; border-radius: 9px; background: color-mix(in srgb, var(--bg) 80%, transparent); border: 1px solid var(--border-strong); }
+.tile-check input { position: relative; width: 20px; height: 20px; }
+.tile-check:focus-within::before { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent); }
+
+/* Barre de sélection : une ligne de boutons, rien qui masque la grille. */
+.selbar { gap: 4px 16px; padding: 8px 10px 8px 16px; }
+.selbar__count { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.selbar__sub { color: var(--text-2); font-weight: 700; }
+.selbar__info { flex: 1 1 100%; text-align: center; }
+.selbar .btn { min-height: 44px; }
+
+.copies { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; }
+.copies li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.copies li:last-child { border-bottom: 0; }
+.copies__pick { display: grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer; }
+.copies__pick input { width: 20px; height: 20px; accent-color: var(--primary-2); }
+.copies__txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+/* ---------------------------------------------------------------- bilan */
+
+.bilan__sum dd { font-variant-numeric: tabular-nums; }
+.bilan__sum dt small { display: block; font-weight: 600; }
+.bilan__total { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.bilan__total dt, .bilan__total dd { font-size: 1.05rem; color: var(--text); }
+.bilan__notes { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; list-style: disc; }
+.table--bilan th[scope='row'] { font-weight: 700; }
+
+/* ------------------------------------------------------------- adaptations */
+
+@media (max-width: 720px) {
+  .coll-hidden { gap: 10px 14px; padding: 12px; }
+  .coll-hidden__back { width: 34px; margin-right: -16px; }
+  .coll-hidden__text { padding-left: 14px; min-width: 0; }
+  .coll-hidden__text small { display: none; }
+  .coll-hidden .btn { width: 100%; }
+  .coll-stats .stat { padding: 12px 14px; }
+  .coll-stats .stat:nth-child(-n + 3) .stat__hint { display: none; }
+  .coll-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: hidden; }
+  .coll-tabs .tab { padding-inline: 4px; gap: 4px; font-size: 0.82rem; min-height: 44px; }
+  .coll-tabs .tab > .ico { display: none; }
+  .coll-tabs .tab__count { padding: 0 5px; }
+  .coll-filters__toggle { display: inline-flex; }
+  .coll-filters__more { display: none; }
+  .coll-filters.is-open .coll-filters__more { display: flex; }
+  .coll-filters__more .select { flex: 1 1 calc(50% - 6px); }
+  .coll-filters__more .input--sm { width: 100%; }
+  .coll-albums { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+  .coll-albums > a { flex: none; }
+  .coll-albums__all { margin-left: 0; }
+  .selbar__info { display: none; }
+  .selbar { left: 0; right: 0; width: calc(100% - 12px); margin-inline: auto; justify-content: space-between; }
+  .selbar__actions { flex-wrap: nowrap; gap: 6px; }
+  .selbar .btn { padding-inline: 11px; }
+  .coll-select .btn { flex: 1 1 100%; }
+  .coll-select > .muted { display: none; }
+  .detail--coll .detail__art { padding: 10px; }
+  .detail--coll .detail__card { width: min(100%, 132px); }
+  .sell-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .sell-list__calc { grid-column: 1; grid-row: 2; }
+  .sell-list li > strong { grid-column: 2; grid-row: 1 / span 2; }
+}
