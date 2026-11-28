@@ -368,6 +368,39 @@ p, li { text-wrap: pretty; }
   .pack-page ~ .section .pulls > .pull { flex: 0 0 150px; scroll-snap-align: start; }
 }
 
+/* ---------------------------------------------------------- 12. Inscription */
+
+.auth__goal {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 13px; border-radius: 12px; font-size: 0.92rem; line-height: 1.45; color: var(--text-2);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+}
+.auth__goal .ico { flex: none; margin-top: 2px; color: var(--primary-text); }
+.auth__goal strong { color: var(--text); }
+.auth__goal a { text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.auth__bonus {
+  display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 12px; font-size: 0.9rem; line-height: 1.45; color: var(--text-2);
+  background: color-mix(in srgb, var(--warning) 12%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent);
+}
+.auth__bonus .ico { flex: none; margin-top: 2px; color: var(--warning); }
+.auth__bonus > div { display: flex; flex-direction: column; gap: 4px; }
+.auth__bonus strong { color: var(--text); }
+.auth__bonus a { text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 720px) {
+  /* Le logo est déjà dans la barre du haut : l'écran garde sa place pour le formulaire et les conditions du bonus. */
+  .auth { gap: 10px; padding-top: 0; }
+  .auth__brand { display: none; }
+  .auth__card { gap: 10px; padding: 14px; }
+  .auth .form { gap: 10px; }
+  .auth .field { gap: 4px; }
+  .auth .hint { font-size: 0.76rem; line-height: 1.35; }
+  .auth__goal { font-size: 0.88rem; padding: 9px 12px; }
+  .auth__bonus { font-size: 0.86rem; padding: 10px 12px; }
+  .auth__bonus .small { font-size: 0.78rem; line-height: 1.4; }
+  .auth .check { font-size: 0.88rem; }
+  /* Le bouton reste au-dessus de la barre d'onglets tant que le formulaire est plus haut que l'écran. */
+  .auth .form > button[type='submit'] { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 5; box-shadow: 0 0 0 6px var(--surface), 0 4px 0 color-mix(in srgb, var(--primary-2) 45%, #000); }
+}
+
 /* --------------------------------------------------- 10. Essai gratuit */
 
 .trial__card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
