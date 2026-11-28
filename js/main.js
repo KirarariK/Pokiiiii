@@ -1,12 +1,19 @@
 // Point d'entrée : habillage, routeur par ancre (#/chemin) et actions globales.
 
 import { BRAND } from './config.js';
-import { getState, isLoggedIn, logout, subscribe } from './store.js';
+import { icon } from './icons.js';
+import { getState, isLoggedIn, logout, resetDemo, subscribe } from './store.js';
 import { applyTheme, currentTheme, openThemeChooser, savedTheme } from './theme.js';
+import { initAnnouncer } from './ui/announce.js';
 import { refreshCountdowns, startCountdowns } from './ui/countdown.js';
-import { closeModal, toast } from './ui/modal.js';
+import { enhanceTabs, initEnhancements } from './ui/enhance.js';
+import { afterPops, isHistoryTraversal } from './ui/history-layer.js';
+import { closeModal, confirmDialog, toast } from './ui/modal.js';
+import { closeNav, initNavDrawer, openNav } from './ui/nav-drawer.js';
 import { startRealityCheck } from './ui/reality-check.js';
+import { rememberScroll, savedScroll, scrollTo } from './ui/scroll-memory.js';
 import { paintDailyDot, renderAccount, renderShell, setActiveNav } from './ui/shell.js';
+import { dismissStorageError, initStatusBar, paintStatusBar, showStorageError } from './ui/statusbar.js';
 import { openTopup } from './ui/topup.js';
 
 import home from './views/home.js';
@@ -96,22 +103,48 @@ function match(path) {
 
 export function navigate(to, { replace = false } = {}) {
   const target = `#${to}`;
-  if (location.hash === target) {
-    render();
-    return;
-  }
-  if (replace) location.replace(target);
-  else location.hash = target;
+  // Une fenêtre ou le tiroir vient peut-être de se fermer : on attend la fin du retour d'historique
+  // qu'ils ont demandé, sinon il annulerait cette navigation (voir ui/history-layer.js).
+  afterPops(() => {
+    if (location.hash === target) {
+      render();
+      return;
+    }
+    if (replace) location.replace(target);
+    else location.hash = target;
+  });
 }
 
 let cleanup = null;
 let currentPath = null;
+/** Adresse complète (chemin et paramètres) de la page affichée : clé de la mémoire de défilement. */
+let currentKey = null;
 
-/** Sélecteur qui retrouve un élément après un nouveau rendu : son identifiant, ou son premier attribut data-. */
-function focusKey(el) {
-  if (el.id) return `#${CSS.escape(el.id)}`;
-  const attr = [...el.attributes].find((a) => a.name.startsWith('data-') && a.value !== '');
-  return attr ? `${el.tagName.toLowerCase()}[${attr.name}="${CSS.escape(attr.value)}"]` : null;
+/**
+ * Retrouve un élément après un nouveau rendu : son identifiant, ou à défaut le nom d'un champ
+ * (avec sa valeur pour une case ou un bouton radio), ou son premier attribut data- (même vide).
+ * L'index départage les éléments qui partagent le même sélecteur.
+ */
+function focusKey(el, root = document) {
+  const tag = el.tagName.toLowerCase();
+  let selector = null;
+  if (el.id) selector = `#${CSS.escape(el.id)}`;
+  else if (el.getAttribute('name') && ['input', 'select', 'textarea', 'button'].includes(tag)) {
+    const byValue = el.type === 'radio' || el.type === 'checkbox' ? `[value="${CSS.escape(el.value)}"]` : '';
+    selector = `${tag}[name="${CSS.escape(el.getAttribute('name'))}"]${byValue}`;
+  } else {
+    const attr = [...el.attributes].find((a) => a.name.startsWith('data-'));
+    if (attr) selector = attr.value === '' ? `${tag}[${attr.name}]` : `${tag}[${attr.name}="${CSS.escape(attr.value)}"]`;
+  }
+  if (!selector) return null;
+  return { selector, index: Math.max(0, [...root.querySelectorAll(selector)].indexOf(el)) };
+}
+
+/** Élément désigné par focusKey() dans la page redessinée (le premier du même sélecteur à défaut du même index). */
+function resolveFocus(key, root = document) {
+  if (!key) return null;
+  const all = root.querySelectorAll(key.selector);
+  return all[key.index] || all[0] || null;
 }
 
 /** Onglets et groupes de choix : les flèches passent d'un élément au suivant et l'activent. */
@@ -129,7 +162,7 @@ function onArrowKeys(e) {
   const key = focusKey(next);
   next.click();
   // Le clic peut redessiner le groupe : on focalise l'élément tel qu'il existe après.
-  (key && document.querySelector(key) ? document.querySelector(key) : next).focus({ preventScroll: true });
+  (resolveFocus(key) || next).focus({ preventScroll: true });
 }
 
 /** Tableaux défilants : atteignables au clavier, avec un nom pour les lecteurs d'écran. */
@@ -139,6 +172,49 @@ function labelTables() {
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', el.closest('section')?.querySelector('h1, h2')?.textContent.trim() || 'Tableau');
   });
+}
+
+/** Page d'erreur : le joueur peut recharger ou repartir de zéro, il n'est jamais bloqué. */
+const OOPS = `<section class="empty empty--error">
+  <span class="empty__ico">${icon('triangle-alert', { size: 30 })}</span>
+  <h1>Oups</h1>
+  <p>Cette page n'a pas pu s'afficher. Un état enregistré dans ce navigateur est peut-être incomplet.</p>
+  <div class="empty__actions">
+    <a class="btn btn--primary" href="#/">Retour à l'accueil</a>
+    <button class="btn btn--secondary" type="button" data-action="reload">${icon('rotate-cw', { size: 16 })}Recharger la page</button>
+    <button class="btn btn--ghost" type="button" data-action="reset-demo">${icon('trash-2', { size: 16 })}Réinitialiser la démo</button>
+  </div>
+</section>`;
+
+/** Une page sans titre de niveau 1 (« Pack introuvable », « Rien à ouvrir »…) : le titre de son état vide en devient un. */
+function ensureHeading(main) {
+  if (main.querySelector('h1')) return;
+  const h2 = main.querySelector('.empty h2');
+  if (!h2) return;
+  const h1 = document.createElement('h1');
+  h1.className = h2.className;
+  h1.innerHTML = h2.innerHTML;
+  h2.replaceWith(h1);
+}
+
+/** Le focus suit le changement de page : sur le titre (lu par les lecteurs d'écran), à défaut sur le contenu. */
+function focusPage(main) {
+  const active = document.activeElement;
+  // La vue (ou la restauration de focus) a déjà placé le focus dans la page : on n'y touche pas.
+  if (active && active !== main && active !== document.body && main.contains(active)) return;
+  const heading = main.querySelector('h1');
+  if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+  (heading || main).focus({ preventScroll: true });
+}
+
+/** Entrée de page : un léger fondu, coupé en mouvement réduit (voir css/design.css). */
+function enterPage(main) {
+  main.classList.remove('is-entering');
+  // Relance l'animation si on enchaîne deux pages très vite.
+  void main.offsetWidth;
+  main.classList.add('is-entering');
+  clearTimeout(enterPage.timer);
+  enterPage.timer = setTimeout(() => main.classList.remove('is-entering'), 700);
 }
 
 function render({ keepScroll = false } = {}) {
@@ -157,8 +233,9 @@ function render({ keepScroll = false } = {}) {
   const main = document.getElementById('main');
   const shell = document.getElementById('shell');
   const scrollY = window.scrollY;
+  const key = location.hash || '#/';
   // Page redessinée sur place : on retrouvera l'élément qui avait le focus (onglet, filtre…).
-  const focused = path === currentPath && main.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+  const focused = path === currentPath && main.contains(document.activeElement) ? focusKey(document.activeElement, main) : null;
 
   try {
     cleanup?.();
@@ -166,7 +243,8 @@ function render({ keepScroll = false } = {}) {
     console.error(err);
   }
   cleanup = null;
-  closeNav();
+  closeNav({ restoreFocus: false });
+  closeSearch({ restoreFocus: false });
   if (path !== currentPath) closeModal();
 
   const ctx = { path, params, query, navigate, rerender: () => render({ keepScroll: true }) };
@@ -175,13 +253,15 @@ function render({ keepScroll = false } = {}) {
     html = view.render(ctx);
   } catch (err) {
     console.error(err);
-    html = `<section class="empty"><h1>Oups</h1><p>Cette page n'a pas pu s'afficher.</p><a class="btn btn--primary" href="#/">Retour à l'accueil</a></section>`;
+    html = OOPS;
   }
   main.innerHTML = html;
+  ensureHeading(main);
   shell.classList.toggle('is-immersive', Boolean(view.immersive));
   const title = typeof view.title === 'function' ? view.title(ctx) : view.title;
   document.title = title ? `${title} — ${BRAND.name}` : `${BRAND.name} — Packs mystère (démo)`;
   setActiveNav(view.nav || '');
+  paintStatusBar(path);
   refreshCountdowns(main);
 
   try {
@@ -190,13 +270,46 @@ function render({ keepScroll = false } = {}) {
     console.error(err);
   }
 
-  if (focused) main.querySelector(focused)?.focus({ preventScroll: true });
-  if (keepScroll && path === currentPath) window.scrollTo(0, scrollY);
+  try {
+    enhanceTabs(main);
+  } catch (err) {
+    console.error(err);
+  }
+  const restored = resolveFocus(focused, main);
+  if (restored) restored.focus({ preventScroll: true });
+  if (keepScroll && path === currentPath) window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
   else {
-    window.scrollTo(0, 0);
-    if (currentPath !== null) main.focus({ preventScroll: true });
+    // Retour ou Avancer : la page reprend sa position ; un lien neuf s'ouvre en haut.
+    scrollTo(isHistoryTraversal() ? (savedScroll(key) ?? 0) : 0);
+    if (currentPath !== null) {
+      focusPage(main);
+      if (!view.immersive) enterPage(main);
+    }
   }
   currentPath = path;
+  currentKey = key;
+}
+
+/* ------------------------------------------------------- recherche (mobile) */
+
+const topbar = () => document.querySelector('.topbar');
+
+/** Sous 1024 px, la recherche est une loupe qui déplie le champ sur toute la largeur de la barre. */
+function openSearch() {
+  const bar = topbar();
+  if (!bar) return;
+  bar.classList.add('is-searching');
+  bar.querySelector('.topbar__search-open')?.setAttribute('aria-expanded', 'true');
+  bar.querySelector('.topbar__search input')?.focus();
+}
+
+function closeSearch({ restoreFocus = true } = {}) {
+  const bar = topbar();
+  if (!bar?.classList.contains('is-searching')) return;
+  bar.classList.remove('is-searching');
+  const opener = bar.querySelector('.topbar__search-open');
+  opener?.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) opener?.focus({ preventScroll: true });
 }
 
 /* ------------------------------------------------------- actions globales */
@@ -206,9 +319,6 @@ function applySettings({ settings }) {
   document.documentElement.dataset.motion = settings.motion ? 'on' : 'off';
 }
 
-const openNav = () => document.getElementById('shell')?.classList.add('is-nav-open');
-const closeNav = () => document.getElementById('shell')?.classList.remove('is-nav-open');
-
 const ACTIONS = {
   theme() {
     closeNav();
@@ -216,7 +326,23 @@ const ACTIONS = {
     openThemeChooser().then(() => render({ keepScroll: true }));
   },
   'nav-open': openNav,
-  'nav-close': closeNav,
+  'nav-close': () => closeNav(),
+  'search-open': openSearch,
+  'search-close': () => closeSearch(),
+  'status-dismiss': dismissStorageError,
+  reload: () => location.reload(),
+  async 'reset-demo'() {
+    const ok = await confirmDialog({
+      title: 'Réinitialiser la démo ?',
+      confirm: 'Tout effacer',
+      danger: true,
+      body: '<p>Ton compte démo, ton solde fictif, ta collection, tes tirages et tes réglages seront effacés de ce navigateur.</p><p class="muted small">Ta limite de dépenses et une pause en cours sont conservées.</p>',
+    });
+    if (!ok) return;
+    resetDemo();
+    toast('La démo a été réinitialisée.', 'success');
+    navigate('/');
+  },
   topup: () => openTopup(),
   logout() {
     logout();
@@ -225,16 +351,15 @@ const ACTIONS = {
   },
 };
 
-// Le navigateur refuse d'enregistrer (stockage plein, navigation privée) : on le dit une fois.
-let storageWarned = false;
-window.addEventListener('coffreo:storage-failed', () => {
-  if (storageWarned) return;
-  storageWarned = true;
-  toast("Impossible d'enregistrer : tes dernières actions seront perdues au rechargement. Libère de la place dans le navigateur.", 'error');
-});
+// Le navigateur refuse d'enregistrer (stockage plein, navigation privée) : bandeau persistant, pas un toast qui s'efface.
+window.addEventListener('coffreo:storage-failed', showStorageError);
 
 function boot() {
+  initAnnouncer();
   document.getElementById('app').innerHTML = renderShell();
+  initNavDrawer({ navigate });
+  initStatusBar();
+  initEnhancements();
   // Le lien d'évitement mène au contenu : son ancre ne doit pas être lue comme une route.
   document.querySelector('.skip-link')?.addEventListener('click', (e) => {
     e.preventDefault();
@@ -243,8 +368,13 @@ function boot() {
   document.addEventListener('keydown', onArrowKeys);
   new MutationObserver(labelTables).observe(document.body, { childList: true, subtree: true });
   const account = document.getElementById('topbar-account');
+  let lastBalance = null;
   const paintAccount = () => {
+    const { balance } = getState();
     account.innerHTML = renderAccount();
+    // Le solde bouge : une brève pulsation le signale (coupée en mouvement réduit).
+    if (lastBalance !== null && balance !== lastBalance) account.querySelector('.balance')?.classList.add('is-bump');
+    lastBalance = balance;
     paintDailyDot();
   };
   paintAccount();
@@ -263,7 +393,10 @@ function boot() {
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeNav();
+    if (e.key === 'Escape' && topbar()?.classList.contains('is-searching') && !document.documentElement.classList.contains('has-modal')) {
+      e.preventDefault();
+      closeSearch();
+    }
   });
   // Recherche de la barre du haut : elle mène à la page Cartes.
   document.addEventListener('submit', (e) => {
@@ -272,12 +405,17 @@ function boot() {
     e.preventDefault();
     const q = form.q.value.trim();
     form.q.blur();
+    closeSearch({ restoreFocus: false });
     navigate(q ? `/cartes?q=${encodeURIComponent(q)}` : '/cartes');
   });
   // Quelques visuels manquent chez l'hébergeur d'images : on masque l'image cassée.
   document.addEventListener('error', (e) => e.target instanceof HTMLImageElement && e.target.classList.add('is-missing'), true);
 
-  window.addEventListener('hashchange', () => render());
+  window.addEventListener('hashchange', () => {
+    // La page qu'on quitte garde sa position : Retour la retrouvera.
+    rememberScroll(currentKey);
+    render();
+  });
   startCountdowns();
   startRealityCheck();
   render();

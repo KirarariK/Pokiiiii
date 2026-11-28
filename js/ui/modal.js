@@ -2,6 +2,11 @@
 
 import { icon } from '../icons.js';
 import { esc } from '../format.js';
+import { announce } from './announce.js';
+import { closeLayer, openLayer, reuseLayer } from './history-layer.js';
+
+// Annonces vocales : réexportées pour les vues qui importent déjà ce module.
+export { announce };
 
 const host = () => document.getElementById('overlays');
 
@@ -21,7 +26,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * @returns {() => void} fonction de fermeture
  */
 export function openModal({ title, body, footer = '', size = 'md', onMount, onClose }) {
-  closeModal();
+  // Une fenêtre qui en remplace une autre garde son entrée d'historique : Retour ne la ferme qu'une fois.
+  const inherited = current ? current.close({ keepLayer: true }) : null;
   const previous = document.activeElement;
   const wrap = document.createElement('div');
   wrap.className = 'modal';
@@ -36,8 +42,12 @@ export function openModal({ title, body, footer = '', size = 'md', onMount, onCl
       ${footer ? `<div class="modal__foot">${footer}</div>` : ''}
     </div>`;
 
-  const close = () => {
-    if (current !== handle) return;
+  /**
+   * Ferme la fenêtre. keepLayer : une autre fenêtre prend la suite (l'entrée d'historique est transmise).
+   * then : navigation à enchaîner une fois l'historique stable (voir history-layer.js).
+   */
+  const close = ({ keepLayer = false, then } = {}) => {
+    if (current !== handle) return null;
     current = null;
     document.removeEventListener('keydown', onKey);
     wrap.classList.add('is-leaving');
@@ -48,8 +58,14 @@ export function openModal({ title, body, footer = '', size = 'md', onMount, onCl
     setTimeout(() => wrap.remove(), 180);
     onClose?.();
     if (previous instanceof HTMLElement && document.contains(previous)) previous.focus({ preventScroll: true });
+    const layer = handle.layer;
+    handle.layer = null;
+    if (keepLayer) return layer;
+    if (layer) closeLayer(layer, then);
+    else then?.();
+    return null;
   };
-  const handle = { close };
+  const handle = { close, layer: null };
 
   const onKey = (e) => {
     if (e.key === 'Escape') {
@@ -72,13 +88,30 @@ export function openModal({ title, body, footer = '', size = 'md', onMount, onCl
   };
 
   wrap.addEventListener('click', (e) => {
+    // Un lien interne ferme la fenêtre PUIS navigue : history.back() est asynchrone, une navigation
+    // lancée dans le même temps serait annulée par le retour en attente.
+    const link = e.target.closest('a[href^="#/"]');
+    if (link && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      e.preventDefault();
+      const href = link.getAttribute('href');
+      close({
+        then: () => {
+          location.hash = href;
+        },
+      });
+      return;
+    }
     if (e.target.closest('[data-close]')) close();
   });
+  swipeToClose(wrap, close);
   document.addEventListener('keydown', onKey);
   host().appendChild(wrap);
   backdrop(true);
   document.documentElement.classList.add('has-modal');
   current = handle;
+  // Retour (bouton du téléphone, geste) ferme la fenêtre au lieu de quitter la page.
+  const onBack = () => close();
+  handle.layer = inherited ? reuseLayer(inherited, onBack) : openLayer(onBack);
   onMount?.(wrap.querySelector('.modal__dialog'), close);
   const target = wrap.querySelector('[autofocus]') || wrap.querySelector('.modal__body ' + FOCUSABLE.split(', ').join(', .modal__body ')) || wrap.querySelector('[data-close].btn');
   target?.focus({ preventScroll: true });
@@ -87,6 +120,42 @@ export function openModal({ title, body, footer = '', size = 'md', onMount, onCl
 
 export function closeModal() {
   current?.close();
+}
+
+/**
+ * Sur téléphone, la fenêtre est une feuille posée en bas : un glissement vers le bas depuis son
+ * en-tête la referme, la feuille suit le doigt (la poignée est dessinée par css/design.css).
+ */
+function swipeToClose(wrap, close) {
+  const head = wrap.querySelector('.modal__head');
+  const dialog = wrap.querySelector('.modal__dialog');
+  let startY = null;
+  const reset = () => {
+    startY = null;
+    dialog.style.transition = '';
+    dialog.style.transform = '';
+  };
+  head.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || e.target.closest('button')) return;
+    startY = e.clientY;
+    dialog.style.transition = 'none';
+    try {
+      head.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointeur déjà relâché : le glissement continue sans capture.
+    }
+  });
+  head.addEventListener('pointermove', (e) => {
+    if (startY == null) return;
+    dialog.style.transform = `translateY(${Math.max(0, e.clientY - startY)}px)`;
+  });
+  head.addEventListener('pointerup', (e) => {
+    if (startY == null) return;
+    const far = e.clientY - startY > 90;
+    reset();
+    if (far) close();
+  });
+  head.addEventListener('pointercancel', reset);
 }
 
 /**
@@ -118,22 +187,69 @@ export function confirmDialog({ title, body, confirm = 'Confirmer', cancel = 'An
 }
 
 const TOAST_ICONS = { success: 'circle-check', error: 'circle-alert', info: 'info' };
+const MAX_TOASTS = 3;
 
-/** Notification éphémère en bas d'écran. */
+/** Message de garde-fou (limite de dépenses, pause) : on y joint un lien vers les réglages. */
+const GUARDRAIL = /limite de dépenses|en pause/i;
+
+/**
+ * Notification en bas d'écran. Lue par les lecteurs d'écran (zone live globale, erreurs en urgent).
+ * Elle reste assez longtemps pour être lue (4 s au moins, 60 ms par caractère, 7 s pour une erreur),
+ * se met en pause au survol et au focus, et se ferme au bouton.
+ */
 export function toast(message, type = 'info', ms = 3600) {
+  const text = String(message ?? '');
+  announce(text, { urgent: type === 'error' });
   let stack = host().querySelector('.toasts');
   if (!stack) {
     stack = document.createElement('div');
     stack.className = 'toasts';
-    stack.setAttribute('role', 'status');
+    // Repère nommé (le texte est déjà lu par les zones live globales) : le contenu n'est jamais hors de tout repère.
+    stack.setAttribute('role', 'region');
+    stack.setAttribute('aria-label', 'Notifications');
     host().appendChild(stack);
   }
+  while (stack.children.length >= MAX_TOASTS) stack.firstElementChild.remove();
+
   const el = document.createElement('div');
   el.className = `toast toast--${type}`;
-  el.innerHTML = `${icon(TOAST_ICONS[type] || 'info', { size: 18 })}<span>${esc(message)}</span>`;
+  const link = type === 'error' && GUARDRAIL.test(text) ? ' <a class="toast__link" href="#/parametres">Voir mes réglages</a>' : '';
+  el.innerHTML = `${icon(TOAST_ICONS[type] || 'info', { size: 18 })}<span class="toast__text">${esc(text)}${link}</span><button class="toast__close" type="button" aria-label="Fermer la notification">${icon('x', { size: 16 })}</button>`;
   stack.appendChild(el);
-  setTimeout(() => {
+
+  let remaining = Math.max(ms, 4000, text.length * 60, type === 'error' ? 7000 : 0);
+  let startedAt = Date.now();
+  let timer = null;
+  const dismiss = () => {
+    clearTimeout(timer);
     el.classList.add('is-leaving');
     setTimeout(() => el.remove(), 250);
-  }, ms);
+  };
+  const run = () => {
+    startedAt = Date.now();
+    timer = setTimeout(dismiss, remaining);
+  };
+  let held = false;
+  const hold = () => {
+    if (held) return;
+    held = true;
+    clearTimeout(timer);
+    remaining -= Date.now() - startedAt;
+  };
+  const release = () => {
+    if (!held) return;
+    held = false;
+    remaining = Math.max(remaining, 1800);
+    run();
+  };
+  el.addEventListener('pointerenter', hold);
+  el.addEventListener('pointerleave', () => {
+    if (!el.matches(':focus-within')) release();
+  });
+  el.addEventListener('focusin', hold);
+  el.addEventListener('focusout', () => {
+    if (!el.matches(':hover')) release();
+  });
+  el.querySelector('.toast__close').addEventListener('click', dismiss);
+  run();
 }

@@ -1,0 +1,20 @@
+{
+  "name": "Coffreo — Packs mystère (démo)",
+  "short_name": "Coffreo",
+  "description": "Démonstration : packs mystère de cartes à collectionner. Crédits fictifs, aucun paiement réel, aucune carte expédiée.",
+  "lang": "fr",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0c14",
+  "theme_color": "#0a0c14",
+  "categories": ["entertainment", "games"],
+  "icons": [
+    { "src": "assets/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
