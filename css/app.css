@@ -106,7 +106,7 @@ small { font-size: 0.82em; }
 .muted { color: var(--muted); }
 .small { font-size: 0.86rem; }
 .center { text-align: center; }
-.narrow { max-width: 860px; margin-inline: auto; }
+.narrow { max-width: 860px; margin-inline: 0; }
 .nowrap { white-space: nowrap; }
 .pos { color: var(--success); }
 .neg { color: var(--danger-text); }
@@ -1507,7 +1507,7 @@ body::after { background-image: var(--motif), radial-gradient(color-mix(in srgb,
 /* Titres : une étiquette inclinée, un trait d'énergie. */
 .hero h1 { text-shadow: 0 4px 0 var(--ink); letter-spacing: -0.02em; }
 .hero h1 em { -webkit-text-stroke: 0; text-shadow: 0 4px 0 color-mix(in srgb, var(--primary-2) 40%, #000); }
-.section__head h2 { padding: 6px 14px 6px 10px; border: 2px solid var(--edge); border-radius: 12px; background: var(--surface-2); box-shadow: 0 3px 0 var(--ink); transform: rotate(-1.2deg); }
+.section__head h2 { padding: 6px 14px 6px 10px; border: 2px solid var(--edge); border-radius: 12px; background: var(--surface-2); box-shadow: 0 3px 0 var(--ink); }
 .eyebrow { display: inline-flex; padding: 5px 11px; border-radius: 999px; border: 2px solid color-mix(in srgb, var(--primary) 55%, transparent); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .hero__chips li { border-width: 2px; border-color: var(--edge); box-shadow: 0 3px 0 var(--ink); }
 .badge { border: 2px solid color-mix(in srgb, currentColor 35%, transparent); text-transform: uppercase; letter-spacing: 0.05em; }

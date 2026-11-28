@@ -7,7 +7,7 @@
 import { CARDS } from './catalog.js';
 import { MARK_PATH } from './ui/logo-mark.js';
 import { DEFAULT_THEME, LIGHT_DEFAULT, THEME_KEY, THEMES, themeById } from './data/themes.js';
-import { RULES } from './config.js';
+import { BRAND, RULES } from './config.js';
 import { esc } from './format.js';
 import { icon } from './icons.js';
 import { cardImage } from './ui/card.js';
@@ -166,18 +166,18 @@ export function openThemeChooser({ first = false } = {}) {
   el.setAttribute('aria-labelledby', 'chooser-title');
   el.innerHTML = `
     <div class="chooser__panel">
-      <header class="chooser__head">
+      <div class="chooser__head">
         <p class="eyebrow">${icon('palette', { size: 15 })}${first ? 'Bienvenue' : 'Apparence'}</p>
         <h2 id="chooser-title">${first ? 'Choisis ton univers' : 'Changer de thème'}</h2>
-        <p class="muted">Neuf ambiances, une par type : essaie-les. ${first ? 'Ton choix est gardé sur cet appareil et tu pourras en changer quand tu veux.' : 'Ton choix est gardé sur cet appareil.'}</p>
-      </header>
+        <p class="muted">${first ? `<strong>${esc(BRAND.name)}</strong> : ${esc(BRAND.tagline)} ` : ''}Neuf ambiances, une par type : essaie-les. ${first ? 'Ton choix est gardé sur cet appareil et tu pourras en changer quand tu veux.' : 'Ton choix est gardé sur cet appareil.'}</p>
+      </div>
       <div class="chooser__grid" role="radiogroup" aria-label="Thèmes">
         ${THEMES.map((t) => themeCard(t, { selected: t.id === selected, suggested: t.id === suggestion })).join('')}
       </div>
-      <footer class="chooser__foot">
+      <div class="chooser__foot">
         ${first ? `<p class="small"><span class="age-pill">${RULES.minAge}+</span><strong>Réservé aux majeurs.</strong> En entrant, tu confirmes avoir ${RULES.minAge} ans ou plus.</p>` : `<button class="btn btn--secondary btn--lg" type="button" data-chooser-cancel>Annuler</button>`}
         <button class="btn btn--primary btn--lg" type="button" data-chooser-confirm>${first ? 'Entrer avec le thème' : 'Garder le thème'} <span data-chooser-name></span>${icon('arrow-right', { size: 18 })}</button>
-      </footer>
+      </div>
     </div>`;
 
   return new Promise((resolve) => {
