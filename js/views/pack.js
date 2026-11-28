@@ -12,10 +12,10 @@ import { emptyState, oddsBar, oddsGrid, openingItem, packFacts, packRange, secti
 import { cardBack, cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { drawFromPack } from '../draw.js';
 import { openModal } from '../ui/modal.js';
-import { countdownInline } from '../ui/countdown.js';
 import { attachTilt, sfx } from '../ui/effects.js';
 import { confirmDialog, toast } from '../ui/modal.js';
 import { packArt, themeGlow } from '../ui/pack-art.js';
+import { inWords } from '../ui/retention.js';
 import { tableRootNote } from '../ui/table-root.js';
 import { openTopup } from '../ui/topup.js';
 
@@ -44,8 +44,8 @@ function giveawayBox(pack) {
       <strong>${tickets == null ? '–' : num(Number(tickets) || 0)}</strong>
     </div>
     <div class="buy__gw-row">
-      <span>${icon('clock', { size: 16 })}Clôture dans</span>
-      <strong>${countdownInline(g.end, 'long')}</strong>
+      <span>${icon('clock', { size: 16 })}Clôture</span>
+      <strong>${inWords(g.end)}</strong>
     </div>
     <p class="small muted">1 pack = 1 ticket pour le <a href="#/giveaways/${g.id}">${esc(g.title)}</a>.</p>
   </div>`;

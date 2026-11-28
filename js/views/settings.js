@@ -1,6 +1,7 @@
 // Paramètres : thème, confort de jeu, garde-fous de jeu responsable (limites, activité, pause, exclusion), remise à zéro.
 
 import { THEMES } from '../data/themes.js';
+import { isRankPublic } from '../ranking.js';
 import { dateTimeFr, esc, eur } from '../format.js';
 import { icon } from '../icons.js';
 import { RULES } from '../config.js';
@@ -135,6 +136,7 @@ export default {
         ${toggle('fast', 'Ouverture rapide', 'Passe la roulette : la carte se révèle tout de suite', settings.fast)}
         ${toggle('chain', 'Ouverture en chaîne', "Dès 5 packs : les cartes dont le rachat ne couvre pas le prix du pack défilent seules, l'ouverture ne s'arrête que sur les autres", settings.chain)}
         ${toggle('haptics', 'Vibrations', "Retour haptique à la révélation d'une belle carte ; sur un téléphone qui ne vibre pas, une courte secousse de l'écran", settings.haptics)}
+        <div class="setting"><span><strong>Classements</strong><small>${logged ? (isRankPublic() ? 'Tu apparais dans les classements (pseudo seul), tu peux en sortir à tout moment' : 'Tu n\'apparais pas dans les classements : rien de ce que tu fais n\'y est montré') : 'Connecte-toi pour choisir si tu apparais ou non'}</small></span><a class="btn btn--secondary btn--sm" href="#/classement">Choisir</a></div>
         <div class="setting"><span><strong>Langue</strong><small>D'autres langues viendront plus tard</small></span><span class="muted setting__value">${icon('globe', { size: 16 })}Français</span></div>
       </div>
     </section>

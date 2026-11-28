@@ -38,7 +38,7 @@ import { CHAIN_MIN, bestBefore, chainApplies, isRecord, perspectiveOf, ratioLabe
 import { railHtml, slotAttrs, slotInner } from '../ui/opening-rail.js';
 import { lockLine, summaryHtml } from '../ui/opening-summary.js';
 import { packArt, packArtInfo, themeGlow } from '../ui/pack-art.js';
-import { openShipping } from '../ui/shipping.js';
+import { openShipping } from '../ui/collection-flows.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

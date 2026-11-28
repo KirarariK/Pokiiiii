@@ -14,10 +14,10 @@ import { currentTheme, signatureCard } from '../theme.js';
 import { frankness, howItWorks, oddsBar, sectionHead, simulatedNote } from '../ui/blocks.js';
 import { cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { cardSearch, mountCardSearch } from '../ui/card-search.js';
-import { countdownInline } from '../ui/countdown.js';
 import { attachTilt } from '../ui/effects.js';
 import { dailyCard, memberHero } from '../ui/home-member.js';
 import { packArt, themeGlow } from '../ui/pack-art.js';
+import { inWords } from '../ui/retention.js';
 
 /** Onglet du tableau des ouvertures et nombre de lignes affichées, gardés tant qu'on reste sur le site. */
 const ui = { feed: null, more: false };
@@ -164,7 +164,7 @@ function games(drawable) {
       g
         ? `<a class="game" href="#/giveaways/${g.id}">
             <span class="game__art game__art--fan" aria-hidden="true">${g.lots.slice(0, 2).map((c) => cardImage(c)).join('')}</span>
-            <span class="game__body"><strong>${esc(g.title)}</strong><small>${gPool.funded ? `${eurShort(gPool.pool)} de lots débloqués (ventes simulées)` : `${eurShort(g.total)} de lots`} · fin dans ${countdownInline(g.end, 'long')}</small></span>
+            <span class="game__body"><strong>${esc(g.title)}</strong><small>${gPool.funded ? `${eurShort(gPool.pool)} de lots débloqués (ventes simulées)` : `${eurShort(g.total)} de lots`} · fin ${inWords(g.end)}</small></span>
             ${icon('arrow-right', { size: 18 })}
           </a>`
         : `<a class="game" href="#/recompenses">

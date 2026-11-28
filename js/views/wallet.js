@@ -111,7 +111,7 @@ export default {
     const today = spentToday();
     const bonus = bonusStatus();
     return `
-    ${pageHead({ icon: 'wallet', title: 'Mon solde' })}
+    ${pageHead({ icon: 'wallet', title: 'Mon solde', actions: '<a class="btn btn--secondary btn--sm" href="#/bilan">Mon bilan</a>' })}
 
     <section class="panel wallet">
       <div>
