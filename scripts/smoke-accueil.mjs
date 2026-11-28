@@ -7,6 +7,7 @@ import { PACKS } from '../js/data/packs.js';
 import { TICKETS } from '../js/fair.js';
 import { NNBSP, oneIn, pct, pctFine } from '../js/format.js';
 import { seeded } from '../js/rng.js';
+import fs from 'node:fs';
 
 /** @param {(ok: boolean, message: string) => void} check */
 export default function smokeAccueil(check) {
@@ -72,6 +73,16 @@ export default function smokeAccueil(check) {
   });
   check(consistent, `bestDropOfCard : ${sample.length} cartes de tête, chance = maximum des packs qui la proposent`);
   check(bestDropOfCard('zz-absente') === null, 'bestDropOfCard : null pour une carte qu’aucun pack ne propose');
+
+  // Sachets en deux tailles : la version réduite (listes, vitrines) existe pour chaque pack et reste légère.
+  console.log('Accueil : sachets en deux tailles');
+  {
+    const file = (rel) => new URL(`../${rel}`, import.meta.url);
+    const missing = PACKS.filter((p) => !fs.existsSync(file(`assets/packs/${p.slug}-sm.webp`))).map((p) => p.slug);
+    check(missing.length === 0, `chaque pack a sa version réduite assets/packs/<pack>-sm.webp (${missing.length ? `manquent : ${missing.join(', ')}` : `${PACKS.length} fichiers`})`);
+    const heavy = PACKS.filter((p) => fs.existsSync(file(`assets/packs/${p.slug}-sm.webp`)) && fs.statSync(file(`assets/packs/${p.slug}-sm.webp`)).size >= fs.statSync(file(`assets/packs/${p.slug}.webp`)).size * 0.6).map((p) => p.slug);
+    check(heavy.length === 0, 'chaque version réduite pèse moins de 60 % de l’illustration complète');
+  }
 
   // Typographie : espace fine insécable avant « % », « 1 sur N » insécable.
   console.log('Accueil : typographie');
