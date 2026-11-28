@@ -1,6 +1,7 @@
 // Point d'entrée : habillage, routeur par ancre (#/chemin) et actions globales.
 
 import { BRAND } from './config.js';
+import { startAchievements } from './achievements.js';
 import { getState, isLoggedIn, logout, subscribe } from './store.js';
 import { applyTheme, currentTheme, openThemeChooser, savedTheme } from './theme.js';
 import { refreshCountdowns, startCountdowns } from './ui/countdown.js';
@@ -281,6 +282,8 @@ function boot() {
   startCountdowns();
   startRealityCheck();
   render();
+  // Carnet de défis : suit quelques gestes (essai, page lue, vérification) et annonce un succès une fois.
+  startAchievements();
 
   // Première visite sur cet appareil : on propose le choix du thème, une seule fois.
   if (!savedTheme()) openThemeChooser({ first: true }).then(() => render({ keepScroll: true }));

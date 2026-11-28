@@ -40,7 +40,7 @@ const TABBAR = ['home', 'packs', 'evolution', 'collection', 'recompenses'];
 const SHORT = { packs: 'Packs', recompenses: 'Bonus' };
 
 const navLink = (item, cls, label = item.label) =>
-  `<a class="${cls}" href="${item.href}" data-nav="${item.key}">${icon(item.icon)}<span>${label}</span>${item.dot ? '<i class="nav-dot" data-daily-dot hidden></i>' : ''}</a>`;
+  `<a class="${cls}" href="${item.href}" data-nav="${item.key}">${icon(item.icon)}<span>${label}</span>${item.dot ? '<i class="nav-dot" data-daily-dot hidden role="img" aria-label="Cashback à encaisser"></i>' : ''}</a>`;
 
 export function renderShell() {
   return `

@@ -123,7 +123,7 @@ function resultsPanel(g, ctx) {
         ? `<p class="join__status">${icon('info', { size: 18 })}Tu n'avais aucun ticket sur ce giveaway.</p>`
         : myRank
           ? `<p class="join__status is-ok">${icon('badge-check', { size: 18 })}Tu as remporté le lot n° ${myRank} : ${esc(lotById.get(proof.winners[myRank - 1].lot)?.name || '')}. C'est un gain fictif : rien n'est ajouté à ton coffre et aucune carte n'est expédiée.</p>`
-          : `<p class="join__status">${icon('info', { size: 18 })}Tu avais ${num(ctx.entry.tickets)} ticket${ctx.entry.tickets > 1 ? 's' : ''} sur ${num(proof.total)} (${oneIn(ctx.entry.tickets / proof.total)} pour le 1er lot) : pas de lot cette fois.</p>`;
+          : `<p class="join__status">${icon('info', { size: 18 })}Tu avais ${num(ctx.entry.tickets)} ticket${ctx.entry.tickets > 1 ? 's' : ''} sur ${num(proof.total)}, soit ${oneIn(ctx.entry.tickets / proof.total)} pour le 1er lot : pas de lot cette fois.</p>`;
   return `<section class="panel panel--pad" data-results>
     ${sectionHead('Résultats', { iconName: 'award', note: 'Participants simulés' })}
     ${verdict}
