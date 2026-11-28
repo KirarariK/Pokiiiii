@@ -215,3 +215,52 @@ p, li { text-wrap: pretty; }
 .tile__odds { display: flex; flex-direction: column; gap: 1px; font-size: 0.86rem; font-weight: 700; color: var(--text-2); }
 .tile__odds strong { color: var(--text); }
 .tile__odds small { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
+
+/* ------------------------------------------------- 8. Packs : comparateur */
+
+.pack-grid--compare { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.pack-tile--compare .pack-tile__stage { aspect-ratio: 4 / 3.3; }
+.pack-tile--compare .pack-tile__body { gap: 6px; }
+.pack-tile__facts { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+.pack-tile__fact {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; padding-bottom: 5px;
+  border-bottom: 1px solid var(--border); font-size: 0.84rem; color: var(--muted);
+}
+.pack-tile__fact > span:first-child { min-width: 0; }
+.pack-tile__fact strong { color: var(--text); font-size: 0.94rem; font-variant-numeric: tabular-nums; text-align: right; }
+.pack-tile__fact small { grid-column: 2; text-align: right; font-size: 0.76rem; color: var(--muted); }
+.series { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+.series strong { font-size: 0.94rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.series small { font-size: 0.76rem; }
+.pack-tile--compare .oddsbar--mini { margin: 4px 0 2px; }
+
+.cmp-name { display: flex; align-items: center; gap: 12px; color: var(--text) !important; font-weight: 800; text-decoration: none !important; min-width: 140px; }
+.cmp-name:hover { color: var(--primary-text) !important; }
+.cmp-name__art { display: block; width: 34px; flex: none; }
+.cmp-name__art .pack-art { filter: none; }
+.table--compare td small { font-size: 0.78rem; }
+.table--compare thead th.num { white-space: normal; vertical-align: bottom; }
+@media (min-width: 641px) {
+  /* Le détail (« 1 sur 7 », « 67 % du prix ») passe sous le chiffre : le tableau tient dans la page sans défiler. */
+  .table--compare td small, .table--compare .series small { display: block; text-align: right; line-height: 1.2; }
+  .table--compare td, .table--compare th { padding-inline: 10px; }
+}
+.table--compare .series { align-items: flex-end; }
+
+@media (max-width: 1100px) {
+  .pack-grid--compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Mobile : une vignette par ligne, le sachet à gauche et les chiffres à droite. */
+@media (max-width: 720px) {
+  .pack-grid--compare { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pack-tile--compare { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px; }
+  .pack-tile--compare .pack-tile__stage { aspect-ratio: 104 / 196; align-self: start; }
+  .pack-tile--compare .pack-tile__stage .pack-art--img { width: 78%; margin-right: 0; }
+  .pack-tile--compare .pack-tile__peek { display: none; }
+  .pack-tile--compare > .badge { top: 16px; left: 16px; }
+  .pack-tile--compare .pack-tile__go > span { display: inline; }
+  .table--compare .cmp-name { min-width: 0; }
+  .table--compare .series { align-items: flex-start; }
+}
+@media (pointer: coarse) { .pack-tile--compare .pack-tile__foot { min-height: 44px; } }

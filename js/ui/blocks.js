@@ -94,11 +94,15 @@ export function packFacts(pack) {
   ];
 }
 
-/** Vignette d'un pack (liste des packs) : visuel, prix, barre de répartition et chiffres de comparaison. */
-export function packTile(pack) {
+/**
+ * Vignette d'un pack (liste des packs) : visuel, prix, barre de répartition et chiffres de comparaison.
+ * @param {object} pack
+ * @param {{ extra?: string, cls?: string }} [opts]  extra : ligne ajoutée avant le prix ; cls : classe de variante
+ */
+export function packTile(pack, { extra = '', cls = '' } = {}) {
   const open = packAvailable(pack);
   const facts = open ? packFacts(pack) : null;
-  return `<a class="pack-tile ${open ? '' : 'is-out'}" href="#/packs/${pack.slug}" style="--glow:${themeGlow(pack.theme)}">
+  return `<a class="pack-tile ${cls} ${open ? '' : 'is-out'}" href="#/packs/${pack.slug}" style="--glow:${themeGlow(pack.theme)}">
     ${!open ? `<span class="badge badge--out">Rupture</span>` : pack.event ? `<span class="badge badge--event">${icon('flame', { size: 13 })}Événement</span>` : ''}
     <span class="pack-tile__stage">
       <span class="pack-tile__peek" aria-hidden="true">${cardImage(peekCard(pack))}</span>
@@ -113,6 +117,7 @@ export function packTile(pack) {
           ? `<span class="pack-tile__facts">${facts.map((f) => `<span class="pack-tile__fact"><span>${f.label}</span><strong>${f.value}</strong>${f.extra ? `<small>${f.extra}</small>` : ''}</span>`).join('')}</span>`
           : `<span class="pack-tile__tag">Le coffre ne permet pas de le composer pour l'instant.</span>`
       }
+      ${extra}
       <span class="pack-tile__foot"><strong>${eur(pack.price)}</strong><span class="pack-tile__go"><span>Voir</span>${icon('arrow-right', { size: 15 })}</span></span>
     </span>
   </a>`;
