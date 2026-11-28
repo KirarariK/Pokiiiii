@@ -85,7 +85,7 @@ function shipmentCard(s) {
         .join('')}
     </ul>
     <dl class="kv ship-fees">${feeBreakdown(s, owned)}</dl>
-    ${s.tracking ? `<p class="small">${icon('truck', { size: 14 })} Numéro de suivi : <strong>${esc(s.tracking)}</strong> <span class="muted">(saisi dans l'espace admin de démonstration : aucun transporteur réel)</span></p>` : '<p class="small muted">Pas encore de numéro de suivi : il apparaît à l\'expédition.</p>'}
+    ${s.tracking ? `<p class="small">${icon('truck', { size: 14 })} Suivi : <strong>${esc(s.tracking)}</strong> <span class="muted">(saisi dans l'espace admin de démonstration : aucun transporteur réel)</span></p>` : '<p class="small muted">Pas encore de numéro de suivi : il apparaît à l\'expédition.</p>'}
     <p class="small muted">${icon('map-pin', { size: 14 })} ${esc(s.address.name)}, ${esc(s.address.line1)}${s.address.line2 ? `, ${esc(s.address.line2)}` : ''}, ${esc(s.address.zip)} ${esc(s.address.city)}</p>
   </article>`;
 }

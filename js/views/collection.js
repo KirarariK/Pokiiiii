@@ -22,7 +22,8 @@ import { openShipping, pickable, ratesSentence, sellFlow } from '../ui/collectio
 import { openModal } from '../ui/modal.js';
 import { announceWishes } from '../ui/wish-alert.js';
 
-const PAGE = 48;
+/** Cartes affichées d'un coup : moins sur mobile, pour que la page reste légère. */
+const PAGE = typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches ? 24 : 48;
 
 const TABS = [
   { key: 'coffre', label: 'Au coffre', icon: 'vault' },
@@ -276,11 +277,7 @@ export default {
     readQuery(query);
     if (!query.carte) ui.openedCard = null;
     const state = getState();
-    const head = pageHead({
-      icon: 'archive',
-      title: 'Ma collection',
-      actions: `<a class="btn btn--secondary" href="#/albums">${icon('list-checks', { size: 16 })}Mes albums</a>`,
-    });
+    const head = pageHead({ icon: 'archive', title: 'Ma collection' });
 
     if (!state.cards.length) {
       return `${head}${emptyState({
@@ -326,8 +323,9 @@ export default {
     if (query.carte && ui.openedCard !== query.carte) {
       ui.openedCard = query.carte;
       openCardDetail(query.carte, afterAction);
-      writeQuery();
     }
+    // L'adresse reflète toujours ce qui est affiché (et ne garde pas ?carte= une fois la fiche ouverte).
+    if (query.carte || ui.urlKey === null) writeQuery();
     let timer = 0;
 
     /** Après une revente ou une demande de livraison : la sélection est vidée, la page redessinée. */

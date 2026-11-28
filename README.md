@@ -53,7 +53,8 @@ de réécriture n'est nécessaire.
 | Cartes : le coffre en direct et tout le catalogue, où sort chaque carte | `#/cartes` |
 | Ouverture en roulette et récapitulatif | `#/ouverture` |
 | Évolution (miser une carte pour en obtenir une meilleure) | `#/evolution` |
-| Collection, livraisons | `#/collection`, `#/livraisons` |
+| Collection (recherche, filtres, doublons, bilan), livraisons suivies | `#/collection`, `#/livraisons` |
+| Albums par extension et par type, liste de souhaits | `#/albums`, `#/albums/<extension>` |
 | Cashback et badges | `#/recompenses` |
 | Giveaways, classement | `#/giveaways`, `#/classement` |
 | Équité prouvable : graines, journal des tirages, vérificateur | `#/equite` |
@@ -129,6 +130,7 @@ js/catalog.js         cartes au coffre et tables de tirage calculées sur le sto
 js/theme.js           thème : application, suggestion, écran de choix
 js/data/              packs, cartes, noms français, thèmes, badges, giveaways, FAQ
 js/ui/                composants : boosters, cartes, fenêtres, effets
+js/collection-lib.js  collection : filtres, doublons, albums, bilan, relevé, CSV (calculs purs)
 js/views/             une page par fichier
 assets/data/          catalogue complet (généré)
 scripts/              génération (catalogue, cartes, thèmes, icônes), contrôles
