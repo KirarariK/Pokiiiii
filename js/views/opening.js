@@ -8,23 +8,42 @@
 // carte gagnée sont tirées avec les mêmes probabilités que le pack. Aucune
 // « quasi-victoire » n'est fabriquée pour faire croire qu'un gros lot est
 // passé près.
+//
+// Rythme : une carte dont le rachat ne rend pas le prix du pack se révèle vite ; une carte qui le
+// rend prend son temps. Dès 5 packs, l'ouverture « en chaîne » enchaîne seule les cartes banales
+// (roulette courte, miniature qui rejoint le rail) et ne s'arrête que sur les autres. On ne change
+// que la durée passée sur chaque carte : ni la carte, ni la bande, ni une probabilité.
+//
+// Les outils de cette scène sont répartis dans js/ui/ :
+//   opening-logic.js    rythme, perspective chiffrée, records (sans DOM)
+//   opening-rail.js     rail des cartes révélées
+//   opening-summary.js  récapitulatif et ligne de garantie de rachat
+//   confirm-tap.js      revente en deux temps ; shipping.js : demande de livraison
 
 import { RULES } from '../config.js';
 import { cardById, cardRef, packAvailable } from '../catalog.js';
 import { RARITIES, packBySlug } from '../data/packs.js';
 import { drawFromPack } from '../draw.js';
-import { esc, eur, imgUrl, num, plural } from '../format.js';
+import { esc, eur, imgUrl, num } from '../format.js';
 import { icon } from '../icons.js';
 import { intFrom, seeded } from '../rng.js';
-import { buybackOf, getState, markRevealed, ownedByUid, sellCards, setSetting } from '../store.js';
+import { buybackOf, buybackRate, canShip, getState, markRevealed, ownedByUid, sellCards, setSetting } from '../store.js';
 import { emptyState } from '../ui/blocks.js';
-import { cardBack, cardTile, rarityBadge } from '../ui/card.js';
-import { countdownInline, refreshCountdowns } from '../ui/countdown.js';
-import { attachTilt, burst, countUp, motionOk, sfx } from '../ui/effects.js';
-import { toast } from '../ui/modal.js';
+import { cardBack, cardImage, rarityBadge } from '../ui/card.js';
+import { disarmAll, tapTwice } from '../ui/confirm-tap.js';
+import { refreshCountdowns } from '../ui/countdown.js';
+import { HAPTIC_REVEAL, attachTilt, burst, countUp, haptic, motionOk, sfx, shake } from '../ui/effects.js';
+import { openModal, toast } from '../ui/modal.js';
+import { CHAIN_MIN, bestBefore, chainApplies, isRecord, perspectiveOf, ratioLabel, reelPlan, spinEase, stakesOf, timingFor } from '../ui/opening-logic.js';
+import { railHtml, slotAttrs, slotInner } from '../ui/opening-rail.js';
+import { lockLine, summaryHtml } from '../ui/opening-summary.js';
 import { packArt, packArtInfo, themeGlow } from '../ui/pack-art.js';
+import { openShipping } from '../ui/shipping.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Début de la session (chargement du site) : sert au bilan « depuis ton arrivée » du récapitulatif. */
+const sessionStart = Date.now();
 
 /** Carte possédée dont la fiche existe toujours au catalogue. */
 const known = (owned) => Boolean(owned && cardById(owned.cardId));
@@ -45,14 +64,6 @@ const soundIcon = () => icon(getState().settings.sound ? 'volume-2' : 'volume-x'
 
 /** Intensité des particules selon la rareté. */
 const BURST = { peu_commune: 40, rare: 70, ultra_rare: 110, legendaire: 170, mythique: 240 };
-
-/** Roulette : nombre de cartes sur la bande et position de la carte gagnée. */
-const REEL_SIZE = 44;
-const REEL_WIN = 38;
-const REEL_START = 2;
-const SPIN_MS = 5200;
-
-const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4);
 
 /** Nombre de lamelles du haut du sachet : chacune suit la déchirure et se recourbe. */
 const SLICES = 24;
@@ -79,18 +90,42 @@ function stripHtml(info) {
   return out;
 }
 
-function sceneHtml(pack, total) {
-  const fast = getState().settings.fast;
+/** Cartes de la commande (ordre du tirage) et celles qui restent à révéler. */
+function orderCards() {
+  const { pending, lastOrder } = getState();
+  const raw = lastOrder && typeof lastOrder === 'object' ? lastOrder : null;
+  const pack = raw ? packBySlug(raw.pack) : null;
+  const session = raw && Array.isArray(raw.uids) ? raw.uids.map(ownedByUid).filter(known) : [];
+  const queue = pending.map(ownedByUid).filter(known);
+  // Commande relue du stockage : chaque nombre est vérifié avant d'atteindre l'affichage.
+  const order = raw
+    ? {
+        pack: raw.pack,
+        uids: session.map((o) => o.uid),
+        qty: Number.isInteger(raw.qty) && raw.qty > 0 ? raw.qty : session.length,
+        total: Number.isFinite(raw.total) && raw.total >= 0 ? raw.total : 0,
+        at: Number.isFinite(raw.at) ? raw.at : 0,
+      }
+    : null;
+  return { order, pack, session, queue };
+}
+
+function sceneHtml(pack, session, queue) {
+  const { sound, fast, chain } = getState().settings;
+  const total = session.length;
   const info = packArtInfo(pack);
+  const waiting = new Set(queue.map((o) => o.uid));
+  const slots = session.map((o) => (waiting.has(o.uid) ? { owned: null, card: null } : { owned: o, card: cardById(o.cardId) }));
   return `
-  <section class="opening" data-phase="idle" style="--glow:${themeGlow(pack.theme)}">
-    <h1 class="sr-only">Ouverture : ${esc(pack.name)}</h1>
+  <section class="opening" data-phase="idle" data-total="${total}" ${total > 1 ? 'data-multi' : ''} style="--glow:${themeGlow(pack.theme)}">
+    <h1 class="sr-only" tabindex="-1" data-anchor>Ouverture : ${esc(pack.name)}</h1>
     <header class="opening__bar">
       <span class="opening__title"><strong>${esc(pack.name)}</strong><span data-progress></span></span>
       <span class="opening__tools">
-        <button class="btn btn--icon btn--ghost" type="button" data-sound aria-label="Activer ou couper le son">${soundIcon()}</button>
-        <button class="btn btn--secondary btn--sm" type="button" data-fast aria-pressed="${fast}" title="Passe la roulette et révèle la carte tout de suite">${icon('fast-forward', { size: 15 })}Rapide</button>
-        ${total > 1 ? `<button class="btn btn--secondary btn--sm" type="button" data-skip>Tout révéler${icon('skip-forward', { size: 15 })}</button>` : ''}
+        <button class="btn btn--icon btn--ghost" type="button" data-sound aria-pressed="${sound}" aria-label="Son" title="Son">${soundIcon()}</button>
+        <button class="btn btn--secondary btn--sm opening__tool" type="button" data-fast aria-pressed="${fast}" title="Passe la roulette et révèle la carte tout de suite" aria-label="Rapide">${icon('fast-forward', { size: 15 })}<span class="opening__tool-label">Rapide</span></button>
+        ${total >= CHAIN_MIN ? `<button class="btn btn--secondary btn--sm opening__tool" type="button" data-chain aria-pressed="${chain}" title="Les cartes dont le rachat ne couvre pas le prix du pack défilent seules : l'ouverture s'arrête sur les autres" aria-label="Enchaîner">${icon('zap', { size: 15 })}<span class="opening__tool-label">Enchaîner</span></button>` : ''}
+        ${total > 1 ? `<button class="btn btn--secondary btn--sm opening__tool opening__tool--skip" type="button" data-skip title="Révèle toutes les cartes restantes d'un coup">${icon('skip-forward', { size: 15 })}<span class="opening__tool-label">Tout révéler</span></button>` : ''}
       </span>
     </header>
 
@@ -119,6 +154,7 @@ function sceneHtml(pack, total) {
           <span class="reel__marker" aria-hidden="true"></span>
         </div>
       </div>
+      <button class="btn btn--secondary btn--sm opening__skipspin" type="button" data-skip-spin hidden>${icon('skip-forward', { size: 15 })}Passer la roulette</button>
       <div class="opening__card" data-card hidden>
         <div class="flip" data-tilt>
           <div class="flip__inner">
@@ -131,81 +167,9 @@ function sceneHtml(pack, total) {
     </div>
 
     <p class="opening__hint" data-hint>${icon('sparkles', { size: 16 })}Glisse sur le haut du pack pour le déchirer, ou touche-le</p>
-    <div class="opening__result" data-result hidden aria-live="polite"></div>
-  </section>`;
-}
-
-/** Ce que rend le rachat immédiat d'une carte (cote × taux de la garantie, arrondi au centime comme à la revente). */
-const refundOf = (value) => Math.round(value * RULES.buybackRate);
-
-/** Une carte est fêtée si son rachat immédiat rend au moins le prix payé : une cote un peu au-dessus du prix ne suffit pas. */
-const refunds = (value, price) => refundOf(value) >= price;
-
-/**
- * Écart au prix payé, au rachat immédiat : vert seulement s'il est positif.
- * Une cote supérieure au prix dont le rachat ne rembourse pas reste sans couleur ni fête.
- */
-function gainHint(gain, value, paid) {
-  const rate = Math.round(RULES.buybackRate * 100);
-  if (gain >= 0) return `<span class="stat__hint pos">+${eur(gain)} au rachat immédiat, par rapport au prix payé</span>`;
-  if (value >= paid) return `<span class="stat__hint">Cote supérieure au prix payé, mais le rachat à ${rate} % rend ${eur(-gain)} de moins</span>`;
-  return `<span class="stat__hint neg">−${eur(-gain)} au rachat immédiat, par rapport au prix payé</span>`;
-}
-
-/** Ligne de garantie : le compte à rebours part de l'achat. */
-const lockLine = (lockUntil) =>
-  `<p class="lock">${icon('timer', { size: 16 })}Rachat à ${Math.round(RULES.buybackRate * 100)} % garanti encore ${countdownInline(lockUntil, 'mmss', 'lock__time')} (${RULES.buybackLockMinutes} min après l'achat), puis ${Math.round(RULES.buybackLaterRate * 100)} %</p>`;
-
-function summaryHtml(session, pack, order, lockUntil) {
-  const rows = session.map((o) => ({ owned: ownedByUid(o.uid) || o, card: cardById(o.cardId) }));
-  const kept = rows.filter((r) => r.owned.status === 'coffre');
-  const totalValue = rows.reduce((s, r) => s + r.owned.value, 0);
-  const keptBuyback = kept.reduce((s, r) => s + buybackOf(r.owned), 0);
-  const best = rows.reduce((top, r) => (!top || r.owned.value > top.owned.value ? r : top), null);
-  const locked = Date.now() < lockUntil;
-  // Ce que rendrait le rachat immédiat de toute la commande : c'est lui, et non la cote, qui dit si l'on est remboursé.
-  const refund = rows.reduce((s, r) => s + refundOf(r.owned.value), 0);
-  const gain = refund - order.total;
-
-  return `
-  <section class="summary">
-    <header class="page-head">
-      <span class="page-head__ico">${icon(gain >= 0 ? 'party-popper' : 'package-open', { size: 24 })}</span>
-      <div class="page-head__text">
-        <h1>Ton ouverture</h1>
-        <p class="page-head__lead">${plural(order.qty, 'pack', 'packs')} ${esc(pack.name)} · payé ${eur(order.total)}</p>
-      </div>
-    </header>
-
-    <div class="stats">
-      <div class="stat"><span class="stat__label">${icon('gem', { size: 16 })}Cote totale</span><strong class="stat__value">${eur(totalValue)}</strong>${gainHint(gain, totalValue, order.total)}</div>
-      <div class="stat"><span class="stat__label">${icon('star', { size: 16 })}Meilleure carte</span><strong class="stat__value stat__value--text">${esc(best.card.name)}</strong><span class="stat__hint">${eur(best.owned.value)}</span></div>
-      <div class="stat"><span class="stat__label">${icon('hand-coins', { size: 16 })}Rachat des cartes gardées</span><strong class="stat__value">${eur(keptBuyback)}</strong><span class="stat__hint">${Math.round((locked ? RULES.buybackRate : RULES.buybackLaterRate) * 100)} % de la cote</span></div>
-    </div>
-
-    <div class="tile-grid tile-grid--5">
-      ${rows
-        .map(({ owned, card }) =>
-          cardTile(card, {
-            rarity: owned.rarity,
-            value: owned.value,
-            extra:
-              owned.status === 'coffre'
-                ? `<button class="btn btn--secondary btn--sm btn--block" type="button" data-sell="${esc(owned.uid)}">Revendre ${eur(buybackOf(owned))}</button>`
-                : `<span class="tile__status">${icon('check', { size: 14 })}Revendue ${eur(owned.soldFor)}</span>`,
-          }),
-        )
-        .join('')}
-    </div>
-
-    ${locked && kept.length ? lockLine(lockUntil) : ''}
-
-    <div class="summary__actions">
-      ${kept.length > 1 ? `<button class="btn btn--secondary" type="button" data-sell-all>${icon('hand-coins', { size: 18 })}Tout revendre — ${eur(keptBuyback)}</button>` : ''}
-      <a class="btn btn--primary" href="#/collection">${icon('archive', { size: 18 })}Voir ma collection</a>
-      <a class="btn btn--secondary" href="#/packs/${pack.slug}">${icon('package', { size: 18 })}Retour au ${esc(pack.short)}</a>
-    </div>
-    <p class="center small muted">${icon('shield-check', { size: 14 })} Chaque tirage est vérifiable : <a href="#/equite">voir mes tickets</a></p>
+    <div class="opening__result" data-result hidden></div>
+    <ol class="rail" data-rail-list aria-label="Cartes de l'ouverture" ${total > 1 ? '' : 'hidden'}>${railHtml(slots)}</ol>
+    <p class="sr-only" role="status" aria-live="polite" data-live></p>
   </section>`;
 }
 
@@ -216,42 +180,48 @@ export default {
   immersive: true,
 
   render() {
-    const { pending, lastOrder } = getState();
-    const queue = pending.map(ownedByUid).filter(known);
-    const pack = lastOrder ? packBySlug(lastOrder.pack) : null;
+    const { pack, session, queue } = orderCards();
     if (!queue.length || !pack) {
       return emptyState({
         iconName: 'package-open',
         title: 'Rien à ouvrir pour le moment',
         text: 'Achète un pack pour lancer une ouverture. Tes cartes déjà révélées sont dans ta collection.',
+        level: 1,
         action: `<div class="empty__actions"><a class="btn btn--primary" href="#/packs">Voir les packs</a><a class="btn btn--secondary" href="#/collection">Ma collection</a></div>`,
       });
     }
-    return sceneHtml(pack, queue.length);
+    return sceneHtml(pack, session, queue);
   },
 
   mount(root) {
     const scene = root.querySelector('.opening');
     if (!scene) return null;
 
-    const { pending, lastOrder } = getState();
-    const queue = pending.map(ownedByUid).filter(known);
-    const order = lastOrder;
-    const pack = packBySlug(order.pack);
-    // Toutes les cartes de la commande (y compris celles déjà révélées lors d'une visite précédente).
-    const session = order.uids.map(ownedByUid).filter(known);
+    const { order, pack, session, queue } = orderCards();
+    const total = session.length;
     const lockUntil = order.at + RULES.buybackLockMinutes * 60_000;
 
+    /** Carte en cours (indice dans `queue`) et état de la séquence. */
     let index = 0;
     let busy = false;
     let alive = true;
+    /** Incrémenté pour couper toute séquence en cours (« Tout révéler », récapitulatif). */
+    let run = 0;
     let skipSpin = null;
     let raf = 0;
     let ripRaf = 0;
     let untilt = () => {};
-    const packEl = scene.querySelector('[data-open]');
+    /** La roulette en cours est-elle la version courte de la chaîne ? */
+    let compactNow = false;
+    let announcedStart = false;
 
-    const stage = scene.querySelector('.opening__stage');
+    const $ = (sel) => scene.querySelector(sel);
+    const packEl = $('[data-open]');
+    const anchor = $('[data-anchor]');
+    const stage = $('.opening__stage');
+    const live = $('[data-live]');
+    const railEl = $('[data-rail-list]');
+    const skipSpinEl = $('[data-skip-spin]');
     const rig = packEl.querySelector('.opening__rig');
     const slices = rig ? [...rig.querySelectorAll('.opening__slice')] : [];
     const sheens = slices.map((el) => el.lastElementChild);
@@ -259,13 +229,77 @@ export default {
     const slitIn = rig?.querySelector('.opening__slit-in');
     const leakEl = rig?.querySelector('.opening__leak');
     const tipEl = rig?.querySelector('.opening__tip');
-    const sparkCanvas = scene.querySelector('.opening__sparks');
+    const sparkCanvas = $('.opening__sparks');
     /** Mesures en pixels de la bande : refaites quand la taille change. */
     const geo = { w: 0, h: 0, sh: 0, left: [], sw: [], ox: 0, oy: 0 };
     let ripping = false;
     let shown = 0;
 
-    /** Place chaque lamelle au pixel près (pas de joint visible) et cale l'illustration dedans. */
+    const focusEl = (el) => {
+      try {
+        el?.focus({ preventScroll: true });
+      } catch {
+        // Élément retiré entre-temps : rien à faire.
+      }
+    };
+
+    /** Annonce courte aux lecteurs d'écran (la zone est vidée d'abord pour que le même texte soit relu). */
+    function announce(text) {
+      live.textContent = '';
+      setTimeout(() => {
+        if (alive) live.textContent = text;
+      }, 60);
+    }
+
+    /* ------------------------------------------------------------ rail */
+
+    /** Places (dans l'ouverture) des cartes déjà révélées. */
+    const waiting = new Set(queue.map((o) => o.uid));
+    const revealed = new Set(session.map((o, i) => (waiting.has(o.uid) ? -1 : i)).filter((i) => i >= 0));
+    const slotOf = (owned) => session.findIndex((o) => o.uid === owned.uid);
+    /** Carte d'une place, relue dans l'état (une revente la modifie sur place). */
+    const rowOf = (slot) => {
+      const owned = ownedByUid(session[slot].uid) || session[slot];
+      return { owned, card: cardById(owned.cardId) };
+    };
+
+    /** Redessine une case du rail ; `pop` la fait rebondir (carte qui vient d'arriver). */
+    function paintSlot(slot, { pop = false, delay = 0 } = {}) {
+      const li = railEl.children[slot];
+      if (!li) return;
+      const { owned, card } = rowOf(slot);
+      const on = revealed.has(slot);
+      li.innerHTML = slotInner(slot, total, on ? owned : null, on ? card : null);
+      const a = slotAttrs(on ? owned : null);
+      li.classList.toggle('is-revealed', on);
+      for (const [name, value] of [['data-rarity', a.rarity], ['data-state', a.state]]) {
+        if (value) li.setAttribute(name, value);
+        else li.removeAttribute(name);
+      }
+      if (pop && on) {
+        li.style.setProperty('--delay', `${delay}ms`);
+        li.classList.remove('is-new');
+        void li.offsetWidth;
+        li.classList.add('is-new');
+        // Le rail défile pour garder la dernière arrivée en vue (sans faire bouger la page).
+        const left = li.offsetLeft - railEl.clientWidth / 2 + li.offsetWidth / 2;
+        railEl.scrollTo({ left: Math.max(0, left), behavior: motionOk() ? 'smooth' : 'auto' });
+      }
+    }
+
+    /* ------------------------------------------------------ mise en scène */
+
+    const tiers = new Map();
+    /** Importance de la carte, fixée une fois pour toutes pour que la séquence reste cohérente. */
+    function tierOf(owned) {
+      if (!tiers.has(owned.uid)) tiers.set(owned.uid, stakesOf({ rank: RARITIES[owned.rarity].rank, refund: buybackOf(owned), price: pack.price }));
+      return tiers.get(owned.uid);
+    }
+    const chainOn = () => chainApplies(total, getState().settings.chain);
+    /** Carte banale d'une ouverture en chaîne : roulette courte, aucune pause. */
+    const isCompact = (owned) => chainOn() && tierOf(owned) === 'plain';
+
+    /** Place les lamelles du sachet au pixel près (pas de joint visible) et cale l'illustration dedans. */
     function layout() {
       if (!rig) return;
       const r = rig.getBoundingClientRect();
@@ -397,13 +431,6 @@ export default {
       tipEl.style.opacity = '';
       emitSparks(geo.ox + geo.w / 2, geo.oy + (geo.h * 10.6) / 100, 46);
     };
-    const buzz = (pattern) => {
-      try {
-        navigator.vibrate?.(pattern);
-      } catch {
-        // Pas de vibreur : rien à faire.
-      }
-    };
     const animateRip = (from, to, ms) =>
       new Promise((resolve) => {
         cancelAnimationFrame(ripRaf);
@@ -417,70 +444,92 @@ export default {
         ripRaf = requestAnimationFrame(step);
       });
 
-    queue.forEach((o) => preload(cardById(o.cardId).imgHi));
-
-    const $ = (sel) => scene.querySelector(sel);
+    /**
+     * Change de phase. Le sachet n'est atteignable (clavier, lecteur d'écran) que lorsqu'il attend
+     * d'être ouvert : une fois déchiré, c'est un fantôme qu'on n'a plus à tabuler.
+     */
     const setPhase = (phase) => {
       scene.dataset.phase = phase;
+      const idle = phase === 'idle';
+      packEl.inert = !idle;
+      if (!idle && packEl.contains(document.activeElement)) focusEl(anchor);
+      const showSkip = phase === 'spin' && !compactNow;
+      if (!showSkip && skipSpinEl.contains(document.activeElement)) focusEl(anchor);
+      skipSpinEl.hidden = !showSkip;
     };
 
     function paintProgress() {
-      $('[data-progress]').textContent = queue.length > 1 ? `Carte ${index + 1} / ${queue.length}` : '';
+      const owned = queue[Math.min(index, queue.length - 1)];
+      const slot = owned ? slotOf(owned) : -1;
+      $('[data-progress]').innerHTML = total > 1 && slot >= 0 ? `<span class="opening__prog-word">Carte </span>${slot + 1} / ${total}` : '';
     }
 
-    function resultHtml(owned, card) {
-      const last = index === queue.length - 1;
-      const single = queue.length === 1;
-      const locked = Date.now() < lockUntil;
-      const next = single
-        ? `<a class="btn btn--primary btn--lg" href="#/collection">${icon('archive', { size: 18 })}Voir ma collection</a>`
-        : `<button class="btn btn--primary btn--lg" type="button" data-next>${last ? 'Voir le récapitulatif' : 'Carte suivante'}${icon('arrow-right', { size: 18 })}</button>`;
-      return `
-        ${rarityBadge(owned.rarity, 'badge--lg')}
-        <h1 class="opening__name">${esc(card.name)}</h1>
-        <p class="opening__meta">${esc(card.set)} · ${esc(cardRef(card))}</p>
-        <p class="opening__value"><span data-value>${eur(0)}</span><small>cote indicative</small></p>
-        <div class="opening__actions">
-          <button class="btn btn--secondary btn--lg" type="button" data-sell-one>${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(owned))}</button>
-          ${next}
-        </div>
-        ${locked ? lockLine(lockUntil) : ''}
-        <p class="opening__kept">${icon('shield-check', { size: 14 })}Ticket n° ${num(owned.roll?.ticket ?? 0)} · <a href="#/equite">vérifier ce tirage</a>${single ? ` · <a href="#/collection">voir ma collection</a>` : ''}</p>`;
-    }
+    /* ----------------------------------------------- préparation des roulettes */
 
-    /** Bande de la roulette : la carte gagnée à sa place, le reste tiré honnêtement. */
-    function buildReel(owned, card) {
+    const plans = new Map();
+    const hiRes = new Map();
+    const hiOf = (i) => {
+      const owned = queue[i];
+      if (!owned) return Promise.resolve();
+      if (!hiRes.has(i)) hiRes.set(i, preload(imgUrl(cardById(owned.cardId).imgHi)));
+      return hiRes.get(i);
+    };
+
+    /**
+     * Roulette de la carte `i` : la bande (la carte gagnée à sa place, le reste tiré honnêtement) et
+     * ses vignettes préchargées. Ne touche pas au DOM : elle se prépare pendant qu'on regarde la carte précédente.
+     */
+    function planReel(i) {
+      const owned = queue[i];
+      if (!owned) return null;
+      const compact = isCompact(owned);
+      const cached = plans.get(i);
+      if (cached && cached.compact === compact) return cached;
+      const card = cardById(owned.cardId);
+      const geometry = reelPlan(compact);
       const next = seeded(`reel:${owned.uid}`);
       const draw = intFrom(next);
-      const tiles = Array.from({ length: REEL_SIZE }, (_, i) =>
-        i === REEL_WIN ? { card, rarity: owned.rarity } : drawFromPack(pack, draw),
-      );
-      $('[data-strip]').innerHTML = tiles
+      const tiles = Array.from({ length: geometry.size }, (_, k) => (k === geometry.win ? { card, rarity: owned.rarity } : drawFromPack(pack, draw)));
+      // Seules les vignettes qui défilent à l'écran sont préchargées (le reste de la bande est hors champ).
+      const seen = tiles.slice(Math.max(0, geometry.start - 6));
+      const plan = {
+        ...geometry,
+        compact,
+        tiles,
+        // Décalage d'arrêt à l'intérieur de la carte gagnée : purement visuel.
+        jitter: (next() - 0.5) * 0.56,
+        thumbs: Promise.all(seen.map((t) => preload(imgUrl(t.card.img), 1500))),
+      };
+      plans.set(i, plan);
+      return plan;
+    }
+
+    /**
+     * Prépare la carte `i` : sa roulette, et l'image haute définition des deux cartes qui viennent
+     * (pas celles de tout le x10 d'un coup, qui concurrenceraient les vignettes).
+     */
+    function warm(i) {
+      planReel(i);
+      for (const k of [i, i + 1]) if (queue[k] && !isCompact(queue[k])) hiOf(k);
+    }
+
+    /** Écrit la bande de la roulette dans le DOM. */
+    function paintStrip(plan) {
+      $('[data-strip]').innerHTML = plan.tiles
         .map(
-          (t, i) => `<span class="reel__tile" data-rarity="${esc(t.rarity)}" ${i === REEL_WIN ? 'data-win' : ''}>
+          (t, k) => `<span class="reel__tile" data-rarity="${esc(t.rarity)}" ${k === plan.win ? 'data-win' : ''}>
             <img src="${esc(imgUrl(t.card.img))}" alt="" width="245" height="342" draggable="false">
           </span>`,
         )
         .join('');
-      // Décalage d'arrêt à l'intérieur de la carte gagnée : purement visuel.
-      return { tiles, jitter: (next() - 0.5) * 0.56 };
     }
 
     /**
-     * Prépare la roulette de la carte en cours dès que le pack s'affiche : ses images se chargent
-     * pendant que le joueur regarde le pack, pas après la déchirure.
+     * Fait défiler la bande jusqu'à la carte gagnée. Un clic termine l'animation.
+     * La décélération garde les derniers cartons lisibles ; une roulette complète donne un retour
+     * haptique très court sur ses six dernières cartes puis un coup à l'arrêt.
      */
-    let prepared = null;
-    function prepareReel() {
-      const owned = queue[index];
-      if (!owned || prepared?.index === index) return prepared;
-      const reel = buildReel(owned, cardById(owned.cardId));
-      prepared = { index, ...reel, thumbs: Promise.all(reel.tiles.map((t) => preload(t.card.img, 1500))) };
-      return prepared;
-    }
-
-    /** Fait défiler la bande jusqu'à la carte gagnée. Un clic termine l'animation. */
-    function spin(jitter) {
+    function spin(plan, t, { haptics }) {
       return new Promise((resolve) => {
         const strip = $('[data-strip]');
         const windowEl = strip.parentElement;
@@ -489,8 +538,8 @@ export default {
         const tileW = first.getBoundingClientRect().width;
         const center = windowEl.getBoundingClientRect().width / 2;
         const at = (i) => center - (i * pitch + tileW / 2);
-        const from = at(REEL_START);
-        const to = at(REEL_WIN) - jitter * tileW;
+        const from = at(plan.start);
+        const to = at(plan.win) - plan.jitter * tileW;
         const t0 = performance.now();
         let lastIndex = -1;
         let lastTick = 0;
@@ -530,8 +579,8 @@ export default {
 
         const frame = (now) => {
           if (!alive || done) return;
-          const k = Math.min(1, (now - t0) / SPIN_MS);
-          const x = from + (to - from) * easeOutQuart(k);
+          const k = Math.min(1, (now - t0) / t.spin);
+          const x = from + (to - from) * spinEase(k, t.exp);
           strip.style.transform = `translate3d(${x}px, 0, 0)`;
           focus(x);
           const under = Math.round((center - x - tileW / 2) / pitch);
@@ -539,6 +588,7 @@ export default {
             lastIndex = under;
             lastTick = now;
             sfx.tick(k);
+            if (haptics && plan.win - under <= 6 && under <= plan.win) haptic(3);
             // Le repère tressaille à chaque carte qui passe.
             marker?.animate?.([{ transform: 'scaleY(1.1)' }, { transform: 'scaleY(1)' }], { duration: 120, easing: 'ease-out' });
           }
@@ -550,121 +600,114 @@ export default {
       });
     }
 
+    /* ------------------------------------------------------ résultat d'une carte */
+
+    /** Mise en perspective chiffrée d'une carte : tout est calculé sur la cote, le prix du pack et le rachat. */
+    function perspectiveHtml(owned, slot) {
+      const buyback = buybackOf(owned);
+      const p = perspectiveOf({ value: owned.value, price: pack.price, buyback });
+      const history = Math.max(bestBefore(getState().cards, order.at), ...session.slice(0, Math.max(0, slot)).map((o) => o.value));
+      const record = isRecord({ value: owned.value, previousBest: history, wins: p.kind === 'win' });
+      const rate = Math.round(buybackRate(owned) * 100);
+      let main = '';
+      let gap;
+      if (p.kind === 'win') {
+        main = `<p class="opening__ratio" data-ratio><strong>${ratioLabel(p.ratio)}</strong> le prix du pack</p>`;
+        gap = `<p class="opening__gap pos">+${eur(p.gain)} au rachat immédiat, par rapport aux ${eur(p.price)} payés</p>`;
+      } else if (p.kind === 'near') {
+        gap = `<p class="opening__gap">Cote au-dessus du prix du pack (${ratioLabel(p.ratio)}), mais le rachat à ${rate} % rend ${eur(-p.gain)} de moins que les ${eur(p.price)} payés.</p>`;
+      } else {
+        gap = `<p class="opening__gap">−${eur(-p.gain)} au rachat immédiat, par rapport aux ${eur(p.price)} payés</p>`;
+      }
+      const best = record ? `<p class="opening__record">${icon('trophy', { size: 16 })}Nouveau record · précédent : ${eur(history)}</p>` : '';
+      // Une carte unique n'a pas de récapitulatif : son mini-bilan est ici.
+      const bilan =
+        total === 1
+          ? `<dl class="opening__bilan"><div><dt>Pack payé</dt><dd>${eur(p.price)}</dd></div><div><dt>Cote</dt><dd>${eur(p.value)}</dd></div><div><dt>Rachat</dt><dd>${eur(p.buyback)}</dd></div></dl>`
+          : '';
+      return `${main}${gap}${best}${bilan}`;
+    }
+
+    function resultHtml(owned, card, slot) {
+      const single = total === 1;
+      const last = index === queue.length - 1;
+      const locked = Date.now() < lockUntil;
+      const nonce = owned.roll?.nonce;
+      const proof = Number.isInteger(nonce) && nonce >= 0 ? `#/equite/tirage/${nonce}` : '#/equite';
+      const keep = single
+        ? `<a class="btn btn--primary btn--lg" href="#/collection">${icon('archive', { size: 18 })}Garder au coffre</a>`
+        : `<button class="btn btn--primary btn--lg" type="button" data-next>${icon('archive', { size: 18 })}${last ? 'Garder · voir le récapitulatif' : 'Garder · carte suivante'}${icon('arrow-right', { size: 18 })}</button>`;
+      const ship = canShip(owned)
+        ? `<button class="btn btn--secondary btn--lg" type="button" data-ship-one>${icon('truck', { size: 18 })}Faire livrer</button>`
+        : `<button class="btn btn--secondary btn--lg" type="button" disabled aria-describedby="ship-why">${icon('truck', { size: 18 })}Faire livrer</button>`;
+      return `
+        <div class="opening__info">
+          ${rarityBadge(owned.rarity, 'badge--lg')}
+          <h2 class="opening__name" tabindex="-1" data-focus>${esc(card.name)}</h2>
+          <p class="opening__meta">${esc(card.set)} · ${esc(cardRef(card))}</p>
+          <p class="opening__value"><span data-value aria-hidden="true">${eur(0)}</span><span class="sr-only">${eur(owned.value)}</span><small>cote indicative</small></p>
+          ${perspectiveHtml(owned, slot)}
+        </div>
+        <div class="opening__actions" role="group" aria-label="Que faire de cette carte ?">
+          <button class="btn btn--secondary btn--lg" type="button" data-sell-one>${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(owned))}</button>
+          ${ship}
+          ${keep}
+        </div>
+        ${canShip(owned) ? '' : `<p class="opening__why" id="ship-why">${icon('truck', { size: 14 })}Livraison possible une fois le bonus joué : tu peux garder la carte au coffre ou la revendre.</p>`}
+        <p class="opening__arm" data-arm-note role="status"></p>
+        ${locked ? lockLine(lockUntil) : ''}
+        <p class="opening__kept">${icon('shield-check', { size: 14 })}Ticket n° ${num(owned.roll?.ticket ?? 0)} · <a href="${proof}">Vérifier ce tirage</a></p>`;
+    }
+
+    /** Annonce lue une fois, à la révélation : carte, rareté, cote, rachat. */
+    const speak = (owned, card, slot) =>
+      `${total > 1 ? `Carte ${slot + 1} sur ${total}` : 'Carte révélée'} : ${card.name}, ${RARITIES[owned.rarity].label.toLowerCase()}, cote ${eur(owned.value)}, rachat ${eur(buybackOf(owned))}.`;
+
+    /** Révélation avec toute la mise en scène : la carte au centre, ses chiffres, ses suites. */
     function reveal(owned, card) {
+      const slot = slotOf(owned);
+      const tier = tierOf(owned);
+      const rank = RARITIES[owned.rarity].rank;
       scene.dataset.rarity = owned.rarity;
       setPhase('revealed');
-      // On ne fête que ce qui rembourse : le rachat immédiat (cote × taux) doit atteindre le prix payé.
+      // On ne fête que ce qui rembourse : le rachat immédiat doit atteindre le prix payé.
       // Une carte cotée juste au-dessus du prix, mais qui se revend moins que lui, n'est pas un gain.
-      const won = refunds(owned.value, pack.price);
+      const won = tier !== 'plain';
       scene.dataset.won = won ? '1' : '';
       sfx.reveal(won ? owned.rarity : 'commune');
       if (won && BURST[owned.rarity]) {
         burst($('.opening__fx'), {
           color: getComputedStyle(scene).getPropertyValue('--rc').trim() || '#ffc83d',
           count: BURST[owned.rarity],
-          power: 1 + RARITIES[owned.rarity].rank * 0.18,
+          power: 1 + rank * 0.18,
         });
       }
+      // Retour haptique : seulement pour une carte qui rembourse son pack, d'autant plus fort que le palier est haut.
+      if (won && HAPTIC_REVEAL[rank]) {
+        haptic(HAPTIC_REVEAL[rank]);
+        if (rank >= 4) shake(stage);
+      }
       const result = $('[data-result]');
-      result.innerHTML = resultHtml(owned, card);
+      result.innerHTML = resultHtml(owned, card, slot);
       result.hidden = false;
       refreshCountdowns(result);
-      countUp(result.querySelector('[data-value]'), owned.value, eur, 700 + RARITIES[owned.rarity].rank * 220);
+      countUp(result.querySelector('[data-value]'), owned.value, eur, 700 + rank * 220);
       untilt();
       untilt = attachTilt($('[data-tilt]'), 14);
+      revealed.add(slot);
+      paintSlot(slot, { pop: true });
       markRevealed([owned.uid]);
       const skip = $('[data-skip]');
       if (skip && index >= queue.length - 1) skip.hidden = true;
       busy = false;
-    }
-
-    async function open({ ripped = false } = {}) {
-      if (busy || scene.dataset.phase !== 'idle') return;
-      busy = true;
-      const owned = queue[index];
-      const card = cardById(owned.cardId);
-      const animated = motionOk();
-      const fast = getState().settings.fast;
-      scene.dataset.rarity = '';
-      scene.style.setProperty('--rc', `var(--r-${owned.rarity})`);
-      $('[data-hint]').hidden = true;
-
-      const front = $('[data-front]');
-      front.innerHTML = '';
-      const ready = preload(card.imgHi);
-      const showCard = () => {
-        front.innerHTML = `<img src="${esc(imgUrl(card.imgHi))}" alt="${esc(card.name)} — ${esc(card.set)}" width="734" height="1024" draggable="false">`;
-        $('[data-card]').hidden = false;
-      };
-
-      if (!animated) {
-        await ready;
-        if (!alive) return;
-        showCard();
-        reveal(owned, card);
-        return;
-      }
-
-      // Pack passé en rupture avec cet achat : plus de table pour garnir la roulette, on révèle directement.
-      if (fast || !packAvailable(pack)) {
-        // Ouverture rapide : le pack se déchire, la carte se retourne.
-        sfx.tear();
-        setPhase('burst');
-        $('[data-card]').hidden = false;
-        await Promise.all([ready, wait(420)]);
-        if (!alive) return;
-        showCard();
-        scene.dataset.rarity = owned.rarity;
-        setPhase('tease');
-        if (RARITIES[owned.rarity].rank >= 3) sfx.suspense(RARITIES[owned.rarity].rank);
-        await wait(RARITIES[owned.rarity].rank >= 3 ? 700 : 320);
-        if (!alive) return;
-        sfx.flip();
-        setPhase('flip');
-        await wait(320);
-        if (!alive) return;
-        reveal(owned, card);
-        return;
-      }
-
-      // Ouverture complète : le pack se charge, se déchire, puis la roulette tourne.
-      const { jitter, thumbs } = prepareReel();
-      // Le sachet se déchire (à la main, ou tout seul après un toucher), puis la lumière jaillit.
-      setPhase('ripping');
-      if (!ripped) {
-        layout();
-        sfx.rip(0.7);
-        await animateRip(0, 1, 700);
-      }
-      await Promise.race([thumbs, wait(200)]);
-      if (!alive) return;
-      sfx.burst();
-      setPhase('burst');
-      releaseRip();
-      buzz([14, 30, 38]);
-      await wait(380);
-      if (!alive) return;
-      $('[data-reel]').hidden = false;
-      setPhase('spin');
-      await spin(jitter);
-      if (!alive) return;
-      scene.dataset.rarity = owned.rarity;
-      setPhase('landed');
-      sfx.land();
-      const rank = RARITIES[owned.rarity].rank;
-      if (rank >= 3) sfx.suspense(rank);
-      await Promise.all([ready, wait(rank >= 4 ? 1150 : rank >= 3 ? 850 : 750)]);
-      if (!alive) return;
-      // La carte gagnée quitte la roulette et vient se poser au centre, au lieu d'apparaître d'un coup.
-      const winRect = $('[data-strip] [data-win]')?.getBoundingClientRect();
-      $('[data-reel]').hidden = true;
-      showCard();
-      reveal(owned, card);
-      flyFrom(winRect);
+      // Le focus suit l'écran : sur le nom de la carte, pour que Tab arrive sur « Revendre » puis la suite.
+      focusEl(result.querySelector('[data-focus]'));
+      announce(speak(owned, card, slot));
+      warm(index + 1);
     }
 
     /** Fait partir la carte de l'endroit et de la taille qu'elle avait dans la roulette. */
-    function flyFrom(rect) {
+    function flyFrom(rect, ms) {
       const el = $('[data-card]');
       if (!rect || !rect.width || !el.animate || !motionOk()) return;
       el.style.animation = 'none';
@@ -678,8 +721,200 @@ export default {
           { transform: 'translate(0, -3%) scale(1.07)', offset: 0.72 },
           { transform: 'none' },
         ],
-        { duration: 640, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
       );
+    }
+
+    /**
+     * Une carte banale d'une ouverture en chaîne : sa miniature quitte la roulette et rejoint sa case
+     * du rail, sans résultat à lire ni clic. La carte reste consultable en touchant la case.
+     */
+    async function toRail(owned, ms) {
+      const slot = slotOf(owned);
+      const tile = $('[data-strip] [data-win]');
+      const target = railEl.children[slot];
+      const from = tile?.getBoundingClientRect();
+      const to = target?.getBoundingClientRect();
+      revealed.add(slot);
+      markRevealed([owned.uid]);
+      if (motionOk() && from?.width && to?.width && tile.animate) {
+        const box = scene.getBoundingClientRect();
+        const ghost = tile.cloneNode(true);
+        ghost.removeAttribute('data-win');
+        ghost.classList.add('rail__ghost');
+        Object.assign(ghost.style, { left: `${from.left - box.left}px`, top: `${from.top - box.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+        scene.appendChild(ghost);
+        const dx = to.left - from.left;
+        const dy = to.top - from.top;
+        const s = to.width / from.width;
+        try {
+          await ghost.animate(
+            [{ transform: 'translate(0, 0) scale(1)' }, { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${s.toFixed(3)})` }],
+            { duration: ms, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' },
+          ).finished;
+        } catch {
+          // Animation interrompue : on passe à la suite.
+        }
+        ghost.remove();
+      }
+      if (alive) paintSlot(slot, { pop: true });
+    }
+
+    /* ------------------------------------------------------------ séquence */
+
+    /** Attend qu'aucune fenêtre ne soit ouverte (la chaîne ne tourne pas derrière une carte qu'on consulte). */
+    async function gate() {
+      while (alive && (document.documentElement.classList.contains('has-modal') || document.hidden)) await wait(150);
+    }
+
+    /**
+     * Joue la carte en cours. Rend :
+     *  - 'pause' : la carte est révélée et attend un geste du joueur ;
+     *  - 'auto'  : carte banale d'une chaîne, déjà rangée dans le rail, on peut enchaîner ;
+     *  - 'abort' : la séquence a été coupée (« Tout révéler », récapitulatif, départ de la page).
+     */
+    async function playCard({ ripped = false } = {}) {
+      if (busy || scene.dataset.phase !== 'idle') return 'abort';
+      busy = true;
+      const token = run;
+      const stale = () => !alive || token !== run;
+      const owned = queue[index];
+      const card = cardById(owned.cardId);
+      const rank = RARITIES[owned.rarity].rank;
+      const tier = tierOf(owned);
+      const compact = isCompact(owned);
+      const t = timingFor(tier, rank, { chain: compact });
+      compactNow = compact;
+      const animated = motionOk();
+      const fast = getState().settings.fast;
+      scene.dataset.rarity = '';
+      scene.style.setProperty('--rc', `var(--r-${owned.rarity})`);
+      $('[data-hint]').hidden = true;
+      if (!announcedStart) {
+        announcedStart = true;
+        announce('Ouverture en cours.');
+      }
+
+      const front = $('[data-front]');
+      front.innerHTML = '';
+      // Une carte banale de la chaîne n'est jamais affichée en grand : pas d'image haute définition à attendre.
+      const ready = compact ? Promise.resolve() : hiOf(index);
+      const showCard = () => {
+        front.innerHTML = `<img src="${esc(imgUrl(card.imgHi))}" alt="${esc(card.name)} — ${esc(card.set)}" width="734" height="1024" draggable="false">`;
+        $('[data-card]').hidden = false;
+      };
+
+      if (!animated) {
+        if (compact) {
+          await toRail(owned, 0);
+          busy = false;
+          return 'auto';
+        }
+        await ready;
+        if (stale()) return 'abort';
+        showCard();
+        reveal(owned, card);
+        return 'pause';
+      }
+
+      // Pack passé en rupture avec cet achat : plus de table pour garnir la roulette, on révèle directement.
+      if (fast || !packAvailable(pack)) {
+        // Ouverture rapide : le pack se déchire, la carte se retourne.
+        sfx.tear();
+        setPhase('burst');
+        if (compact) {
+          await wait(240);
+          if (stale()) return 'abort';
+          await toRail(owned, 260);
+          busy = false;
+          return stale() ? 'abort' : 'auto';
+        }
+        $('[data-card]').hidden = false;
+        await Promise.all([ready, wait(420)]);
+        if (stale()) return 'abort';
+        showCard();
+        scene.dataset.rarity = owned.rarity;
+        setPhase('tease');
+        if (tier === 'big') sfx.suspense(rank);
+        await wait(tier === 'big' ? 700 : 320);
+        if (stale()) return 'abort';
+        sfx.flip();
+        setPhase('flip');
+        await wait(320);
+        if (stale()) return 'abort';
+        reveal(owned, card);
+        return 'pause';
+      }
+
+      // Ouverture complète : le pack se déchire, puis la roulette tourne.
+      const plan = planReel(index);
+      // Le sachet se déchire (à la main, ou tout seul après un toucher), puis la lumière jaillit.
+      setPhase('ripping');
+      if (!ripped) {
+        layout();
+        sfx.rip(t.rip / 1000);
+        await animateRip(0, 1, t.rip);
+      }
+      await Promise.race([plan.thumbs, wait(200)]);
+      if (stale()) return 'abort';
+      if (!compact) sfx.burst();
+      setPhase('burst');
+      releaseRip();
+      if (!compact) haptic([14, 30, 38]);
+      await wait(t.burst);
+      if (stale()) return 'abort';
+      paintStrip(plan);
+      $('[data-reel]').hidden = false;
+      setPhase('spin');
+      if (!compact && (!document.activeElement || document.activeElement === document.body || document.activeElement === anchor)) focusEl(skipSpinEl);
+      await spin(plan, t, { haptics: !compact });
+      if (stale()) return 'abort';
+      scene.dataset.rarity = owned.rarity;
+      setPhase('landed');
+      sfx.land();
+      if (!compact) haptic(20);
+      if (tier === 'big') sfx.suspense(rank);
+      await Promise.all([ready, wait(t.land)]);
+      if (stale()) return 'abort';
+      if (compact) {
+        await toRail(owned, t.fly);
+        $('[data-reel]').hidden = true;
+        busy = false;
+        return stale() ? 'abort' : 'auto';
+      }
+      // La carte gagnée quitte la roulette et vient se poser au centre, au lieu d'apparaître d'un coup.
+      const winRect = $('[data-strip] [data-win]')?.getBoundingClientRect();
+      $('[data-reel]').hidden = true;
+      showCard();
+      reveal(owned, card);
+      flyFrom(winRect, t.fly);
+      return 'pause';
+    }
+
+    /**
+     * Joue la carte en cours, puis enchaîne tant que les cartes sont banales (chaîne) : la boucle
+     * s'arrête sur une carte qui demande un geste, et à la fin elle ouvre le récapitulatif.
+     */
+    async function runFrom({ ripped = false } = {}) {
+      const mine = run;
+      let first = true;
+      for (;;) {
+        const outcome = await playCard({ ripped: first && ripped });
+        first = false;
+        if (outcome !== 'auto' || mine !== run || !alive) return;
+        await gate();
+        if (mine !== run || !alive) return;
+        if (index >= queue.length - 1) {
+          await wait(motionOk() ? 650 : 0);
+          if (mine === run && alive) showSummary();
+          return;
+        }
+        index += 1;
+        resetScene();
+        warm(index);
+        await wait(motionOk() ? 90 : 0);
+        if (mine !== run || !alive) return;
+      }
     }
 
     function resetScene() {
@@ -687,27 +922,92 @@ export default {
       setRip(0);
       untilt();
       untilt = () => {};
-      $('[data-result]').hidden = true;
-      $('[data-result]').innerHTML = '';
+      disarmAll();
+      const result = $('[data-result]');
+      result.hidden = true;
+      result.innerHTML = '';
       $('[data-card]').hidden = true;
       $('[data-card]').style.animation = '';
       $('[data-reel]').hidden = true;
       scene.dataset.rarity = '';
       scene.dataset.won = '';
+      delete scene.dataset.done;
+      compactNow = false;
       setPhase('idle');
       paintProgress();
     }
 
+    /** « Tout révéler » : toutes les cartes restantes se retournent d'un coup, la meilleure en vedette. */
+    function revealAll() {
+      run += 1;
+      skipSpin?.();
+      cancelAnimationFrame(raf);
+      disarmAll();
+      busy = false;
+      const rest = queue.slice(index);
+      markRevealed(queue.map((o) => o.uid));
+      // Les cases du rail se retournent l'une après l'autre (d'un coup si le mouvement est réduit).
+      let n = 0;
+      for (const o of rest) {
+        const slot = slotOf(o);
+        if (slot < 0 || revealed.has(slot)) continue;
+        revealed.add(slot);
+        paintSlot(slot, { pop: true, delay: motionOk() ? n * 70 : 0 });
+        n += 1;
+      }
+      const bestSlot = session.reduce((top, o, i) => (o.value > session[top].value ? i : top), 0);
+      const { owned, card } = rowOf(bestSlot);
+      cancelAnimationFrame(ripRaf);
+      setRip(0);
+      untilt();
+      $('[data-reel]').hidden = true;
+      $('[data-hint]').hidden = true;
+      scene.dataset.rarity = owned.rarity;
+      scene.style.setProperty('--rc', `var(--r-${owned.rarity})`);
+      scene.dataset.done = '1';
+      scene.dataset.won = '';
+      $('[data-front]').innerHTML = `<img src="${esc(imgUrl(card.imgHi))}" alt="${esc(card.name)} — ${esc(card.set)}" width="734" height="1024" draggable="false">`;
+      $('[data-card]').hidden = false;
+      $('[data-card]').style.animation = '';
+      setPhase('revealed');
+      sfx.flip();
+      untilt = attachTilt($('[data-tilt]'), 14);
+      const p = perspectiveOf({ value: owned.value, price: pack.price, buyback: owned.status === 'vendue' ? owned.soldFor ?? 0 : buybackOf(owned) });
+      const result = $('[data-result]');
+      result.innerHTML = `
+        <div class="opening__info">
+          <h2 class="opening__name" tabindex="-1" data-focus>${session.length} cartes révélées</h2>
+          <p class="opening__meta">Meilleure carte : ${esc(card.name)}</p>
+          ${rarityBadge(owned.rarity, 'badge--lg')}
+          <p class="opening__value"><span>${eur(owned.value)}</span><small>${p.kind === 'win' ? `${ratioLabel(p.ratio)} le prix du pack` : 'cote indicative'}</small></p>
+        </div>
+        <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>`;
+      result.hidden = false;
+      $('[data-skip]').hidden = true;
+      $('[data-progress]').textContent = '';
+      focusEl(result.querySelector('[data-focus]'));
+      announce(`${session.length} cartes révélées. Meilleure carte : ${card.name}, ${RARITIES[owned.rarity].label.toLowerCase()}, cote ${eur(owned.value)}.`);
+    }
+
     function showSummary() {
       alive = false;
+      run += 1;
       cancelAnimationFrame(raf);
       untilt();
+      disarmAll();
       markRevealed(queue.map((o) => o.uid));
       document.getElementById('shell')?.classList.remove('is-immersive');
-      root.innerHTML = summaryHtml(session, pack, order, lockUntil);
-      refreshCountdowns(root);
+      paintSummary();
       window.scrollTo(0, 0);
+      focusEl(root.querySelector('[data-focus]'));
     }
+
+    function paintSummary() {
+      root.innerHTML = summaryHtml({ session, pack, order, lockUntil, sessionStart });
+      refreshCountdowns(root);
+    }
+
+    /* ---------------------------------------------------------------- ventes */
 
     function sell(uids) {
       const res = sellCards(uids);
@@ -716,27 +1016,133 @@ export default {
         return null;
       }
       sfx.coins();
-      toast(`${plural(res.count, 'carte revendue', 'cartes revendues')} : +${eur(res.total)} sur ton solde.`, 'success');
+      toast(`${res.count > 1 ? `${res.count} cartes revendues` : 'Carte revendue'} : +${eur(res.total)} sur ton solde.`, 'success');
       return res;
     }
 
+    /** Page de récapitulatif redessinée après une vente ; le focus reste sur le bouton qui suit. */
+    function afterSummarySale(position) {
+      paintSummary();
+      const buttons = root.querySelectorAll('[data-sell], [data-sell-all]');
+      focusEl(buttons[Math.min(position, buttons.length - 1)] || root.querySelector('[data-focus]'));
+    }
+
+    /** Passe à la carte suivante (geste du joueur), ou au récapitulatif après la dernière. */
     function next() {
+      disarmAll();
       if (index >= queue.length - 1) {
         showSummary();
         return;
       }
       index += 1;
       resetScene();
-      prepareReel();
+      warm(index);
+      focusEl(packEl);
       // Les packs suivants s'ouvrent d'eux-mêmes : un seul geste par carte.
-      setTimeout(() => alive && open(), 250);
+      setTimeout(() => alive && runFrom(), 250);
     }
 
+    /** Revente de la carte affichée. */
+    function sellCurrent() {
+      const owned = queue[index];
+      if (!sell([owned.uid])) return;
+      const slot = slotOf(owned);
+      paintSlot(slot);
+      if (total === 1 || queue.length === 1) {
+        const btn = root.querySelector('[data-sell-one]');
+        if (btn) btn.outerHTML = `<span class="btn btn--secondary btn--lg is-done" aria-disabled="true">${icon('check', { size: 18 })}Revendue ${eur(owned.soldFor)}</span>`;
+        root.querySelector('[data-ship-one]')?.setAttribute('disabled', '');
+        root.querySelector('.opening .lock')?.remove();
+        announce(`Carte revendue ${eur(owned.soldFor)}.`);
+        if (total > 1) focusEl(root.querySelector('[data-next]'));
+        else focusEl(root.querySelector('.opening__actions a'));
+      } else next();
+    }
+
+    /** Livraison de la carte affichée. */
+    function shipCurrent() {
+      const owned = queue[index];
+      openShipping([owned.uid], () => {
+        paintSlot(slotOf(owned));
+        if (total === 1 || queue.length === 1) {
+          const btn = root.querySelector('[data-ship-one]');
+          if (btn) btn.outerHTML = `<span class="btn btn--secondary btn--lg is-done" aria-disabled="true">${icon('check', { size: 18 })}Livraison demandée</span>`;
+          root.querySelector('[data-sell-one]')?.setAttribute('disabled', '');
+          root.querySelector('.opening .lock')?.remove();
+          if (total > 1) focusEl(root.querySelector('[data-next]'));
+        } else next();
+      });
+    }
+
+    /** Carte du rail, rouverte dans une fenêtre : cote, rachat, revente en deux temps, livraison. */
+    function openRailCard(slot) {
+      const { owned, card } = rowOf(slot);
+      if (!card) return;
+      const kept = owned.status === 'coffre';
+      const buyback = buybackOf(owned);
+      const p = perspectiveOf({ value: owned.value, price: pack.price, buyback });
+      const line =
+        p.kind === 'win'
+          ? `${ratioLabel(p.ratio)} le prix du pack · +${eur(p.gain)} au rachat immédiat`
+          : p.gain < 0
+            ? `${eur(p.value)} de cote pour ${eur(p.price)} payés · rachat ${eur(p.buyback)} (−${eur(-p.gain)})`
+            : `${eur(p.value)} de cote pour ${eur(p.price)} payés`;
+      openModal({
+        title: card.name,
+        size: 'sm',
+        body: `<div class="railcard" data-rarity="${esc(owned.rarity)}">
+          <div class="railcard__art">${cardImage(card, { hi: true, lazy: false })}</div>
+          <div class="railcard__info">
+            ${rarityBadge(owned.rarity, 'badge--lg')}
+            <dl class="kv">
+              <div><dt>Carte</dt><dd>${slot + 1} sur ${total}</dd></div>
+              <div><dt>Extension</dt><dd>${esc(card.set)} · ${esc(cardRef(card))}</dd></div>
+              <div><dt>Cote indicative</dt><dd><strong>${eur(owned.value)}</strong></dd></div>
+              <div><dt>Rachat</dt><dd>${kept ? `<strong>${eur(buyback)}</strong>` : owned.status === 'vendue' ? `revendue ${eur(owned.soldFor)}` : 'en livraison'}</dd></div>
+            </dl>
+            <p class="opening__gap ${p.kind === 'win' ? 'pos' : ''}">${line}</p>
+            <p class="opening__arm opening__arm--modal" data-arm-note role="status"></p>
+          </div>
+        </div>`,
+        footer: kept
+          ? `${canShip(owned) ? `<button class="btn btn--secondary" type="button" data-modal-ship>${icon('truck', { size: 16 })}Faire livrer</button>` : ''}
+             <button class="btn btn--primary" type="button" data-modal-sell>${icon('hand-coins', { size: 16 })}Revendre ${eur(buyback)}</button>`
+          : `<button class="btn btn--secondary" type="button" data-close>Fermer</button>`,
+        onMount(el, close) {
+          el.querySelector('[data-modal-sell]')?.addEventListener('click', (e) => {
+            tapTwice(e.currentTarget, {
+              armedHtml: `${icon('check', { size: 16 })}Confirmer : +${eur(buyback)}`,
+              note: el.querySelector('[data-arm-note]'),
+              noteText: `Touche encore pour revendre pour ${eur(buyback)}. Sans second toucher, rien n'est vendu.`,
+              onConfirm() {
+                if (!sell([owned.uid])) return;
+                close();
+                paintSlot(slot);
+              },
+            });
+          });
+          el.querySelector('[data-modal-ship]')?.addEventListener('click', () => {
+            close();
+            openShipping([owned.uid], () => paintSlot(slot));
+          });
+        },
+        onClose: () => disarmAll(),
+      });
+    }
+
+    /* ------------------------------------------------------------- évènements */
+
     const onClick = (e) => {
+      // Un toucher ailleurs que sur le bouton armé annule la confirmation de revente.
+      disarmAll(e.target.closest('[data-armed]'));
       if (e.target.closest('[data-sound]')) {
-        setSetting('sound', !getState().settings.sound);
+        const on = !getState().settings.sound;
+        setSetting('sound', on);
         const btn = root.querySelector('[data-sound]');
-        if (btn) btn.innerHTML = soundIcon();
+        if (btn) {
+          btn.innerHTML = soundIcon();
+          btn.setAttribute('aria-pressed', String(on));
+        }
         return;
       }
       const fastBtn = e.target.closest('[data-fast]');
@@ -747,15 +1153,27 @@ export default {
         if (on) skipSpin?.();
         return;
       }
-      if (e.target.closest('[data-reel]')) {
+      const chainBtn = e.target.closest('[data-chain]');
+      if (chainBtn) {
+        const on = !getState().settings.chain;
+        setSetting('chain', on);
+        chainBtn.setAttribute('aria-pressed', String(on));
+        announce(on ? 'Ouverture en chaîne activée.' : 'Ouverture en chaîne coupée.');
+        return;
+      }
+      if (e.target.closest('[data-skip-spin]') || e.target.closest('[data-reel]')) {
         skipSpin?.();
         return;
       }
       if (e.target.closest('[data-open]')) {
-        if (!suppressClick) open();
+        if (!suppressClick && !busy && scene.dataset.phase === 'idle') runFrom();
         return;
       }
       if (e.target.closest('[data-skip]')) {
+        revealAll();
+        return;
+      }
+      if (e.target.closest('[data-summary]')) {
         showSummary();
         return;
       }
@@ -763,43 +1181,74 @@ export default {
         if (!busy) next();
         return;
       }
-      if (e.target.closest('[data-sell-one]')) {
+      const railBtn = e.target.closest('[data-rail]');
+      if (railBtn) {
+        openRailCard(Number(railBtn.dataset.rail));
+        return;
+      }
+      const sellOne = e.target.closest('[data-sell-one]');
+      if (sellOne) {
         if (busy) return;
         const owned = queue[index];
-        if (!sell([owned.uid])) return;
-        if (queue.length === 1) {
-          e.target.closest('[data-sell-one]').outerHTML = `<span class="btn btn--secondary btn--lg is-done" aria-disabled="true">${icon('check', { size: 18 })}Revendue ${eur(buybackOf(owned))}</span>`;
-          root.querySelector('.lock')?.remove();
-        } else next();
+        tapTwice(sellOne, {
+          armedHtml: `${icon('check', { size: 18 })}Confirmer : +${eur(buybackOf(owned))}`,
+          note: root.querySelector('[data-arm-note]'),
+          noteText: `Touche encore pour revendre pour ${eur(buybackOf(owned))}. Sans second toucher, rien n'est vendu.`,
+          onConfirm: sellCurrent,
+        });
+        return;
+      }
+      if (e.target.closest('[data-ship-one]')) {
+        if (!busy) shipCurrent();
         return;
       }
       const one = e.target.closest('[data-sell]');
       if (one) {
-        if (sell([one.dataset.sell])) {
-          root.innerHTML = summaryHtml(session, pack, order, lockUntil);
-          refreshCountdowns(root);
-        }
+        const position = [...root.querySelectorAll('[data-sell], [data-sell-all]')].indexOf(one);
+        tapTwice(one, {
+          armedHtml: `${icon('check', { size: 14 })}Confirmer : +${eur(buybackOf(ownedByUid(one.dataset.sell)))}`,
+          note: root.querySelector('[data-arm-note]'),
+          noteText: 'Touche encore pour confirmer la revente. Sans second toucher, rien n’est vendu.',
+          onConfirm() {
+            if (sell([one.dataset.sell])) afterSummarySale(position);
+          },
+        });
         return;
       }
-      if (e.target.closest('[data-sell-all]')) {
+      const all = e.target.closest('[data-sell-all]');
+      if (all) {
         const uids = session.map((o) => ownedByUid(o.uid)).filter((o) => o && o.status === 'coffre').map((o) => o.uid);
-        if (uids.length && sell(uids)) {
-          root.innerHTML = summaryHtml(session, pack, order, lockUntil);
-          refreshCountdowns(root);
-        }
+        if (!uids.length) return;
+        const amount = uids.reduce((s, id) => s + buybackOf(ownedByUid(id)), 0);
+        tapTwice(all, {
+          armedHtml: `${icon('check', { size: 18 })}Confirmer : tout revendre +${eur(amount)}`,
+          note: root.querySelector('[data-arm-note]'),
+          noteText: `Touche encore pour revendre ${uids.length} cartes pour ${eur(amount)}. Sans second toucher, rien n’est vendu.`,
+          onConfirm() {
+            if (sell(uids)) afterSummarySale(0);
+          },
+        });
       }
+    };
+
+    // Entrée ou Espace pendant la roulette la passe (hors d'un bouton, qui garde son propre rôle).
+    const onKey = (e) => {
+      if (scene.dataset.phase !== 'spin' || (e.key !== 'Enter' && e.key !== ' ')) return;
+      if (e.target.closest?.('button, a, input, select, textarea')) return;
+      e.preventDefault();
+      skipSpin?.();
     };
 
     // Fin de la garantie de prix : les montants de rachat affichés passent au tarif différé.
     const onLockEnd = () => {
+      disarmAll();
       if (root.querySelector('.summary')) {
-        root.innerHTML = summaryHtml(session, pack, order, lockUntil);
-        refreshCountdowns(root);
+        paintSummary();
         return;
       }
       root.querySelector('.opening .lock')?.remove();
       const btn = root.querySelector('[data-sell-one]');
-      if (btn) btn.innerHTML = `${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(queue[index]))}`;
+      if (btn && queue[index]?.status === 'coffre') btn.innerHTML = `${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(queue[index]))}`;
     };
 
     // Geste de déchirure : on glisse de gauche à droite le long du haut du pack.
@@ -809,8 +1258,8 @@ export default {
     /** Rapproche l'affichage de la position du doigt à chaque image : le geste reste souple même si les événements arrivent par à-coups. */
     const follow = () => {
       if (!drag) return;
-      const next = shown + (drag.p - shown) * 0.38;
-      setRip(Math.abs(drag.p - next) < 0.002 ? drag.p : next);
+      const k = shown + (drag.p - shown) * 0.38;
+      setRip(Math.abs(drag.p - k) < 0.002 ? drag.p : k);
       followRaf = requestAnimationFrame(follow);
     };
     const finishDrag = async (force) => {
@@ -824,7 +1273,7 @@ export default {
       setTimeout(() => (suppressClick = false), 80);
       if (d.p >= 0.6 || force) {
         await animateRip(shown, 1, 160);
-        open({ ripped: true });
+        runFrom({ ripped: true });
       } else await animateRip(shown, 0, 280);
     };
     const onDown = (e) => {
@@ -851,7 +1300,7 @@ export default {
       // Un petit cran sous le doigt tous les huitièmes de la déchirure.
       if (Math.floor(drag.p * 8) > drag.step) {
         drag.step = Math.floor(drag.p * 8);
-        buzz(5);
+        haptic(5);
         drag.live.notch();
       }
       if (drag.p >= 1) finishDrag(true);
@@ -871,12 +1320,18 @@ export default {
     packEl.addEventListener('pointercancel', onUp);
 
     root.addEventListener('click', onClick);
+    scene.addEventListener('keydown', onKey);
     root.addEventListener('countdown:end', onLockEnd);
     paintProgress();
-    if (motionOk() && !getState().settings.fast) prepareReel();
+    if (motionOk() && !getState().settings.fast) warm(0);
+    else hiOf(0);
+    // Le sachet reçoit le focus (Entrée l'ouvre) ; main.js donne le focus à la page juste après le montage.
+    const focusTimer = setTimeout(() => alive && scene.dataset.phase === 'idle' && focusEl(packEl), 0);
 
     return () => {
       alive = false;
+      run += 1;
+      clearTimeout(focusTimer);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(ripRaf);
       cancelAnimationFrame(followRaf);
@@ -884,7 +1339,10 @@ export default {
       window.removeEventListener('resize', onResize);
       drag?.live?.stop();
       untilt();
+      disarmAll();
+      scene.querySelectorAll('.rail__ghost').forEach((el) => el.remove());
       root.removeEventListener('click', onClick);
+      scene.removeEventListener('keydown', onKey);
       root.removeEventListener('countdown:end', onLockEnd);
     };
   },
