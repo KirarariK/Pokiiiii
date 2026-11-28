@@ -24,7 +24,7 @@ function mine(g, ctx) {
 const active = (g) => isActive(g);
 
 function giveawayCard(g) {
-  const ctx = giveawayContext(g);
+  const ctx = giveawayContext(g, Date.now(), { proof: false });
   const open = ctx.phase === 'active';
   const { pool } = ctx;
   const phaseBadge = open ? '' : `<span class="badge badge--info">${ctx.phase === 'drawn' ? 'Tiré' : 'Clos · tirage à venir'}</span>`;

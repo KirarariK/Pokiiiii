@@ -13,8 +13,9 @@ const proofCache = new Map();
 /**
  * @param {import('./data/giveaways.js').Giveaway} g
  * @param {number} [now]
+ * @param {{ proof?: boolean }} [opts]  `proof: false` : la liste n'a pas besoin du tirage entier (sauf pour dire ce que le joueur a gagné)
  */
-export function giveawayContext(g, now = Date.now()) {
+export function giveawayContext(g, now = Date.now(), { proof: wantProof = true } = {}) {
   const phase = giveawayPhase(g, now);
   const at = Math.min(now, g.end);
   const sim = simulatedEntries(g, at);
@@ -37,7 +38,7 @@ export function giveawayContext(g, now = Date.now()) {
   const odds = user && entry.tickets > 0 ? chances(entries, user.pseudo, Math.max(1, lots.length)) : null;
 
   let proof = null;
-  if (phase !== 'active') {
+  if (phase !== 'active' && (wantProof || entry.tickets > 0)) {
     const key = `${g.id}|${user?.pseudo}|${entry.tickets}|${lots.length}`;
     if (!proofCache.has(key)) {
       if (proofCache.size >= 12) proofCache.delete(proofCache.keys().next().value);

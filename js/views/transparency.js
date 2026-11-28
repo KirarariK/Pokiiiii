@@ -75,8 +75,8 @@ export default {
         <li><strong>Évolution</strong> : chance de réussite = cote misée ÷ cote visée × (1 − marge). La marge va de ${percent(edgeMin)} à ${percent(edgeMax)} selon l'écart visé ; le retour théorique de chaque cible est affiché avant de jouer.</li>
         <li><strong>Cashback</strong> : de ${pct(BADGES[0].cashback * 100)} à ${pct(BADGES[BADGES.length - 1].cashback * 100)} de la marge du site sur tes mises, selon ton badge. La roue qui permet de le multiplier a une moyenne de ×1 : elle ne te fait ni gagner ni perdre sur la durée.</li>
         <li><strong>Bonus</strong> : crédités tout de suite, tenus à part tant que tu n'as pas misé ${RULES.bonus.wagering} fois leur montant en packs. ${bonusWeightNote()} Un bonus ne bloque jamais le reste de ton solde.</li>
-        <li><strong>Giveaways</strong> : financés par ${pct(fund * 100)} du prix de chaque pack événement vendu ; les lots se débloquent au fil des ventes et seuls les lots débloqués sont tirés au sort.</li>
-        <li><strong>Classement</strong> : les dix premiers se partagent ${pct(RULES.leaderboardShare * 100)} de la marge du mois. Seuls les achats de packs donnent des points.</li>
+        <li><strong>Giveaways</strong> : financés par ${pct(fund * 100)} du prix de chaque pack événement vendu ; les lots se débloquent au fil des ventes et seuls les lots débloqués sont tirés au sort. Un ticket gratuit par compte, sans achat, pèse autant qu'un ticket de pack. Le tirage est vérifiable : empreinte de la graine publiée à l'ouverture, liste des tickets figée à la clôture avec sa racine, gagnants désignés par HMAC-SHA256, un seul lot par joueur, recalcul dans le navigateur sur la page de chaque giveaway.</li>
+        <li><strong>Classement</strong> : par défaut sur la collection (espèces différentes, cartes rares), sans tenir compte de la cote des cartes ; tu n'y apparais que si tu le choisis. Le classement de dépense (1 € de packs = 1 point) et sa dotation (${pct(RULES.leaderboardShare * 100)} de la marge du mois, aux dix premiers) ne sont montrés qu'aux joueurs qui ont choisi d'apparaître.</li>
         <li><strong>Livraison</strong> : forfait par envoi, plus ${pct(RULES.shippingInsurance.rate * 100)} d'envoi en valeur déclarée sur la cote expédiée au-delà de ${eur(RULES.shippingInsurance.from)}. La perte et la casse restent à la charge du vendeur jusqu'à la remise.</li>
       </ul>
     </section>
@@ -99,7 +99,7 @@ export default {
         <li><strong>Aucun paiement</strong> : le solde est fait de crédits fictifs, et aucun retrait n'est possible.</li>
         <li><strong>Un coffre d'exemple</strong> : l'inventaire est un stock de démonstration, tenu dans ton navigateur. Il n'est pas partagé entre appareils.</li>
         <li><strong>Aucune expédition</strong> : les demandes de livraison restent locales.</li>
-        <li><strong>Aucune communauté réelle</strong> : classement et dotation du mois, dernières ouvertures, ventes et participants aux giveaways (donc les lots débloqués) sont générés.</li>
+        <li><strong>Aucune communauté réelle</strong> : classements et dotation du mois, dernières ouvertures, ventes et participants aux giveaways (donc les lots débloqués et les gagnants) sont générés. Seule la procédure de tirage des giveaways est réelle et se recalcule.</li>
         <li><strong>Aucun serveur</strong> : compte, tirages et graines vivent dans ton navigateur. La graine « serveur » y est donc lisible.</li>
       </ul>
     </section>

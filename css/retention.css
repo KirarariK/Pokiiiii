@@ -111,3 +111,15 @@
 @media (prefers-reduced-motion: reduce) {
   .xpbar__fill, .quest, .ideas__list li { transition: none; }
 }
+
+/* Gagnants : le lot passe sous le pseudo quand la place manque, au lieu de renvoyer à la ligne au hasard. */
+.winners li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 2px; }
+.winners__who { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .winners li { grid-template-columns: 30px minmax(0, 1fr); }
+  .winners li > .muted { grid-column: 2; }
+}
+
+/* Lignes « libellé : valeur » du bilan et du profil : la valeur ne se casse jamais en trois lignes, le libellé passe devant. */
+[data-bilan] .kv > div, [data-week] .kv > div { flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+[data-bilan] .kv dd, [data-week] .kv dd { white-space: nowrap; margin-left: auto; }

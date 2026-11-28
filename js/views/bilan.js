@@ -28,16 +28,21 @@ const tone = (cents) => (cents > 0 ? 'pos' : cents < 0 ? 'neg' : '');
 function verdict(b) {
   if (!b.draws) return '';
   if (b.draws < 5) return `Avec ${plural(b.draws, 'tirage', 'tirages')}, l'écart ne dit rien : le hasard pèse bien plus que la théorie. Compare à nouveau quand tu en auras une vingtaine.`;
-  const z = Math.abs(b.z).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
-  const side = b.z >= 0 ? 'au-dessus' : 'en dessous';
-  if (b.draws < 20) return `Tes cotes tirées sont ${z} écart-type ${side} de l'attendu. Sur ${plural(b.draws, 'tirage', 'tirages')} c'est le hasard qui parle : la comparaison n'est fiable qu'à partir d'une vingtaine.`;
+  const az = Math.abs(b.z);
+  const z = az.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  const unit = az >= 2 ? 'écarts-types' : 'écart-type';
+  // Sous 0,05 écart-type, l'écart est nul à l'affichage : on le dit simplement.
+  const where = az < 0.05 ? "pile dans la moyenne attendue" : `${z} ${unit} ${b.z >= 0 ? 'au-dessus' : 'en dessous'} de l'attendu`;
+  if (b.draws < 20) return `Tes cotes tirées sont ${where}. Sur ${plural(b.draws, 'tirage', 'tirages')} c'est le hasard qui parle : la comparaison n'est fiable qu'à partir d'une vingtaine.`;
   const share = pct(b.tail * 100);
   const how = Math.abs(b.z) < 1 ? 'Un écart ordinaire, celui que le hasard donne le plus souvent.' : Math.abs(b.z) < 2 ? 'Un écart inhabituel, mais qui arrive.' : 'Un écart rare.';
   const meaning =
-    b.z >= 0
+    az < 0.05
+      ? ''
+      : b.z >= 0
       ? 'Un écart positif, c\'est de la chance : elle ne se répète pas, et sur la durée la marge du site se referme.'
       : 'Un écart négatif, c\'est de la malchance : elle ne se « rattrape » pas. Chaque tirage est indépendant, le prochain ne sait rien des précédents.';
-  return `${how} Tes cotes tirées sont ${z} écart-type ${side} de l'attendu : environ ${share} des joueurs s'écartent au moins autant, dans un sens ou dans l'autre (approximation). ${meaning}`;
+  return `${how} Tes cotes tirées sont ${where} : environ ${share} des joueurs s'écartent au moins autant, dans un sens ou dans l'autre (approximation). ${meaning}`;
 }
 
 /** Courbe en escalier du net de caisse (reventes reçues − packs payés), en SVG. Pas de script, pas de bibliothèque. */
