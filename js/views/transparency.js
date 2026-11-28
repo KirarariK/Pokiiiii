@@ -10,6 +10,7 @@ import { PACKS } from '../data/packs.js';
 import { dateFr, esc, eur, num, pct, pctFine } from '../format.js';
 import { icon } from '../icons.js';
 import { note, pageHead } from '../ui/blocks.js';
+import { changelogPanel } from '../ui/changelog-view.js';
 
 const percent = (x) => `${Math.round(x * 100)} %`;
 
@@ -30,6 +31,38 @@ function packRows() {
   }).join('');
 }
 
+/**
+ * Engagements du site, chacun avec la façon de le vérifier. Ce sont des choix de conception de cette démonstration :
+ * ils ne remplacent ni un agrément ni un audit (voir « Avant l'ouverture au public »).
+ */
+const PLEDGES = [
+  ['eye', 'Aucune probabilité cachée', "La page de chaque pack publie sa table complète : chaque carte, sa cote, ses exemplaires et sa probabilité exacte. Aucune carte ne peut sortir sans y figurer.", [['Une table de pack', '#/packs/rosee'], ['Les racines des tables', '#/equite']]],
+  ['dices', 'Aucune « presque-victoire » fabriquée', "La roulette ne décide de rien : le ticket est tiré à l'achat et la bande de cartes qui défile est tirée avec les probabilités du pack, sans gros lot glissé près du repère.", [['Le reçu d\'un tirage', '#/equite'], ['Comment une carte est tirée', '#/transparence']]],
+  ['hourglass', 'Aucune pression à l\'achat', "Pas de compte à rebours d'offre, pas de stock « presque épuisé » fabriqué, pas de série à ne pas casser. Le seul délai du site est celui du rachat : une règle affichée, la même pour tous, qui ne dépend ni de ton comportement ni du moment.", [['Règle de rachat', '#/regles']]],
+  ['users', 'Aucun faux gagnant présenté comme réel', "Classement, dernières ouvertures, participants et gagnants des giveaways sont générés pour la démonstration, et toujours étiquetés comme tels (« Simulé », « Joueurs fictifs », « Gagnants fictifs »).", [['Giveaways', '#/giveaways'], ['Classement', '#/classement']]],
+  ['percent', 'Tout chiffre affiché est calculé', "Retours, probabilités et pourcentages se recalculent sur le coffre à chaque changement : aucun n'est écrit à la main. Modifie le stock dans l'espace admin, ils bougent.", [['Ce que vaut un pack', '#/transparence']]],
+  ['history', 'Aucun retour modifié en silence', "Chaque changement de retour, de rachat, de marge ou de barème est daté dans un registre public, et un contrôle automatique empêche d'en modifier un sans l'y inscrire.", [['Historique des règles', '#/transparence?historique=1']]],
+  ['shield', 'Une limite ne se desserre pas sur un coup de tête', "Une limite se resserre tout de suite et ne se relève qu'après 48 heures. Pause et exclusion ne se lèvent pas avant leur terme, même en effaçant le compte.", [['Limites, pause et exclusion', '#/parametres']]],
+  ['scan-face', 'Un tirage se vérifie sans nous croire', "Chaque tirage a son reçu et se recalcule avec n'importe quel outil HMAC-SHA256 ; un script Node indépendant du site refait tous les contrôles.", [['Spécification et exemple', '#/equite?spec=1']]],
+];
+
+function pledgesPanel() {
+  return `<section class="panel panel--pad" id="engagements" aria-labelledby="engagements-title">
+    <div class="section__head"><h2 id="engagements-title" tabindex="-1">${icon('badge-check', { size: 22 })}<span>Nos engagements, et comment les vérifier</span></h2></div>
+    <p class="muted">Ce ne sont pas des promesses de marque : chacun est un choix de conception de cette démonstration, avec l'endroit où le contrôler.</p>
+    <div class="pledges">
+      ${PLEDGES.map(
+        ([name, title, text, links]) => `<article class="pledge">
+          <h3>${icon(name, { size: 18 })}<span>${title}</span></h3>
+          <p>${text}</p>
+          <p class="small muted">Pour vérifier : ${links.map(([label, href]) => `<a href="${href}">${label}</a>`).join(' · ')}</p>
+        </article>`,
+      ).join('')}
+    </div>
+    ${note("Ce que la démonstration ne garantit pas : il n'y a pas de serveur, donc aucune garantie n'est opposable. La supériorité visée est celle de la conception ; la page Équité prouvable dit précisément ce qui est prouvé et ce qui ne l'est pas.", 'warn')}
+  </section>`;
+}
+
 const TODO = [
   ['landmark', 'Société', 'Immatriculation, mentions légales, CGV et CGU rédigées par un juriste.'],
   ['scale', 'Modèle à refondre', "En France, payer pour un tirage dont le lot se revend contre de l'argent est un jeu d'argent, interdit hors des opérateurs autorisés, et aucun agrément n'existe pour ce type de jeu. Le modèle montré ici ne peut donc pas ouvrir tel quel : il doit être refondu, puis validé par un avocat."],
@@ -37,7 +70,7 @@ const TODO = [
   ['credit-card', 'Paiement', "Aucun solde retirable tenu par le site : cela relève d'un établissement agréé. Prestataire de paiement informé du modèle réel, lutte contre la fraude et les impayés."],
   ['scan-face', 'Identité et majorité', "Vérification de l'âge et de l'identité avant le premier paiement, pas au moment d'un retrait."],
   ['vault', 'Stock et logistique', "Inventaire tenu côté serveur et partagé par tous les joueurs, coffre assuré, expédition suivie, gestion des retours."],
-  ['shield', 'Protection des joueurs', 'Limites de dépenses, rappels de session, pauses et auto-exclusion appliqués côté serveur.'],
+  ['shield', 'Protection des joueurs', "Limites de dépenses et de recharge, rappels de session, pauses et exclusion volontaire existent dans cette démonstration, mais dans ton navigateur : il faudra les appliquer côté serveur."],
   ['lock', 'Données personnelles', 'Registre des traitements, politique de confidentialité, bandeau cookies conforme.'],
 ];
 
@@ -55,7 +88,7 @@ export default {
     const refund = refundRange();
     const refundLater = refundRange(RULES.buybackLaterRate);
     return `
-    ${pageHead({ icon: 'scale', title: 'Transparence et jeu responsable' })}
+    ${pageHead({ icon: 'scale', title: 'Transparence et jeu responsable', lead: 'Ce que vaut un pack, ce que le site s\'engage à ne pas faire, et comment le vérifier. Les <a href="#/regles">règles du jeu</a> tiennent en une page.' })}
 
     <section class="panel panel--pad">
       <div class="section__head"><h2>${icon('percent', { size: 22 })}<span>Ce que vaut un pack en moyenne</span></h2></div>
@@ -68,6 +101,10 @@ export default {
       <p class="small muted">« Cote ≥ prix » : part des tirages où la cote de la carte atteint le prix du pack. « Rachat ≥ prix » : part des tirages où le rachat immédiat (cote × ${percent(RULES.buybackRate)}, arrondi au centime) rend au moins le prix du pack${refund ? `, soit ${rangeText(refund)} selon le pack` : ''} : c'est la vraie chance de récupérer sa mise en revendant${refundLater ? `. Après ${minutes} minutes, au tarif de ${percent(RULES.buybackLaterRate)}, elle tombe à ${rangeText(refundLater)}` : ''}. Le délai court depuis l'achat, pas depuis la révélation de la carte. Cotes indicatives relevées entre le ${dateFr(new Date(`${PRICES_OLDEST}T12:00:00`).getTime())} et le ${dateFr(new Date(`${PRICES_DATE}T12:00:00`).getTime())} (Cardmarket, via pokemontcg.io) et abaissées par prudence (voir la FAQ) : un prix observé entre vendeurs tiers, qui ne distingue ni l'état ni la langue de l'exemplaire.</p>
       ${note("Une moyenne ne dit rien d'un tirage isolé : la plupart des cartes sortent dans les premiers paliers, et les gros lots sont rares. Ne compte jamais sur un pack pour te refaire.", 'warn')}
     </section>
+
+    ${pledgesPanel()}
+
+    ${changelogPanel()}
 
     <section class="panel panel--pad prose">
       <h2>${icon('chevrons-up', { size: 22 })}Les autres jeux et avantages</h2>
@@ -116,9 +153,16 @@ export default {
       <ul>
         <li>Le site est <strong>réservé aux personnes de ${RULES.minAge} ans ou plus</strong>.</li>
         <li>Ouvrir un pack n'est pas un placement : sur la durée, tous les jeux du site rendent moins que ce qu'on y met.</li>
-        <li>Dans les <a href="#/parametres">paramètres</a> : limite de dépenses quotidienne, rappel de session, pause du compte.</li>
+        <li>Dans les <a href="#/parametres">paramètres</a> : limites de dépenses (par jour, sur 7 et sur 30 jours), limite de recharge, bilan de ton activité, rappel de session, pause et exclusion volontaire (de 30 jours à 12 mois).</li>
+        <li>Les <a href="#/regles">règles du jeu</a> sont détaillées en une page.</li>
         <li>Si le jeu devient un problème pour toi ou un proche : <strong>Joueurs Info Service, 09 74 75 13 13</strong> (appel non surtaxé).</li>
       </ul>
     </section>`;
+  },
+  mount(root, { query }) {
+    // Arrivée depuis un lien « Historique des règles » : la page s'ouvre sur le registre.
+    if (query.historique) requestAnimationFrame(() => document.getElementById('historique-title')?.scrollIntoView({ block: 'start' }));
+    if (query.engagements) requestAnimationFrame(() => document.getElementById('engagements-title')?.scrollIntoView({ block: 'start' }));
+    return null;
   },
 };

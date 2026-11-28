@@ -13,7 +13,7 @@ import { RULES } from './config.js';
 import { CARDS as RAW, SETS } from './data/cards.js';
 import { nameFr } from './data/names-fr.js';
 import { PACKS } from './data/packs.js';
-import { TICKETS, sha256Hex } from './fair.js';
+import { TICKETS, attachTableRoot } from './fair.js';
 import { seeded } from './rng.js';
 import { drawableQty, extraCards, priceOverride, qtyOf, stockVersion } from './stock.js';
 
@@ -241,9 +241,9 @@ function buildTable(pack) {
     const message = ret > pack.target ? 'Les cartes au coffre sont trop cotées pour le prix de ce pack : ajoute des cartes dans les petits paliers.' : 'Il manque de grosses cartes au coffre pour atteindre le retour annoncé.';
     return fail('calibrage', message);
   }
-  // Empreinte de la table : cartes, cotes et plages de tickets. La version affichée en est le début.
-  const digest = sha256Hex(drops.map((d) => `${d.card.id}:${d.card.value}:${d.from}-${d.to}`).join('|'));
-  return { ok: true, reason: '', message: '', tiers: view(), drops, ev: mean, version: digest.slice(0, 12), digest };
+  // Racine de la table (arbre de Merkle des cartes, cotes et plages de tickets, voir js/fair.js) : `digest` en
+  // entier, `version` en début. Calculée à la première lecture, pas à chaque recalcul de la table.
+  return attachTableRoot({ ok: true, reason: '', message: '', tiers: view(), drops, ev: mean });
 }
 
 const tables = new Map();

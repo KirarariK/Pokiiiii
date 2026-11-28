@@ -6,6 +6,7 @@ import { getState, isLoggedIn, logout, resetDemo, subscribe } from './store.js';
 import { applyTheme, currentTheme, openThemeChooser, savedTheme } from './theme.js';
 import { initAnnouncer } from './ui/announce.js';
 import { refreshCountdowns, startCountdowns } from './ui/countdown.js';
+import { startChangelogNotice } from './ui/changelog-view.js';
 import { enhanceTabs, initEnhancements } from './ui/enhance.js';
 import { afterPops, isHistoryTraversal } from './ui/history-layer.js';
 import { closeModal, confirmDialog, toast } from './ui/modal.js';
@@ -33,6 +34,8 @@ import settings from './views/settings.js';
 import auth from './views/auth.js';
 import cards from './views/cards.js';
 import fairness from './views/fairness.js';
+import tirage from './views/tirage.js';
+import regles from './views/regles.js';
 import admin from './views/admin.js';
 import faq from './views/faq.js';
 import transparency from './views/transparency.js';
@@ -62,6 +65,8 @@ const ROUTES = [
   ['/parametres', settings],
   ['/connexion', auth],
   ['/equite', fairness],
+  ['/equite/tirage/:nonce', tirage],
+  ['/regles', regles],
   ['/admin', admin],
   ['/admin/:tab', admin],
   ['/faq', faq],
@@ -418,6 +423,7 @@ function boot() {
   });
   startCountdowns();
   startRealityCheck();
+  startChangelogNotice();
   render();
 
   // Première visite sur cet appareil : on propose le choix du thème, une seule fois.

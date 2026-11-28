@@ -6,11 +6,12 @@
 // serveur (en particulier la graine serveur, qui ne doit jamais être lisible).
 
 import { RULES, STORAGE_KEY } from './config.js';
+import { eur } from './format.js';
 import { cardById, packEdge, packTable, resolveTicket, stockCard } from './catalog.js';
 import { progress } from './data/badges.js';
 import { listGiveaways } from './data/giveaways.js';
 import { PACKS, RARITIES, packBySlug, rarityByValue } from './data/packs.js';
-import { TICKETS, isValidClientSeed, newClientSeed, newServerSeed, sha256Hex, ticketFor } from './fair.js';
+import { TICKETS, isValidClientSeed, newClientSeed, newServerSeed, parseProof, sha256Hex, tableProof, ticketFor } from './fair.js';
 import { uid } from './rng.js';
 import { adjustStock, drawableQty, priceOverride } from './stock.js';
 
@@ -56,6 +57,114 @@ function cleanOwnedCards(list) {
   );
 }
 
+/* === Confiance : reçus de tirage et preuves de table (lot « confiance ») ============================== */
+
+/** Nombre de tirages gardés dans le journal : au-delà, le plus ancien sort (et ne pourra plus être revérifié). */
+export const ROLL_CAPACITY = MAX_ROLLS;
+
+/**
+ * Tirage d'un état relu : les champs ajoutés pour les preuves (cote, chemin de preuve, contrôle enregistré) sont
+ * écartés s'ils n'ont pas la forme attendue. Un tirage plus ancien, sans eux, reste lisible (sans preuve d'inclusion).
+ */
+function cleanRoll(roll) {
+  const o = roll.outcome;
+  if (o && typeof o === 'object') {
+    if ('value' in o && !(Number.isInteger(o.value) && o.value >= 0)) delete o.value;
+    if ('proof' in o && (typeof o.proof !== 'string' || parseProof(o.proof) === null)) delete o.proof;
+  }
+  const c = roll.check;
+  if (c !== undefined && !(c && typeof c === 'object' && Number.isFinite(c.at) && typeof c.ok === 'boolean')) delete roll.check;
+  return roll;
+}
+
+/** Racine actuelle de la table du pack si elle diffère de celle que la page a montrée, sinon ''. */
+function lockedRoot(pack, expectedRoot) {
+  if (typeof expectedRoot !== 'string' || expectedRoot.length < 12) return '';
+  const { digest } = packTable(pack);
+  return digest.startsWith(expectedRoot.toLowerCase()) ? '' : digest;
+}
+
+/* === fin du bloc confiance ================================================================== */
+
+/* === Confiance : garde-fous étendus, état (lot « confiance ») ========================================
+ * Limites de dépenses par jour, sur 7 jours et sur 30 jours, limite de recharge sur 30 jours, exclusion
+ * longue et activité des 30 derniers jours. Toujours additif : un ancien état, ou un état abîmé, retombe sur
+ * des valeurs par défaut sans perdre ce qui protège le joueur (voir salvageLimits).
+ */
+
+/** Limites : fenêtre en jours (glissante, aujourd'hui compris) et grandeur comptée. `daily` suit le jour civil (state.day). */
+export const LIMIT_KINDS = {
+  daily: { days: 1, what: 'spent' },
+  weekly: { days: 7, what: 'spent' },
+  monthly: { days: 30, what: 'spent' },
+  deposit: { days: 30, what: 'deposited' },
+};
+/** Jours d'activité gardés (le bilan va jusqu'à 30 jours). */
+const LEDGER_DAYS = 45;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Clé de jour (heure locale) d'il y a `n` jours. */
+function daysAgoKey(n, now = Date.now()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() - n);
+  return dayKey(d.getTime());
+}
+
+const emptyLimits = () => ({ daily: null, weekly: null, monthly: null, deposit: null, pauseUntil: 0, pending: null, pend: {}, exclusion: null });
+
+/** Montant de limite relu : null, ou des centimes entiers ≥ 0 ; undefined si la valeur est inutilisable. */
+const cleanCents = (x) => (x === null ? null : Number.isFinite(x) && x >= 0 ? Math.round(x) : undefined);
+
+/** Garde-fous d'un état relu : chaque champ est validé, ce qui est illisible retombe sur « aucune limite » (jamais sur une valeur exotique). */
+function cleanLimits(raw) {
+  const out = emptyLimits();
+  if (!raw || typeof raw !== 'object') return out;
+  for (const kind of Object.keys(LIMIT_KINDS)) {
+    const v = cleanCents(raw[kind]);
+    if (v !== undefined) out[kind] = v;
+  }
+  if (Number.isFinite(raw.pauseUntil) && raw.pauseUntil > 0) out.pauseUntil = raw.pauseUntil;
+  const p = raw.pending;
+  if (p && typeof p === 'object' && Number.isFinite(p.from) && cleanCents(p.daily) !== undefined) out.pending = { daily: cleanCents(p.daily), from: p.from };
+  if (raw.pend && typeof raw.pend === 'object') {
+    for (const kind of ['weekly', 'monthly', 'deposit']) {
+      const q = raw.pend[kind];
+      if (q && typeof q === 'object' && Number.isFinite(q.from) && cleanCents(q.value) !== undefined) out.pend[kind] = { value: cleanCents(q.value), from: q.from };
+    }
+  }
+  const e = raw.exclusion;
+  if (e && typeof e === 'object' && Number.isFinite(e.until) && e.until > 0 && Number.isFinite(e.resume) && e.resume >= 0) out.exclusion = { until: e.until, resume: e.resume };
+  return out;
+}
+
+/** Activité par jour d'un état relu : { days: { 'AAAA-MM-JJ': { spent, deposited, received } } }, bornée dans le temps. */
+function cleanActivity(raw) {
+  const days = {};
+  const src = raw && typeof raw === 'object' && raw.days && typeof raw.days === 'object' ? raw.days : {};
+  const oldest = daysAgoKey(LEDGER_DAYS);
+  const newest = dayKey(Date.now() + 86_400_000);
+  const cents = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
+  for (const [key, v] of Object.entries(src)) {
+    if (!DAY_RE.test(key) || key < oldest || key > newest || !v || typeof v !== 'object') continue;
+    days[key] = { spent: cents(v.spent), deposited: cents(v.deposited), received: cents(v.received) };
+  }
+  return { days };
+}
+
+/** Activité reconstruite une fois depuis le journal des mouvements, pour un état enregistré avant le registre d'activité. */
+function rebuildActivity(tx) {
+  const days = {};
+  const field = { achat: 'spent', depot: 'deposited', rachat: 'received' };
+  for (const t of Array.isArray(tx) ? tx : []) {
+    if (!t || typeof t !== 'object' || !field[t.type] || !Number.isFinite(t.at) || !Number.isFinite(t.amount)) continue;
+    const key = dayKey(t.at);
+    (days[key] ||= { spent: 0, deposited: 0, received: 0 })[field[t.type]] += Math.abs(t.amount);
+  }
+  return cleanActivity({ days });
+}
+
+/* === fin du bloc garde-fous (état) ============================================================ */
+
 function fresh() {
   return {
     v: VERSION,
@@ -81,8 +190,10 @@ function fresh() {
     /** Dépense en packs du jour (heure locale), pour la limite quotidienne. */
     day: { key: dayKey(), spent: 0 },
     giveaways: {}, // { [id]: { joined, followed, tickets, period } }
-    /** pending : relèvement ou retrait de limite demandé, qui ne prend effet qu'à l'échéance `from`. */
-    limits: { daily: null, pauseUntil: 0, pending: null },
+    /** pending : relèvement ou retrait de la limite quotidienne demandé, qui ne prend effet qu'à l'échéance `from` (limits.pend : les autres limites). */
+    limits: emptyLimits(),
+    /** Dépenses, recharges et reventes par jour sur les 45 derniers jours : bilan 7 et 30 jours, limites glissantes. */
+    activity: { days: {} },
     /**
      * instant : le joueur a déjà accepté l'ouverture immédiate, on n'affiche plus la confirmation d'achat.
      * chain : ouverture en chaîne dès 5 packs (les cartes banales défilent seules) ; haptics : vibrations à la révélation.
@@ -93,16 +204,49 @@ function fresh() {
   };
 }
 
-/** Garde-fous (limite, pause) d'un état illisible ou d'un ancien schéma : ils ne se perdent pas avec le reste. */
+/**
+ * Objet d'une clé de premier niveau dans un texte JSON peut-être tronqué : on lit le bloc `"clé":{…}` à accolades
+ * équilibrées (en sautant les chaînes). Un stockage coupé en cours d'écriture ne fait ainsi pas perdre les garde-fous.
+ */
+function extractObject(raw, key) {
+  const start = raw.indexOf(`"${key}":{`);
+  if (start < 0) return null;
+  const open = start + key.length + 3;
+  let depth = 0;
+  let inString = false;
+  for (let i = open; i < raw.length; i++) {
+    const c = raw[i];
+    if (inString) {
+      if (c === '\\') i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) {
+      try {
+        return JSON.parse(raw.slice(open, i + 1));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Garde-fous (limites, pause, exclusion) et activité d'un état illisible ou d'un ancien schéma : ils ne se perdent pas avec le reste. */
 function salvageLimits(raw) {
   const out = fresh();
   try {
-    const l = JSON.parse(raw)?.limits;
-    if (l && typeof l === 'object') {
-      if (l.daily === null || (Number.isFinite(l.daily) && l.daily >= 0)) out.limits.daily = l.daily;
-      if (Number.isFinite(l.pauseUntil) && l.pauseUntil > 0) out.limits.pauseUntil = l.pauseUntil;
-      if (l.pending && Number.isFinite(l.pending.from) && (l.pending.daily === null || Number.isFinite(l.pending.daily))) out.limits.pending = { daily: l.pending.daily, from: l.pending.from };
+    let old;
+    try {
+      old = JSON.parse(raw);
+    } catch {
+      // Texte tronqué ou abîmé : on récupère les blocs qui restent lisibles.
+      old = typeof raw === 'string' ? { limits: extractObject(raw, 'limits'), activity: extractObject(raw, 'activity'), day: extractObject(raw, 'day') } : null;
     }
+    out.limits = cleanLimits(old?.limits);
+    out.activity = cleanActivity(old?.activity);
+    const d = old?.day;
+    if (d && typeof d.key === 'string' && DAY_RE.test(d.key) && Number.isFinite(d.spent) && d.spent >= 0) out.day = { key: d.key, spent: Math.round(d.spent) };
   } catch {
     // Rien de récupérable.
   }
@@ -126,7 +270,8 @@ function load() {
       cashback: { ...base.cashback, ...data.cashback },
       totals: { ...base.totals, ...data.totals },
       day: { ...base.day, ...data.day },
-      limits: { ...base.limits, ...data.limits },
+      limits: cleanLimits(data.limits),
+      activity: data.activity == null ? rebuildActivity(data.tx) : cleanActivity(data.activity),
       settings: { ...base.settings, ...data.settings },
     };
     merged.cards = cleanOwnedCards(merged.cards);
@@ -134,10 +279,11 @@ function load() {
     for (const key of ['chain', 'haptics']) if (typeof merged.settings[key] !== 'boolean') merged.settings[key] = base.settings[key];
     const objects = (list) => list.filter((x) => x && typeof x === 'object');
     merged.tx = objects(merged.tx);
-    merged.rolls = objects(merged.rolls);
+    merged.rolls = objects(merged.rolls).map(cleanRoll);
     merged.shipments = objects(merged.shipments).filter((s) => s.address && typeof s.address === 'object');
     if (merged.user != null && (typeof merged.user !== 'object' || typeof merged.user.pseudo !== 'string')) merged.user = null;
     merged.pending = merged.pending.filter((u) => typeof u === 'string' && UID_RE.test(u));
+    if (!DAY_RE.test(String(merged.day.key)) || !Number.isFinite(merged.day.spent) || merged.day.spent < 0) merged.day = base.day;
     if (!merged.fair.next?.serverSeed) merged.fair = { ...merged.fair, next: seedPair() };
     if (data.totals?.bought == null) {
       // État enregistré avant les compteurs durables : on les reconstruit une fois depuis le journal.
@@ -430,10 +576,12 @@ function logRoll(roll, label, outcome) {
   if (state.rolls.length > MAX_ROLLS) state.rolls.length = MAX_ROLLS;
 }
 
-const paused = () => state.limits.pauseUntil > Date.now();
+/** Pause ou exclusion volontaire en cours (ou exclusion terminée dont la reprise n'est pas encore effective). */
+const paused = () => state.limits.pauseUntil > Date.now() || exclusionBlocks();
 
 /** Applique un relèvement de limite arrivé à échéance. */
 function settleLimits(now = Date.now()) {
+  settleMoreLimits(now);
   const p = state.limits.pending;
   if (!p || now < p.from) return;
   state.limits.daily = p.daily;
@@ -479,8 +627,9 @@ export function resetDemo() {
   // Les cartes encore au coffre au nom du joueur redeviennent disponibles.
   state.cards.filter((c) => c.status === 'coffre').forEach((c) => adjustStock(c.cardId, 1));
   // Les garde-fous survivent : une pause ou une limite ne se lève pas en effaçant le compte.
-  const { limits, day } = state;
-  state = { ...fresh(), limits, day };
+  // L'activité aussi : sans elle, effacer le compte remettrait à zéro les limites sur 7 et 30 jours.
+  const { limits, day, activity } = state;
+  state = { ...fresh(), limits, day, activity };
   commit();
 }
 
@@ -494,10 +643,13 @@ export function deposit(cents) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour recharger ton solde.');
   if (!Number.isInteger(cents) || cents < RULES.topupMin || cents > RULES.topupMax) return fail('amount', `Une recharge va de ${RULES.topupMin / 100} € à ${RULES.topupMax / 100} €.`);
   if (paused()) return fail('pause', 'Ton compte est en pause : les recharges sont suspendues.');
+  const depositBreach = depositLimitMessage(cents);
+  if (depositBreach) return fail('limit', depositBreach);
   const first = isFirstDeposit();
   state.totals.deposits += 1;
   state.balance += cents;
   addTx('depot', cents, 'Recharge (crédit fictif)');
+  noteActivity('deposited', cents);
   let bonus = 0;
   if (first) {
     bonus = Math.min(RULES.bonus.firstDepositMax, Math.round(cents * RULES.bonus.firstDepositRate));
@@ -512,8 +664,10 @@ export function deposit(cents) {
 /**
  * Achète et tire `qty` packs. Les cartes rejoignent le coffre tout de suite ;
  * elles restent « à révéler » tant que l'animation d'ouverture n'a pas eu lieu.
+ * @param {string} [expectedRoot]  racine (ou début de racine, 12 caractères au moins) de la table que la page a montrée :
+ *   si la table a changé depuis, l'achat est refusé (code « table ») et rien n'est tiré.
  */
-export function buyPacks(slug, qty) {
+export function buyPacks(slug, qty, expectedRoot = null) {
   const pack = packBySlug(slug);
   if (!pack) return fail('pack', 'Pack introuvable.');
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour acheter un pack.');
@@ -525,10 +679,14 @@ export function buyPacks(slug, qty) {
   // Les lots des giveaways en cours sont mis de côté avant tout tirage.
   listGiveaways(now);
   const total = pack.price * qty;
-  if (state.limits.daily != null && spentToday(now) + total > state.limits.daily) return fail('limit', 'Cet achat dépasserait ta limite de dépenses quotidienne.');
+  const spendBreach = spendLimitMessage(total, now);
+  if (spendBreach) return fail('limit', spendBreach);
   if (state.balance < total) return fail('balance', 'Solde insuffisant.');
 
   if (!packTable(pack).ok) return fail('stock', "Ce pack est en rupture : le coffre ne permet plus de le composer.");
+  // Verrou de table : si la page a montré une racine (ou sa version courte), le premier tirage se fait sur cette table-là ou pas du tout.
+  const shownRoot = lockedRoot(pack, expectedRoot);
+  if (shownRoot) return { ...fail('table', "La table de ce pack a changé depuis que tu l'as vue. Elle est mise à jour : relis-la, puis relance l'achat."), root: shownRoot };
 
   // Chaque carte gagnée quitte le coffre aussitôt : la table du tirage suivant en tient compte.
   // Si le coffre ne suit plus en cours de route, la commande s'arrête au dernier pack tiré.
@@ -541,7 +699,8 @@ export function buyPacks(slug, qty) {
     const drop = resolveTicket(pack, roll.ticket);
     adjustStock(drop.card.id, -1);
     pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, rarity: drop.rarity, value: drop.card.value, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
-    logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to });
+    // Cote et chemin de preuve : avec eux, n'importe qui recalcule la racine de la table de ce tirage (voir js/fair.js).
+    logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
   }
   const bought = pulls.length;
   const paid = pack.price * bought;
@@ -562,6 +721,7 @@ export function buyPacks(slug, qty) {
   state.totals.bought += paid;
   if (state.day.key !== dayKey(now)) state.day = { key: dayKey(now), spent: 0 };
   state.day.spent += paid;
+  noteActivity('spent', paid, now);
   addPoints(paid);
   recordWager(paid, edge, true, bonusPaid);
   settleBonus();
@@ -608,6 +768,7 @@ export function sellCards(uids) {
   }
   state.balance += total;
   state.totals.sold += total;
+  noteActivity('received', total, now);
   state.bonus.balance += toBonus;
   state.pending = state.pending.filter((id) => !uids.includes(id));
   settleBonus();
@@ -784,6 +945,29 @@ export function rotateSeeds(clientSeed) {
 /** Graine serveur révélée correspondant à une empreinte, si elle a été renouvelée depuis. */
 export const revealedSeed = (hash) => state.fair.archive.find((a) => a.serverHash === hash)?.serverSeed || null;
 
+/* === Confiance : reçu d'un tirage (début) ============================================================ */
+
+/**
+ * Tirage désigné par l'adresse d'un reçu : numéro du tirage et début de l'empreinte de sa graine serveur
+ * (le numéro seul ne suffit pas, il repart de 0 à chaque renouvellement des graines). Sans empreinte, le plus récent.
+ */
+export function rollByReceipt(nonce, hashPrefix = '') {
+  const n = Number(nonce);
+  if (!Number.isInteger(n) || n < 0) return null;
+  const prefix = String(hashPrefix || '').toLowerCase();
+  return state.rolls.find((r) => r.nonce === n && (!prefix || String(r.hash).startsWith(prefix))) || null;
+}
+
+/** Garde le résultat du contrôle d'un tirage (date et verdict) : le reçu s'en souvient d'une visite à l'autre. */
+export function recordRollCheck(rollId, ok) {
+  const roll = state.rolls.find((r) => r.id === rollId);
+  if (!roll || (roll.check && roll.check.ok === ok)) return;
+  roll.check = { at: Date.now(), ok: Boolean(ok) };
+  commit();
+}
+
+/* === fin du bloc reçu ================================================================================= */
+
 /* ---------------------------------------------------------------- giveaways */
 
 /** Participation au giveaway du mois : les tickets d'un mois passé ne comptent plus. */
@@ -820,21 +1004,152 @@ export function dailyLimit(now = Date.now()) {
  * `RULES.limitRaiseDelayHours` : on ne lève pas un garde-fou sur un coup de tête.
  * @returns {{ ok: true, from: number|null }} `from` : échéance du changement s'il est différé
  */
-export function setDailyLimit(cents) {
+export const setDailyLimit = (cents) => setLimit('daily', cents);
+
+/* === Confiance : garde-fous étendus, actions (lot « confiance ») ================================== */
+
+const LIMIT_LABELS = { daily: 'quotidienne', weekly: 'sur 7 jours', monthly: 'sur 30 jours', deposit: 'de recharge sur 30 jours' };
+
+/** Ajoute un montant à l'activité du jour (dépensé, rechargé, reçu en reventes), et oublie ce qui a plus de 45 jours. */
+function noteActivity(field, cents, now = Date.now()) {
+  if (!(cents > 0)) return;
+  const days = state.activity.days;
+  const today = (days[dayKey(now)] ||= { spent: 0, deposited: 0, received: 0 });
+  today[field] += Math.round(cents);
+  const oldest = daysAgoKey(LEDGER_DAYS, now);
+  for (const key of Object.keys(days)) if (key < oldest) delete days[key];
+}
+
+/** Dépensé, rechargé, reçu en reventes et bilan net sur les `days` derniers jours (aujourd'hui compris), en centimes. */
+export function activityOver(days, now = Date.now()) {
+  const from = daysAgoKey(days - 1, now);
+  const to = dayKey(now);
+  let spent = 0;
+  let deposited = 0;
+  let received = 0;
+  for (const [key, v] of Object.entries(state.activity.days)) {
+    if (key < from || key > to) continue;
+    spent += v.spent;
+    deposited += v.deposited;
+    received += v.received;
+  }
+  return { spent, deposited, received, net: received - spent };
+}
+
+/** Changements de limite en attente (autres que la quotidienne, gardée dans `limits.pending`) arrivés à échéance. */
+function settleMoreLimits(now) {
+  for (const [kind, q] of Object.entries(state.limits.pend)) {
+    if (now < q.from) continue;
+    state.limits[kind] = q.value;
+    delete state.limits.pend[kind];
+  }
+  const e = state.limits.exclusion;
+  if (e && e.resume && now >= e.resume && now >= e.until) state.limits.exclusion = null;
+}
+
+/** Changement de limite en attente : { value, from } ou null. */
+const pendingOf = (kind) => (kind === 'daily' ? (state.limits.pending ? { value: state.limits.pending.daily, from: state.limits.pending.from } : null) : state.limits.pend[kind] || null);
+
+function setPending(kind, change) {
+  if (kind === 'daily') state.limits.pending = change ? { daily: change.value, from: change.from } : null;
+  else if (change) state.limits.pend[kind] = change;
+  else delete state.limits.pend[kind];
+}
+
+/**
+ * Où en sont les limites : pour chacune, la valeur en vigueur, ce qui est déjà compté, ce qu'il reste et le
+ * changement en attente. `daily` suit le jour civil ; les autres fenêtres sont glissantes (aujourd'hui compris).
+ */
+export function limitsStatus(now = Date.now()) {
+  settleLimits(now);
+  const out = {};
+  for (const [kind, def] of Object.entries(LIMIT_KINDS)) {
+    const limit = state.limits[kind];
+    const used = kind === 'daily' ? spentToday(now) : activityOver(def.days, now)[def.what];
+    out[kind] = { limit, used, left: limit == null ? null : Math.max(0, limit - used), pending: pendingOf(kind) };
+  }
+  return out;
+}
+
+/** Message de refus si un achat dépasserait une limite de dépenses (jour, 7 jours, 30 jours), sinon ''. */
+function spendLimitMessage(total, now) {
+  const status = limitsStatus(now);
+  for (const kind of ['daily', 'weekly', 'monthly']) {
+    const { limit, used, left } = status[kind];
+    if (limit != null && used + total > limit) return `Cet achat dépasserait ta limite de dépenses ${LIMIT_LABELS[kind]} : il te reste ${eur(left)}.`;
+  }
+  return '';
+}
+
+/** Message de refus si une recharge dépasserait la limite de recharge (30 jours glissants), sinon ''. */
+function depositLimitMessage(cents) {
+  const { limit, used, left } = limitsStatus().deposit;
+  return limit != null && used + cents > limit ? `Cette recharge dépasserait ta limite ${LIMIT_LABELS.deposit} : il te reste ${eur(left)}.` : '';
+}
+
+/**
+ * Fixe une limite (centimes, ou null pour la retirer) : dépenses par jour (`daily`), sur 7 jours (`weekly`), sur 30 jours
+ * (`monthly`), recharges sur 30 jours (`deposit`). Une baisse s'applique tout de suite ; un relèvement ou un retrait
+ * attend `RULES.limitRaiseDelayHours`, et une nouvelle demande remplace celle qui attendait.
+ * @returns {{ ok: true, from: number|null }} `from` : échéance du changement s'il est différé
+ */
+export function setLimit(kind, cents) {
+  if (!LIMIT_KINDS[kind]) return fail('kind', 'Limite inconnue.');
   if (cents != null && !Number.isFinite(cents)) return fail('amount', 'Montant de limite invalide.');
   const now = Date.now();
   settleLimits(now);
   const next = cents == null ? null : Math.max(0, Math.round(cents));
-  const current = state.limits.daily;
+  const current = state.limits[kind];
   const looser = current != null && (next == null || next > current);
-  if (looser) state.limits.pending = { daily: next, from: now + LIMIT_DELAY_MS };
+  if (looser) setPending(kind, { value: next, from: now + LIMIT_DELAY_MS });
   else {
-    state.limits.daily = next;
-    state.limits.pending = null;
+    state.limits[kind] = next;
+    setPending(kind, null);
   }
   commit();
-  return { ok: true, from: looser ? state.limits.pending.from : null };
+  return { ok: true, from: looser ? pendingOf(kind).from : null };
 }
+
+/**
+ * Exclusion volontaire : suspend achats, recharges, Évolution, roue et participations (comme une pause) pour plusieurs
+ * semaines ou mois, sans retour en arrière. Elle ne se raccourcit pas, se prolonge, et ne se lève pas en réinitialisant la
+ * démo. À son terme, la reprise est une décision du joueur (`resumeAfterExclusion`), effective après `RULES.limitRaiseDelayHours`.
+ * @param {number} days
+ */
+export function setExclusion(days) {
+  if (!(days > 0) || !Number.isFinite(days)) return fail('exclusion', "Une exclusion se prolonge, elle ne se raccourcit pas.");
+  const now = Date.now();
+  settleLimits(now);
+  const until = Math.max(state.limits.exclusion?.until ?? 0, now + days * 86_400_000);
+  state.limits.exclusion = { until, resume: 0 };
+  commit();
+  return { ok: true, until };
+}
+
+/**
+ * État de l'exclusion : « none » (aucune), « active » (en cours), « ended » (terminée, le joueur n'a pas encore demandé
+ * la reprise : le compte reste suspendu) ou « resuming » (reprise demandée, effective à `resume`).
+ */
+export function exclusionStatus(now = Date.now()) {
+  settleLimits(now);
+  const e = state.limits.exclusion;
+  if (!e) return { state: 'none' };
+  if (now < e.until) return { state: 'active', until: e.until };
+  if (!e.resume) return { state: 'ended', until: e.until };
+  return { state: 'resuming', until: e.until, resume: e.resume };
+}
+
+const exclusionBlocks = () => exclusionStatus().state !== 'none';
+
+/** Reprise après une exclusion terminée : elle ne prend effet qu'après `RULES.limitRaiseDelayHours`, pour ne pas rejouer sur un coup de tête. */
+export function resumeAfterExclusion() {
+  if (exclusionStatus().state !== 'ended') return fail('resume', "Il n'y a pas d'exclusion terminée à lever.");
+  state.limits.exclusion.resume = Date.now() + LIMIT_DELAY_MS;
+  commit();
+  return { ok: true, from: state.limits.exclusion.resume };
+}
+
+/* === fin du bloc garde-fous (actions) ============================================================ */
 
 /**
  * Met le compte en pause pendant `hours` heures : achats, recharges, Évolution, roue et

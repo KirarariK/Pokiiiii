@@ -486,6 +486,9 @@ console.log('\nOuverture');
 await (await import('./opening-check.mjs')).run(check);
 // Lot « accueil » : chiffres de résultat des packs, meilleure chance d'une carte, typographie (scripts/smoke-accueil.mjs).
 (await import('./smoke-accueil.mjs')).default(check);
+// === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
+await (await import('./smoke-confiance.mjs')).default(check);
+// === fin du bloc confiance ===
 
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);

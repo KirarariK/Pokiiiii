@@ -3,7 +3,7 @@
 import { RULES } from '../config.js';
 import { eur, eurShort } from '../format.js';
 import { icon } from '../icons.js';
-import { deposit, getState, isFirstDeposit, isLoggedIn } from '../store.js';
+import { deposit, getState, isFirstDeposit, isLoggedIn, limitsStatus } from '../store.js';
 import { sfx } from './effects.js';
 import { openModal, toast } from './modal.js';
 
@@ -19,6 +19,8 @@ export function openTopup(opts = {}) {
   const { need = 0, onDone } = opts;
   const preset = RULES.topups.find((a) => a >= need) ?? RULES.topups[RULES.topups.length - 1];
   const first = isFirstDeposit();
+  // Limite de recharge sur 30 jours : ce qu'il reste est dit avant de choisir un montant.
+  const dep = limitsStatus().deposit;
 
   openModal({
     title: 'Recharger mon solde',
@@ -38,6 +40,7 @@ export function openTopup(opts = {}) {
         <span class="amount-free__box"><input type="text" inputmode="decimal" name="custom" autocomplete="off" maxlength="7" placeholder="Ex. 35" aria-describedby="topup-info"><b aria-hidden="true">€</b></span>
       </label>
       <p class="small" id="topup-info" data-topup-info aria-live="polite"></p>
+      <p class="small muted">${icon('shield', { size: 15 })} ${dep.limit != null ? `Limite de recharge sur 30 jours : il te reste <strong>${eur(dep.left)}</strong> sur ${eur(dep.limit)}.` : `Aucune limite de recharge. <a href="#/parametres" data-close>En fixer une</a>`}</p>
       ${first ? `<p class="small muted">${icon('gift', { size: 15 })} Premier dépôt : +${Math.round(RULES.bonus.firstDepositRate * 100)} % de bonus (jusqu'à ${eurShort(RULES.bonus.firstDepositMax)}), à jouer ${RULES.bonus.wagering} fois. Une carte payée avec le bonus ne s'expédie pas avant ; le bonus restant est repris s'il n'y a plus rien à jouer.</p>` : ''}
       <p class="muted small">Solde actuel : <strong>${eur(getState().balance)}</strong></p>`,
     footer: `<button class="btn btn--secondary" type="button" data-close>Annuler</button>
@@ -57,11 +60,16 @@ export function openTopup(opts = {}) {
       };
       const paint = () => {
         const amount = chosen();
-        confirm.disabled = !amount;
+        const over = Boolean(amount) && dep.left != null && amount > dep.left;
+        confirm.disabled = !amount || over;
         confirm.querySelector('span').textContent = amount ? `Créditer ${eur(amount)}` : 'Créditer';
         custom.setAttribute('aria-invalid', String(!amount && !!custom.value.trim()));
         if (!amount) {
           info.innerHTML = `<span class="neg">Entre un montant ${range}.</span>`;
+          return;
+        }
+        if (over) {
+          info.innerHTML = `<span class="neg">Ta limite de recharge sur 30 jours ne te laisse que ${eur(dep.left)}.</span>`;
           return;
         }
         const bonus = first ? Math.min(RULES.bonus.firstDepositMax, Math.round(amount * RULES.bonus.firstDepositRate)) : 0;
