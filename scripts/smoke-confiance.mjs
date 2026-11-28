@@ -200,6 +200,7 @@ export default async function run(check) {
   }
 
   changelogChecks(check);
+  await (await import('./smoke-limites.mjs')).default(check);
 }
 
 /** Registre des règles : aucune règle ne change sans entrée datée (garde-fou), et les chiffres du registre sont ceux du code. */

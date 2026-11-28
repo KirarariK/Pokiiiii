@@ -91,6 +91,11 @@
   .table--roots td[data-label='Racine'] { grid-column: 1 / -1; }
 }
 
+/* ------------------------------------------------------- jeu responsable */
+
+.activity th[scope='row'] { font-weight: 700; }
+.activity tbody tr:last-child th, .activity tbody tr:last-child td { border-top: 2px solid var(--border-strong); }
+
 @media (prefers-reduced-motion: reduce) {
   .receipt__status { transition: none; }
 }
