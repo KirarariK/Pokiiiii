@@ -23,6 +23,7 @@ import rewards from './views/rewards.js';
 import leaderboard from './views/leaderboard.js';
 import wallet from './views/wallet.js';
 import profile from './views/profile.js';
+import bilan from './views/bilan.js';
 import settings from './views/settings.js';
 import auth from './views/auth.js';
 import cards from './views/cards.js';
@@ -53,6 +54,7 @@ const ROUTES = [
   ['/classement', leaderboard],
   ['/solde', wallet],
   ['/profil', profile],
+  ['/bilan', bilan],
   ['/parametres', settings],
   ['/connexion', auth],
   ['/equite', fairness],

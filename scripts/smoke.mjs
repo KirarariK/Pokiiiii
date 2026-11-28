@@ -18,6 +18,7 @@ import { TICKETS, hmacHex, sha256Hex, ticketFor } from '../js/fair.js';
 import { imgUrl } from '../js/format.js';
 import { adjustStock, clearStock, drawableQty, exportStock, importStock, qtyOf, reservedOf, resetStock, setPrice, setStock, usingDemoStock } from '../js/stock.js';
 import * as store from '../js/store.js';
+import { runRetentionChecks } from './smoke-retention.mjs';
 import fs from 'node:fs';
 
 let failures = 0;
@@ -484,6 +485,8 @@ const init = fs.readFileSync(new URL('../js/theme-init.js', import.meta.url), 'u
 check(THEMES.every((t) => css.includes(`[data-theme='${t.id}']`)), `${THEMES.length} thèmes présents dans css/themes.css`);
 check(THEMES.every((t) => init.includes(`'${t.id}'`)), 'identifiants repris dans js/theme-init.js');
 check(THEMES.every((t) => CARDS.some((c) => (!t.match.types || t.match.types.includes(c.type)) && (!t.match.names || t.match.names.test(c.nameEn)))), 'chaque thème a une carte pour l’illustrer');
+
+runRetentionChecks(check);
 
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);
