@@ -255,13 +255,15 @@ export default {
         openTopup({ need: total - balance, onDone: rerender });
         return;
       }
-      // Premier achat : on rappelle que la carte est tirée dès la confirmation. Ensuite, un clic suffit.
-      if (!getState().settings.instant) {
+      // Premier achat : on rappelle que la carte est tirée dès la confirmation. Ensuite, un clic suffit,
+      // sauf pour un gros achat (100 € ou 5 packs et plus) : la confirmation reste proportionnée à la mise.
+      const first = !getState().settings.instant;
+      if (first || total >= 10_000 || qty >= 5) {
         const ok = await confirmDialog({
           title: "Confirmer l'ouverture",
           confirm: 'Ouvrir',
           body: `<p><strong>${plural(qty, 'pack', 'packs')} ${esc(pack.name)}</strong> pour <strong>${eur(total)}</strong> de crédits fictifs.</p>
-                 <p class="muted small">Démonstration : rien n'est vendu. La carte est tirée dès que tu confirmes ; ce rappel ne s'affichera plus.</p>`,
+                 <p class="muted small">Démonstration : rien n'est vendu. La carte est tirée dès que tu confirmes${first ? " ; ce rappel ne s'affichera plus pour les petits achats" : ''}.</p>`,
         });
         if (!ok) return;
         setSetting('instant', true);
