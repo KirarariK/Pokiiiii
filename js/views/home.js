@@ -262,7 +262,7 @@ function topCards(drawable) {
   return `<section class="section section--lazy">
     ${sectionHead('Les plus grosses cartes tirables', { iconName: 'vault', link: `<a class="link-more" href="#/cartes">Toutes les cartes${icon('arrow-right', { size: 15 })}</a>` })}
     <p class="muted small">Les cartes les plus chères qu'un pack peut donner en ce moment, avec la chance exacte du pack où elles sortent le plus souvent.</p>
-    <div class="tile-grid tile-grid--6">
+    <div class="tile-grid tile-grid--6 hits" tabindex="0" role="region" aria-label="Les plus grosses cartes tirables, avec leur chance">
       ${top
         .map((card) => {
           const best = bestDropOfCard(card.id);

@@ -58,10 +58,10 @@ p, li { text-wrap: pretty; }
 /* Vitrine : titre dans le cadre (le premier écran garde la place des prix), barre de répartition en miniature. */
 .hero + .section--vitrine { margin-top: -14px; }
 .vitrine { padding-top: 12px; padding-bottom: 14px; }
-.vitrine__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 6px 2px; }
+.vitrine__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 6px 0; }
 .vitrine__head h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .vitrine__head h2 .ico { color: var(--primary-text); }
-.vpack__stage { margin-bottom: 8px; }
+.vpack__stage { margin-bottom: 6px; }
 .vpack { padding-top: 6px; }
 .vpack__tag { font-size: 0.74rem; }
 .vpack .oddsbar--mini { width: 74%; margin-top: 7px; }
