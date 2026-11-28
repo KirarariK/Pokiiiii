@@ -137,7 +137,7 @@ docs/                 analyse du site de référence, choix de conception, vue d
 
 ## Les règles du jeu, en bref
 
-- **Packs** : huit packs, chacun avec son retour théorique, de 86 % à 90 %,
+- **Packs** : huit packs, chacun avec son retour théorique, de 82 % à 86 %,
   affiché sur sa page avec sa table de tirage. La table ne contient que des
   cartes au coffre et se recalcule à chaque mouvement du stock.
 - **Rachat** : 90 % de la cote pendant 10 minutes après l'ouverture, 85 % ensuite.

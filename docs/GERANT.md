@@ -43,21 +43,21 @@ leur cote, 3 % de frais sur les dépôts, 4 nouveaux déposants pour 100 packs,
 | Poste | Montant | Part des ventes |
 | --- | ---: | ---: |
 | Ventes de packs | 168 400 € | 100 % |
-| Coût des cartes (rachats versés, cartes sorties du stock) | −141 869 € | 84,2 % |
-| **Marge de jeu** | **26 531 €** | **15,8 %** |
-| Cashback | −1 170 € | 0,7 % |
-| Dotation du classement | −975 € | 0,6 % |
+| Coût des cartes (rachats versés, cartes sorties du stock) | −135 458 € | 80,4 % |
+| **Marge de jeu** | **32 942 €** | **19,6 %** |
+| Cashback | −1 574 € | 0,9 % |
+| Dotation du classement | −1 312 € | 0,8 % |
 | Cagnotte des giveaways | −965 € | 0,6 % |
 | Bonus de premier dépôt | −1 200 € | 0,7 % |
-| **Marge après fidélité** | **22 222 €** | **13,2 %** |
-| Frais de paiement et fraude | −2 683 € | 1,6 % |
-| TVA sur la marge | −4 422 € | 2,6 % |
-| **Résultat avant frais fixes** | **15 117 €** | **9,0 %** |
+| **Marge après fidélité** | **27 892 €** | **16,6 %** |
+| Frais de paiement et fraude | −2 721 € | 1,6 % |
+| TVA sur la marge | −5 490 € | 3,3 % |
+| **Résultat avant frais fixes** | **19 681 €** | **11,7 %** |
 | Frais fixes (équipe, coffre, assurance, outils, publicité) | −6 000 € | 3,6 % |
-| **Résultat du mois** (avant impôt sur les sociétés) | **9 117 €** | **5,4 %** |
+| **Résultat du mois** (avant impôt sur les sociétés) | **13 681 €** | **8,1 %** |
 
-Seuil de rentabilité : **1 985 packs par mois**. Chaque pack vendu laisse
-3,02 € en moyenne avant frais fixes.
+Seuil de rentabilité : **1 525 packs par mois**. Chaque pack vendu laisse
+3,94 € en moyenne avant frais fixes.
 
 Ce que ce compte ne dit pas : les frais fixes sont une hypothèse à remplacer
 par les tiens, et **la TVA est comptée dans sa lecture la plus favorable**.
@@ -70,11 +70,11 @@ compensent les autres. Ce n'est pas la méthode par défaut.
 
 | Régime de TVA | TVA du mois | Résultat du mois |
 | --- | ---: | ---: |
-| Marge, calcul global du mois (hypothèse du modèle) | 4 422 € | 9 117 € |
-| Marge, vente par vente (méthode par défaut) | 11 029 € | 2 510 € |
-| TVA sur tout le prix | 28 067 € | −14 527 € |
+| Marge, calcul global du mois (hypothèse du modèle) | 5 490 € | 13 681 € |
+| Marge, vente par vente (méthode par défaut) | 11 313 € | 7 859 € |
+| TVA sur tout le prix | 28 067 € | −8 895 € |
 
-Sous la méthode par défaut, le modèle est à peine à l'équilibre ; sur le prix
+Sous la méthode par défaut, le résultat est presque divisé par deux ; sur le prix
 entier, il perd de l'argent à chaque vente. Le régime applicable dépend de la
 façon dont le rachat est qualifié (achat d'occasion à un particulier, annulation
 de vente, ou jeu) : c'est la première question à poser à l'expert-comptable.
@@ -84,29 +84,29 @@ Le pilotage affiche les trois lectures côte à côte.
 
 | Scénario | Résultat avant frais fixes | Résultat du mois | Seuil |
 | --- | ---: | ---: | ---: |
-| Hypothèses par défaut | 15 117 € (9,0 %) | 9 117 € | 1 985 packs |
-| Cartes achetées à 60 % de la cote | 20 330 € (12,1 %) | 14 330 € | 1 476 packs |
-| Cartes achetées à 90 % de la cote | 9 905 € (5,9 %) | 3 905 € | 3 029 packs |
-| Cartes achetées à la cote | 6 430 € (3,8 %) | 430 € | 4 666 packs |
-| Toutes les cartes revendues aussitôt | 10 016 € (5,9 %) | 4 016 € | 2 996 packs |
-| Toutes les cartes gardées | 27 690 € (16,4 %) | 21 690 € | 1 084 packs |
-| Sans TVA sur la marge | 19 539 € (11,6 %) | 13 539 € | 1 536 packs |
+| Hypothèses par défaut | 19 681 € (11,7 %) | 13 681 € | 1 525 packs |
+| Cartes achetées à 60 % de la cote | 24 660 € (14,6 %) | 18 660 € | 1 217 packs |
+| Cartes achetées à 90 % de la cote | 14 702 € (8,7 %) | 8 702 € | 2 041 packs |
+| Cartes achetées à la cote | 11 383 € (6,8 %) | 5 383 € | 2 636 packs |
+| Toutes les cartes revendues aussitôt | 14 832 € (8,8 %) | 8 832 € | 2 023 packs |
+| Toutes les cartes gardées | 31 622 € (18,8 %) | 25 622 € | 949 packs |
+| Sans TVA sur la marge | 25 172 € (14,9 %) | 19 172 € | 1 192 packs |
 
 ### Les leviers, du plus rentable au moins rentable
 
 | Mouvement | Effet sur le résultat du mois |
 | --- | ---: |
-| Acheter les cartes 5 points moins cher | +1 737 € |
-| Vendre 10 % de packs en plus | +1 512 € |
-| Baisser d'un point le retour de tous les packs | +1 133 € |
-| 5 points de cartes gardées en plus, plutôt que revendues aussitôt | +884 € |
-| Un point de frais de paiement en moins | +894 € |
-| Un point de cashback moyen en moins | +195 € |
+| Vendre 10 % de packs en plus | +1 968 € |
+| Acheter les cartes 5 points moins cher | +1 660 € |
+| Baisser d'un point le retour de tous les packs | +1 132 € |
+| Un point de frais de paiement en moins | +907 € |
+| 5 points de cartes gardées en plus, plutôt que revendues aussitôt | +839 € |
+| Un point de cashback moyen en moins | +262 € |
 
-À lire ainsi : le retour et le cashback sont les leviers les plus faciles à
-actionner et les moins intéressants. Baisser le retour d'un point rapporte
-moins qu'un meilleur fournisseur, et le joueur le voit puisque le retour est
-affiché. Le cashback, lui, ne pèse presque rien : inutile de le rogner.
+À lire ainsi : le retour a déjà été baissé de 4 points (de 86-90 % à 82-86 %) pour
+que moins de joueurs finissent gagnants à court terme ; en descendre encore
+rapporte, mais le joueur le voit puisque le retour est affiché. Le cashback ne
+pèse presque rien : inutile de le rogner.
 
 ### Le volume protège de la malchance
 
@@ -115,11 +115,11 @@ le rouge même si le modèle est sain.
 
 | Packs par mois | Résultat moyen | Mauvais mois (1 sur 20) | Mois déficitaires |
 | ---: | ---: | ---: | ---: |
-| 1 000 | −2 960 € | −5 086 € | 98,7 % |
-| 2 000 | 47 € | −2 672 € | 45,3 % |
-| 3 000 | 3 028 € | −628 € | 9,7 % |
-| 5 000 | 8 922 € | 4 182 € | 0,0 % |
-| 10 000 | 23 979 € | 17 573 € | 0,0 % |
+| 1 000 | −2 033 € | −4 007 € | 95,7 % |
+| 2 000 | 1 863 € | −881 € | 13,7 % |
+| 3 000 | 5 790 € | 2 298 € | 0,3 % |
+| 5 000 | 13 525 € | 9 099 € | 0,0 % |
+| 10 000 | 33 139 € | 27 051 € | 0,0 % |
 
 Conséquence pratique : prévoir une réserve qui couvre plusieurs mauvais mois,
 et ne pas lancer le Pack Joyau (lot de 1 500 €) avant d'avoir le volume
@@ -154,14 +154,14 @@ c'est là que le joueur regarde le retour.
 
 | Pack | Prix | Retour affiché | Marge de jeu | Résultat par pack | Si tout est revendu aussitôt |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pack Rosée | 8,00 € | 87,0 % | 17,1 % | 0,91 € (11,4 %) | 0,68 € (8,5 %) |
-| Pack Prisme | 18,00 € | 88,0 % | 16,2 % | 1,87 € (10,4 %) | 1,32 € (7,3 %) |
-| Pack Orage | 28,00 € | 89,0 % | 15,2 % | 2,76 € (9,8 %) | 1,91 € (6,8 %) |
-| Pack Millésime | 35,00 € | 88,0 % | 16,2 % | 3,66 € (10,5 %) | 2,61 € (7,4 %) |
-| Pack Brasier | 45,00 € | 86,0 % | 18,1 % | 3,40 € (7,6 %) | 1,99 € (4,4 %) |
-| Pack Canopée | 60,00 € | 89,0 % | 15,2 % | 5,92 € (9,9 %) | 4,10 € (6,8 %) |
-| Pack Zénith | 120,00 € | 89,0 % | 15,2 % | 11,87 € (9,9 %) | 8,26 € (6,9 %) |
-| Pack Joyau | 300,00 € | 90,0 % | 14,2 % | 27,94 € (9,3 %) | 18,89 € (6,3 %) |
+| Pack Rosée | 8,00 € | 83,0 % | 20,9 % | 1,12 € (14,1 %) | 0,90 € (11,3 %) |
+| Pack Prisme | 18,00 € | 84,0 % | 20,0 % | 2,36 € (13,1 %) | 1,84 € (10,2 %) |
+| Pack Orage | 28,00 € | 85,0 % | 19,0 % | 3,52 € (12,6 %) | 2,71 € (9,7 %) |
+| Pack Millésime | 35,00 € | 84,0 % | 20,0 % | 4,61 € (13,2 %) | 3,60 € (10,3 %) |
+| Pack Brasier | 45,00 € | 82,0 % | 21,9 % | 4,63 € (10,3 %) | 3,28 € (7,3 %) |
+| Pack Canopée | 60,00 € | 85,0 % | 19,0 % | 7,54 € (12,6 %) | 5,82 € (9,7 %) |
+| Pack Zénith | 120,00 € | 85,0 % | 19,0 % | 15,13 € (12,6 %) | 11,69 € (9,7 %) |
+| Pack Joyau | 300,00 € | 86,0 % | 18,1 % | 36,05 € (12,0 %) | 27,44 € (9,1 %) |
 
 Le Pack Brasier affiche le retour le plus bas parce que 5 % de son prix
 financent son giveaway : lots compris, il rend autant que les autres.
