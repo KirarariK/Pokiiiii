@@ -1,6 +1,7 @@
 // Point d'entrée : habillage, routeur par ancre (#/chemin) et actions globales.
 
 import { BRAND } from './config.js';
+import { startAchievements } from './achievements.js';
 import { icon } from './icons.js';
 import { getState, isLoggedIn, logout, resetDemo, subscribe } from './store.js';
 import { applyTheme, currentTheme, openThemeChooser, savedTheme } from './theme.js';
@@ -31,6 +32,7 @@ import rewards from './views/rewards.js';
 import leaderboard from './views/leaderboard.js';
 import wallet from './views/wallet.js';
 import profile from './views/profile.js';
+import bilan from './views/bilan.js';
 import settings from './views/settings.js';
 import auth from './views/auth.js';
 import cards from './views/cards.js';
@@ -65,6 +67,7 @@ const ROUTES = [
   ['/classement', leaderboard],
   ['/solde', wallet],
   ['/profil', profile],
+  ['/bilan', bilan],
   ['/parametres', settings],
   ['/connexion', auth],
   ['/equite', fairness],
@@ -428,6 +431,8 @@ function boot() {
   startRealityCheck();
   startChangelogNotice();
   render();
+  // Carnet de défis : suit quelques gestes (essai, page lue, vérification) et annonce un succès une fois.
+  startAchievements();
 
   // Première visite sur cet appareil : on propose le choix du thème, une seule fois.
   if (!savedTheme()) openThemeChooser({ first: true }).then(() => render({ keepScroll: true }));
