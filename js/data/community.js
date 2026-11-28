@@ -37,17 +37,17 @@ export function communityRanking(period, now = Date.now()) {
 }
 
 /**
- * Collectionneurs simulés : espèces différentes possédées et albums complétés. Ce classement ne dépend
+ * Collectionneurs simulés : espèces différentes possédées, albums complétés et cartes rares. Ce classement ne dépend
  * pas de la cote des cartes, donc pas de l'argent dépensé : une carte à 5 € et une carte à 1 000 € comptent
  * pareil. Stable d'un rechargement à l'autre (graine fixe).
- * @returns {Array<{pseudo: string, species: number, albums: number}>}
+ * @returns {Array<{pseudo: string, species: number, albums: number, rares: number}>}
  */
 export function communityCollectors() {
   const next = seeded('collectors:v1');
   const order = PSEUDOS.map((p) => [next(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   return order.slice(0, 30).map((pseudo, i) => {
     const species = Math.max(3, Math.round(120 * Math.pow(0.91, i) * (0.88 + next() * 0.24)));
-    return { pseudo, species, albums: Math.floor(species / (30 + next() * 25)) };
+    return { pseudo, species, albums: Math.floor(species / (30 + next() * 25)), rares: Math.round(species * (0.12 + next() * 0.3)) };
   });
 }
 

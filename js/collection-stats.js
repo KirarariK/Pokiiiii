@@ -8,9 +8,12 @@
 // rendrait chaque album inachevable). Une extension de moins de ALBUM_MIN cartes n'est pas un album.
 
 import { cardById, stockCards } from './catalog.js';
+import { RARITIES } from './data/packs.js';
 
 /** Taille minimale d'un album : en dessous, « compléter » une extension ne voudrait rien dire. */
 export const ALBUM_MIN = 8;
+/** Rang de rareté à partir duquel une carte compte comme « rare » (voir RARITIES). */
+const RARE_RANK = RARITIES.rare.rank;
 
 const SUFFIX = /^(.*?)(-GX|-EX| ex| EX| GX| V-UNION| VMAX| VSTAR| V| BREAK| LV\.X| ★| δ| ◇| E4| GL| FB| G| C| 4| LEGEND| Prime| Star)$/;
 const PREFIX = /^(?:M|Dark|Light|Radiant|Shining|Alolan|Galarian|Hisuian|Paldean|Mega|Crystal) /;
@@ -34,7 +37,7 @@ export const heldCards = (cards) => cards.filter((c) => c.status === 'coffre' ||
 
 /**
  * @param {Array<{cardId: string, status: string}>} cards  cartes du joueur (état du magasin)
- * @returns {{ species: number, types: number, albums: Array<{setId: string, name: string, owned: number, total: number, ratio: number}>, completed: number, bestAlbum: number, cards: number }}
+ * @returns {{ species: number, types: number, albums: Array<{setId: string, name: string, owned: number, total: number, ratio: number}>, completed: number, bestAlbum: number, cards: number, rares: number }}
  */
 export function collectionStats(cards) {
   const held = heldCards(cards);
@@ -71,5 +74,7 @@ export function collectionStats(cards) {
     completed: albums.filter((a) => a.owned === a.total).length,
     bestAlbum: albums.length ? albums[0].ratio : 0,
     cards: held.length,
+    /** Cartes de rareté « rare » ou mieux (la rareté du palier d'où elles sont sorties). */
+    rares: held.filter((c) => (RARITIES[c.rarity]?.rank ?? 0) >= RARE_RANK).length,
   };
 }

@@ -2,7 +2,7 @@
 // tickets, lots tirés, chance du joueur, et, une fois la clôture passée, la liste figée et le tirage.
 // Rien n'est écrit en dur : tout se déduit de la liste de tickets (voir js/giveaway-draw.js).
 
-import { giveawayParticipants, giveawayTickets, simulatedEntries } from './data/community.js';
+import { giveawayTickets, simulatedEntries } from './data/community.js';
 import { drawnLots, giveawayPhase, giveawayPool } from './data/giveaways.js';
 import { buildProof, chances, compareCodes, seedCommitment, drawSeed } from './giveaway-draw.js';
 import { getState, giveawayEntry, isLoggedIn } from './store.js';
@@ -30,7 +30,7 @@ export function giveawayContext(g, now = Date.now()) {
   if (user && entry.tickets > 0) entries.push([user.pseudo, entry.tickets]);
   entries.sort((a, b) => compareCodes(a[0], b[0]));
   const totalTickets = sim.participants + sim.packs + entry.tickets;
-  const participants = giveawayParticipants(g, at) + (user && entry.tickets > 0 ? 1 : 0);
+  const participants = sim.participants + (user && entry.tickets > 0 ? 1 : 0);
 
   // Valeur moyenne d'un ticket : les lots tirés répartis sur tous les tickets.
   const lotsValue = lots.reduce((s, c) => s + c.value, 0);

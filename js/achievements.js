@@ -30,7 +30,8 @@ export function achievementContext() {
     },
     hasLimit: state.limits.daily != null || Boolean(state.limits.pending),
     revealedSeeds: state.fair.archive.length,
-    showcase: state.retention.showcase.length,
+    // Seules comptent les cartes de la vitrine que le joueur possède encore.
+    showcase: state.retention.showcase.filter((uid) => state.cards.some((c) => c.uid === uid && (c.status === 'coffre' || c.status === 'livraison'))).length,
     freeGiveaway: () => Object.values(state.giveaways).some((g) => g.joined),
   };
 }
