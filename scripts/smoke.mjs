@@ -482,5 +482,8 @@ check(THEMES.every((t) => css.includes(`[data-theme='${t.id}']`)), `${THEMES.len
 check(THEMES.every((t) => init.includes(`'${t.id}'`)), 'identifiants repris dans js/theme-init.js');
 check(THEMES.every((t) => CARDS.some((c) => (!t.match.types || t.match.types.includes(c.type)) && (!t.match.names || t.match.names.test(c.nameEn)))), 'chaque thème a une carte pour l’illustrer');
 
+// Lot « accueil » : chiffres de résultat des packs, meilleure chance d'une carte, typographie (scripts/smoke-accueil.mjs).
+(await import('./smoke-accueil.mjs')).default(check);
+
 console.log(failures ? `\n${failures} contrôle(s) en échec` : '\nTout est bon.');
 process.exit(failures ? 1 : 0);

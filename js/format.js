@@ -17,19 +17,28 @@ export const eurShort = (cents) => ((cents || 0) % 100 === 0 ? EUR0.format(cents
 
 export const num = (n) => NUM.format(n || 0);
 
-/** Pourcentage -> « 5,5 % ». */
+/**
+ * Espace fine insécable (U+202F) : celle que la typographie française met avant « % », comme Intl avant « € ».
+ * Insécable, elle empêche le « % » de passer seul à la ligne suivante.
+ */
+export const NNBSP = ' ';
+
+/** Pourcentage -> « 5,5 % » (espace fine insécable avant le signe). */
 export const pct = (p) => {
   // Arrondi au dixième d'abord : 0,07 × 100 vaut 7,000000000000001 en virgule flottante.
   const v = Math.round(p * 10) / 10;
-  return `${v.toLocaleString('fr-FR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 1, maximumFractionDigits: 1 })} %`;
+  return `${v.toLocaleString('fr-FR', { minimumFractionDigits: Number.isInteger(v) ? 0 : 1, maximumFractionDigits: 1 })}${NNBSP}%`;
 };
 
 /** Probabilité (0 à 1) -> « 12,5 % », « 0,045 % » ou « 0,0019 % » : assez de décimales pour ne jamais afficher zéro. */
 export function pctFine(p) {
   const v = p * 100;
   const digits = v >= 10 ? 1 : v >= 1 ? 2 : v >= 0.01 ? 3 : 4;
-  return `${v.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} %`;
+  return `${v.toLocaleString('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits })}${NNBSP}%`;
 }
+
+/** Probabilité (0 à 1) -> « 1 sur 38 » ou « 1 sur 38 000 » : calculé, arrondi à l'entier, insécable pour ne pas se couper. */
+export const oneIn = (p) => (p > 0 ? `1 sur ${num(Math.max(1, Math.round(1 / p)))}` : '—');
 
 /** Durée écoulée -> « il y a 3 min ». */
 export function ago(ts, now = Date.now()) {
