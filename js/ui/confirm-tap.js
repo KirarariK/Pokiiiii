@@ -5,7 +5,7 @@
 // Utilisé pour la revente à l'ouverture : pas de fenêtre modale qui casserait la scène,
 // mais une action irréversible qui ne part jamais d'un toucher par mégarde.
 
-/** @type {Map<HTMLElement, { restore: string, timer: number, note: HTMLElement | null }>} */
+/** @type {Map<HTMLElement, { restore: string, timer: number, note: HTMLElement | null, value: unknown }>} */
 const armed = new Map();
 let listening = false;
 
@@ -41,22 +41,25 @@ export const isArmed = (btn) => armed.has(btn);
  * Premier appel : arme le bouton. Appel suivant sur le même bouton : confirme.
  * @param {HTMLElement} btn
  * @param {{
- *   armedHtml: string,           contenu du bouton armé (« Confirmer : +12,00 € »)
- *   onConfirm: () => void,       action à exécuter au second toucher
- *   note?: HTMLElement | null,   zone role="status" qui explique ce qui se passe
+ *   armedHtml: string,                 contenu du bouton armé (« Confirmer : +12,00 € »)
+ *   value?: unknown,                   ce que le premier toucher a montré (le montant) : rendu à onConfirm
+ *   onConfirm: (value: unknown) => void,  action à exécuter au second toucher
+ *   note?: HTMLElement | null,         zone role="status" qui explique ce qui se passe
  *   noteText?: string,
- *   ms?: number                  délai avant retour à l'état normal
+ *   ms?: number                        délai avant retour à l'état normal
  * }} opts
  * @returns {boolean} vrai si le bouton vient d'être armé, faux si l'action a été confirmée
  */
-export function tapTwice(btn, { armedHtml, onConfirm, note = null, noteText = '', ms = 6000 }) {
-  if (armed.has(btn)) {
+export function tapTwice(btn, { armedHtml, value, onConfirm, note = null, noteText = '', ms = 6000 }) {
+  const previous = armed.get(btn);
+  if (previous) {
+    // Le second toucher confirme ce que le premier a montré, pas ce que la page calcule maintenant.
     disarm(btn);
-    onConfirm();
+    onConfirm(previous.value);
     return false;
   }
   disarmAll();
-  armed.set(btn, { restore: btn.innerHTML, timer: window.setTimeout(() => disarm(btn), ms), note });
+  armed.set(btn, { restore: btn.innerHTML, timer: window.setTimeout(() => disarm(btn), ms), note, value });
   btn.innerHTML = armedHtml;
   btn.classList.add('is-armed');
   btn.dataset.armed = '1';

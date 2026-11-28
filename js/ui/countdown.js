@@ -92,7 +92,10 @@ function paint(el, now) {
     default:
       el.textContent = `${pad(Math.floor(p.total / 60))}:${pad(p.s)}`;
   }
-  if (p.total === 0 && !el.dataset.done) {
+  // Un décompte tombe à zéro dans la dernière seconde ; une heure fixe n'est échue qu'une fois passée pour de bon
+  // (sinon le montant de revente serait relu une seconde trop tôt, encore au tarif de la garantie).
+  const over = el.dataset.format === 'clock' ? until <= now : p.total === 0;
+  if (over && !el.dataset.done) {
     el.dataset.done = '1';
     el.dispatchEvent(new CustomEvent('countdown:end', { bubbles: true }));
   }

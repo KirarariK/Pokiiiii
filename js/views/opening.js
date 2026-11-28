@@ -1020,6 +1020,16 @@ export default {
       return res;
     }
 
+    /**
+     * Entre les deux touchers, la garantie de prix peut s'achever : le montant confirmé n'est alors plus
+     * celui qui était affiché. On ne vend pas à un autre prix que celui qu'on a montré : on prévient.
+     */
+    function amountChanged(armed, current) {
+      if (armed === current) return false;
+      toast(`Le rachat vient de passer de ${eur(armed)} à ${eur(current)} (fin de la garantie de prix). Rien n'a été vendu.`, 'info', 6000);
+      return true;
+    }
+
     /** Page de récapitulatif redessinée après une vente ; le focus reste sur le bouton qui suit. */
     function afterSummarySale(position) {
       paintSummary();
@@ -1110,11 +1120,17 @@ export default {
           : `<button class="btn btn--secondary" type="button" data-close>Fermer</button>`,
         onMount(el, close) {
           el.querySelector('[data-modal-sell]')?.addEventListener('click', (e) => {
-            tapTwice(e.currentTarget, {
+            const btn = e.currentTarget;
+            tapTwice(btn, {
+              value: buyback,
               armedHtml: `${icon('check', { size: 16 })}Confirmer : +${eur(buyback)}`,
               note: el.querySelector('[data-arm-note]'),
               noteText: `Touche encore pour revendre pour ${eur(buyback)}. Sans second toucher, rien n'est vendu.`,
-              onConfirm() {
+              onConfirm(shown) {
+                if (amountChanged(shown, buybackOf(owned))) {
+                  btn.innerHTML = `${icon('hand-coins', { size: 16 })}Revendre ${eur(buybackOf(owned))}`;
+                  return;
+                }
                 if (!sell([owned.uid])) return;
                 close();
                 paintSlot(slot);
@@ -1190,11 +1206,16 @@ export default {
       if (sellOne) {
         if (busy) return;
         const owned = queue[index];
+        const amount = buybackOf(owned);
         tapTwice(sellOne, {
-          armedHtml: `${icon('check', { size: 18 })}Confirmer : +${eur(buybackOf(owned))}`,
+          value: amount,
+          armedHtml: `${icon('check', { size: 18 })}Confirmer : +${eur(amount)}`,
           note: root.querySelector('[data-arm-note]'),
-          noteText: `Touche encore pour revendre pour ${eur(buybackOf(owned))}. Sans second toucher, rien n'est vendu.`,
-          onConfirm: sellCurrent,
+          noteText: `Touche encore pour revendre pour ${eur(amount)}. Sans second toucher, rien n'est vendu.`,
+          onConfirm(shown) {
+            if (amountChanged(shown, buybackOf(owned))) onLockEnd();
+            else sellCurrent();
+          },
         });
         return;
       }
@@ -1205,12 +1226,15 @@ export default {
       const one = e.target.closest('[data-sell]');
       if (one) {
         const position = [...root.querySelectorAll('[data-sell], [data-sell-all]')].indexOf(one);
+        const amount = buybackOf(ownedByUid(one.dataset.sell));
         tapTwice(one, {
-          armedHtml: `${icon('check', { size: 14 })}Confirmer : +${eur(buybackOf(ownedByUid(one.dataset.sell)))}`,
+          value: amount,
+          armedHtml: `${icon('check', { size: 14 })}Confirmer : +${eur(amount)}`,
           note: root.querySelector('[data-arm-note]'),
-          noteText: 'Touche encore pour confirmer la revente. Sans second toucher, rien n’est vendu.',
-          onConfirm() {
-            if (sell([one.dataset.sell])) afterSummarySale(position);
+          noteText: `Touche encore pour revendre pour ${eur(amount)}. Sans second toucher, rien n’est vendu.`,
+          onConfirm(shown) {
+            if (amountChanged(shown, buybackOf(ownedByUid(one.dataset.sell)))) paintSummary();
+            else if (sell([one.dataset.sell])) afterSummarySale(position);
           },
         });
         return;
@@ -1221,11 +1245,14 @@ export default {
         if (!uids.length) return;
         const amount = uids.reduce((s, id) => s + buybackOf(ownedByUid(id)), 0);
         tapTwice(all, {
+          value: amount,
           armedHtml: `${icon('check', { size: 18 })}Confirmer : tout revendre +${eur(amount)}`,
           note: root.querySelector('[data-arm-note]'),
           noteText: `Touche encore pour revendre ${uids.length} cartes pour ${eur(amount)}. Sans second toucher, rien n’est vendu.`,
-          onConfirm() {
-            if (sell(uids)) afterSummarySale(0);
+          onConfirm(shown) {
+            const now = uids.reduce((sum, id) => sum + buybackOf(ownedByUid(id)), 0);
+            if (amountChanged(shown, now)) paintSummary();
+            else if (sell(uids)) afterSummarySale(0);
           },
         });
       }
@@ -1268,7 +1295,14 @@ export default {
       drag = null;
       cancelAnimationFrame(followRaf);
       d.live?.stop();
-      if (!d.moved) return; // simple toucher : le clic fera le reste
+      if (!d.moved) {
+        // Un glissé dans le mauvais sens (vers la gauche) n'ouvre rien : seul un simple toucher le fait.
+        if (d.off > 14) {
+          suppressClick = true;
+          setTimeout(() => (suppressClick = false), 80);
+        }
+        return; // simple toucher : le clic fera le reste
+      }
       suppressClick = true;
       setTimeout(() => (suppressClick = false), 80);
       if (d.p >= 0.6 || force) {
@@ -1279,14 +1313,17 @@ export default {
     const onDown = (e) => {
       if (busy || scene.dataset.phase !== 'idle' || !motionOk() || getState().settings.fast) return;
       layout();
-      drag = { x: e.clientX, w: geo.w || packEl.offsetWidth, p: 0, step: 0, last: e.clientX, t: performance.now(), moved: false, live: null };
+      drag = { x: e.clientX, w: geo.w || packEl.offsetWidth, p: 0, step: 0, last: e.clientX, t: performance.now(), moved: false, off: 0, live: null };
       packEl.setPointerCapture?.(e.pointerId);
       sfx.grab();
     };
     const onMove = (e) => {
       if (!drag) return;
       const dx = e.clientX - drag.x;
-      if (!drag.moved && dx < 10) return;
+      if (!drag.moved && dx < 10) {
+        drag.off = Math.max(drag.off, Math.abs(dx));
+        return;
+      }
       if (!drag.moved) {
         drag.moved = true;
         drag.live = sfx.ripLive();
