@@ -8,7 +8,7 @@ import { giveawayPool, isActive, listGiveaways } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { ago, esc, eur, eurShort, initials, oneIn, pct, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { drawableQty, qtyOf } from '../stock.js';
+import { drawableQty } from '../stock.js';
 import { evolutionChance, getState, isLoggedIn } from '../store.js';
 import { currentTheme, signatureCard } from '../theme.js';
 import { frankness, howItWorks, oddsBar, sectionHead, simulatedNote } from '../ui/blocks.js';

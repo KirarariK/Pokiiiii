@@ -54,7 +54,7 @@ export function cardSearch({ aside = '' } = {}) {
     <div class="search-band__main">
       <div class="search-band__copy">
         <h2 id="search-title">${icon('search', { size: 22 })}<span>Quelle carte veux-tu ?</span></h2>
-        <p class="muted">Cherche une carte : on te dit de quels packs elle sort, et à quelle chance. ${num(drawable)} cartes sont tirables en ce moment.</p>
+        <p class="muted">Cherche une carte : on te dit de quels packs elle sort, et à quelle chance. ${drawable ? `${num(drawable)} cartes sont tirables en ce moment.` : 'Aucune carte n\'est tirable en ce moment (le coffre est vide).'}</p>
       </div>
       <form class="combo" role="search" data-card-search novalidate>
         <div class="combo__field">

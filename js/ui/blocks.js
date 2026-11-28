@@ -4,7 +4,7 @@ import { RULES } from '../config.js';
 import { CARDS, cardRef, outcomeRange, outcomeStats, packAvailable, packReturn, packTiers, tierPool, topHits } from '../catalog.js';
 import { SIMULATED_NOTE } from '../data/community.js';
 import { returnRange } from '../data/faq.js';
-import { ago, esc, eur, eurShort, num, oneIn, pct, pctFine } from '../format.js';
+import { ago, esc, eur, eurShort, oneIn, pct, pctFine } from '../format.js';
 import { icon } from '../icons.js';
 import { PACKS, RARITIES } from '../data/packs.js';
 import { stockVersion } from '../stock.js';
@@ -87,8 +87,8 @@ export function packFacts(pack) {
   if (!o) return null;
   const rate = Math.round(RULES.buybackRate * 100);
   return [
-    { key: 'return', label: 'Retour moyen', value: pctFine(packReturn(pack)), hint: `Part du prix que rend, en moyenne, la revente immédiate (${rate} % de la cote).` },
-    { key: 'gain', label: 'En gain après rachat', value: pctFine(o.gain), extra: oneIn(o.gain), hint: `Part des tirages où le rachat à ${rate} % rend plus que le prix payé.` },
+    { key: 'return', label: 'Retour moyen', value: pctFine(packReturn(pack)), hint: `Part du prix que rend, en moyenne, la revente immédiate (${pct(rate)} de la cote).` },
+    { key: 'gain', label: 'En gain après rachat', value: pctFine(o.gain), extra: oneIn(o.gain), hint: `Part des tirages où le rachat à ${pct(rate)} rend plus que le prix payé.` },
     { key: 'median', label: 'Carte médiane', value: eur(o.median), extra: `${pctRound(o.medianPct)} du prix`, hint: 'Une carte sur deux vaut moins que cette cote.' },
     { key: 'top', label: 'Plus grosse carte', value: eurShort(o.top.card.value), extra: oneIn(o.top.p), hint: `${esc(o.top.card.name)} : la plus chère que ce pack peut donner, et sa chance.` },
   ];
@@ -206,7 +206,7 @@ export function oddsBar(pack, { mini = false } = {}) {
   if (!o || !tiers.length) return '';
   const rate = Math.round(RULES.buybackRate * 100);
   const below = 1 - o.refund;
-  const label = `Répartition des tirages du ${pack.name} par palier de cote : ${tiers.map((t) => `${tierSpan(pack, t.index, t)}, ${pctFine(t.p)}`).join(' ; ')}. Le rachat à ${rate} % rend moins que le prix payé pour ${pctFine(below)} des tirages.`;
+  const label = `Répartition des tirages du ${pack.name} par palier de cote : ${tiers.map((t) => `${tierSpan(pack, t.index, t)}, ${pctFine(t.p)}`).join(' ; ')}. Le rachat à ${pct(rate)} rend moins que le prix payé pour ${pctFine(below)} des tirages.`;
   const segments = tiers.map((t) => `<span class="oddsbar__seg" data-rarity="${t.rarity}" style="flex-grow:${(t.p * 100).toFixed(4)}"></span>`).join('');
   const cut = `<span class="oddsbar__cut" style="left:${(below * 100).toFixed(3)}%"></span>`;
   if (mini) return `<span class="oddsbar oddsbar--mini" aria-hidden="true"><span class="oddsbar__track">${segments}${cut}</span></span>`;

@@ -72,7 +72,7 @@ function openTrial(pack, { onBuy } = {}) {
       diff >= 0
         ? `<span class="pos">+${eur(diff)} au rachat immédiat, par rapport au prix du pack</span>`
         : card.value >= pack.price
-          ? `<span class="muted">Cote supérieure au prix du pack, mais le rachat à ${Math.round(rate * 100)} % rend ${eur(Math.abs(diff))} de moins</span>`
+          ? `<span class="muted">Cote supérieure au prix du pack, mais le rachat à ${pct(Math.round(rate * 100))} rend ${eur(Math.abs(diff))} de moins</span>`
           : `<span class="neg">−${eur(Math.abs(diff))} au rachat immédiat, par rapport au prix du pack</span>`;
     // Image légère d'abord : la haute définition se charge seulement si on la demande.
     const hi = imgUrl(card.imgHi);
@@ -170,7 +170,7 @@ function buyPanel(pack, qty) {
         <div class="bet__facts">${facts.map(factTile).join('')}</div>
         <details class="buy__defs">
           <summary>Que veulent dire ces chiffres ?</summary>
-          <dl>${facts.map((f) => `<div><dt>${f.label}</dt><dd>${f.hint}</dd></div>`).join('')}<div><dt>Cote</dt><dd>Valeur indicative d'une carte, en euros. Le rachat se fait sous la cote : ${rate} % pendant ${RULES.buybackLockMinutes} min après l'achat, ${later} % ensuite.</dd></div></dl>
+          <dl>${facts.map((f) => `<div><dt>${f.label}</dt><dd>${f.hint}</dd></div>`).join('')}<div><dt>Cote</dt><dd>Valeur indicative d'une carte, en euros. Le rachat se fait sous la cote : ${pct(rate)} pendant ${RULES.buybackLockMinutes} min après l'achat, ${pct(later)} ensuite.</dd></div></dl>
         </details>
         <div class="buy__odds">${oddsBar(pack)}</div>
         ${oddsGrid(pack)}
@@ -182,10 +182,10 @@ function buyPanel(pack, qty) {
         </button>
         <button class="btn btn--secondary btn--block" type="button" data-try>${icon('sparkles', { size: 18 })}Essai gratuit · sans solde</button>
         <div class="buy__honest">
-          <p><strong>${pctFine(1 - o.gain)}</strong> des tirages te font perdre de l'argent, même en revendant la carte aussitôt à ${rate} % de sa cote : seuls <strong>${pctFine(o.gain)}</strong> (${oneIn(o.gain)}) rapportent. Après ${RULES.buybackLockMinutes} min (${later} %), ils ne sont plus que <strong>${pctFine(o.gainLater)}</strong>.</p>
+          <p><strong>${pctFine(1 - o.gain)}</strong> des tirages te font perdre de l'argent, même en revendant la carte aussitôt à ${pct(rate)} de sa cote : seuls <strong>${pctFine(o.gain)}</strong> (${oneIn(o.gain)}) rapportent. Après ${RULES.buybackLockMinutes} min (${pct(later)}), ils ne sont plus que <strong>${pctFine(o.gainLater)}</strong>.</p>
           ${run ? `<p><strong>Sur 10 packs</strong> ouverts et revendus aussitôt : la moitié des séries rend moins de <strong>${pct(run.p50 * 100)}</strong> de la mise, 9 séries sur 10 rendent entre ${pct(run.p05 * 100)} et ${pct(run.p95 * 100)}, et seules <strong>${pctFine(run.gain)}</strong> (${oneIn(run.gain)}) finissent en gain. <span class="muted">Simulation de ${num(run.trials)} séries, graine fixe, sur la table du moment.</span></p>` : ''}
         </div>
-        <p class="small muted center buy__foot">${isLoggedIn() ? `Solde <strong>${eur(getState().balance)}</strong> · ` : ''}Rachat ${rate} % pendant ${RULES.buybackLockMinutes} min après l'achat, ${later} % ensuite · <a href="#/equite">tirage vérifiable</a></p>`;
+        <p class="small muted center buy__foot">${isLoggedIn() ? `Solde <strong>${eur(getState().balance)}</strong> · ` : ''}Rachat ${pct(rate)} pendant ${RULES.buybackLockMinutes} min après l'achat, ${pct(later)} ensuite · <a href="#/equite">tirage vérifiable</a></p>`;
 }
 
 /** Panneau d'un pack que le coffre ne permet pas de composer. */
