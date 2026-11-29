@@ -13,7 +13,7 @@ import { dateFr, dayMonthFr, esc, eur, num, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { drawableQty } from '../stock.js';
 import { getState, shippingFee, stats, wishlist } from '../store.js';
-import { announce } from '../ui/announce.js';
+import { announce, focusAdded } from '../ui/announce.js';
 import { emptyState, pageHead, statTile } from '../ui/blocks.js';
 import { cardBack, cardTile } from '../ui/card.js';
 import { bilanPanel, signed } from '../ui/collection-bilan.js';
@@ -229,7 +229,7 @@ function hiddenBlock() {
   const n = pending.length;
   return `<section class="coll-hidden" aria-label="Cartes à révéler">
     <span class="coll-hidden__backs" aria-hidden="true">${pending.slice(0, 5).map(() => cardBack('coll-hidden__back')).join('')}</span>
-    <span class="coll-hidden__text"><strong>${plural(n, 'carte attend', 'cartes attendent')} d'être révélée${n > 1 ? 's' : ''}.</strong><small class="muted">Elle${n > 1 ? 's' : ''} n'apparaiss${n > 1 ? 'ent' : 'ait'} pas encore dans ta collection ni dans ses totaux.</small></span>
+    <span class="coll-hidden__text"><strong>${plural(n, 'carte attend', 'cartes attendent')} d'être révélée${n > 1 ? 's' : ''}.</strong><small class="muted">Elle${n > 1 ? 's' : ''} n'appara${n > 1 ? 'issent' : 'ît'} pas encore dans ta collection ni dans ses totaux.</small></span>
     <a class="btn btn--primary" href="#/ouverture">${icon('sparkles', { size: 16 })}Révéler ${n > 1 ? `mes ${n} cartes` : 'ma carte'}</a>
   </section>`;
 }
@@ -346,10 +346,24 @@ export default {
     if (query.carte || ui.urlKey === null) writeQuery();
     let timer = 0;
 
+    /**
+     * Le contrôle qui avait le focus a disparu avec la barre de sélection ou la carte (annulation, revente, livraison) : le focus ne retombe pas
+     * sur <body> (le clavier repartirait du haut de la page), il passe à « Tout sélectionner », à défaut au titre de la page.
+     * Rien n'est fait si une fenêtre est ouverte ou si le focus est déjà quelque part.
+     */
+    function keepFocus() {
+      const active = document.activeElement;
+      if ((active && active !== document.body) || document.documentElement.classList.contains('has-modal')) return;
+      const heading = root.querySelector('h1');
+      if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+      (root.querySelector('[data-select-all]') || heading)?.focus();
+    }
+
     /** Après une revente ou une demande de livraison : la sélection est vidée, la page redessinée. */
     function afterAction() {
       ui.selected.clear();
       rerender();
+      keepFocus();
     }
 
     const resultsEl = () => root.querySelector('[data-results]');
@@ -367,7 +381,10 @@ export default {
     };
     const paintSelection = () => {
       const bar = root.querySelector('[data-selbar]');
+      // « Annuler » vide la barre qui porte le focus : sans cela, il retomberait sur <body>.
+      const hadFocus = Boolean(bar?.contains(document.activeElement));
       if (bar) bar.innerHTML = selectionBar();
+      if (hadFocus && !bar.firstElementChild) keepFocus();
       // Lien d'évitement vers la barre : seulement tant qu'une sélection existe.
       const group = root.querySelector('.coll-select');
       const jump = group?.querySelector('[data-sel-jump]');
@@ -544,13 +561,21 @@ export default {
         return;
       }
       if (e.target.closest('[data-more]')) {
+        const before = root.querySelectorAll('.coll-grid > *').length;
         ui.shown += PAGE;
         paintResults();
+        const tiles = root.querySelectorAll('.coll-grid > *');
+        // Le bouton a été redessiné (ou retiré) : le focus passe à la première carte ajoutée, et le nombre ajouté est annoncé.
+        focusAdded(tiles[before], { fallback: root.querySelector('[data-more]'), message: `${plural(tiles.length - before, 'carte ajoutée', 'cartes ajoutées')}, ${num(tiles.length)} affichées.` });
         return;
       }
       if (e.target.closest('[data-more-orders]')) {
+        const orders = () => [...root.querySelectorAll('[data-bilan] table')].at(-1)?.querySelectorAll('tbody tr') || [];
+        const before = orders().length;
         ui.ordersShown += 8;
         rerender();
+        const rows = orders();
+        focusAdded(rows[before], { fallback: root.querySelector('[data-more-orders]'), message: `${plural(rows.length - before, 'commande ajoutée', 'commandes ajoutées')}, ${num(rows.length)} affichées.`, row: true });
         return;
       }
       if (e.target.closest('[data-reset]')) {

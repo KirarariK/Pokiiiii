@@ -230,6 +230,14 @@ export default {
       // L'animation du montant n'est pas lue par un lecteur d'écran : le message, si.
       toast(res.ticket != null ? `La roue a donné ${times(res.factor)} : ${eur(res.amount)} crédités sur ton solde.` : `${eur(res.amount)} de cashback crédités sur ton solde.`, 'success');
       rerender();
+      // La cagnotte est vide : le bouton est redessiné désactivé et ne peut plus recevoir le focus (il retomberait sur <body>).
+      // Il passe au titre du bloc, qui précède le nouveau montant.
+      const active = document.activeElement;
+      const title = root.querySelector('.daily__main h2');
+      if (title && (!active || active === document.body || active.disabled)) {
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+      }
     };
     const onChange = (e) => {
       if (e.target.name !== 'title') return;

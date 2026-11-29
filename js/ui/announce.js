@@ -49,3 +49,31 @@ export function announce(message, { urgent = false } = {}) {
     }, 60),
   );
 }
+
+/** Ce qui reçoit le focus au clavier (le premier élément de ce genre dans une ligne ajoutée). */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * « Afficher plus » redessine la liste : le bouton est détruit (ou recréé) et le focus tomberait sur <body>, le clavier et le lecteur
+ * d'écran repartiraient du haut de la page. Le focus passe donc à la première ligne ajoutée, sans défiler (elle apparaît là où se
+ * trouvait le bouton), et le nombre de lignes ajoutées est annoncé poliment.
+ * @param {Element|null|undefined} first  première tuile ou ligne ajoutée
+ * @param {{ fallback?: Element|null, message?: string, row?: boolean }} [opts]
+ *   fallback : élément à focaliser à défaut (le bouton, s'il reste) ; message : annonce ; row : la ligne n'a rien de focalisable
+ *   (ligne de tableau) : elle reçoit elle-même le focus (tabindex -1)
+ */
+export function focusAdded(first, { fallback = null, message = '', row = false } = {}) {
+  let target = null;
+  if (first) {
+    if (row) {
+      first.tabIndex = -1;
+      target = first;
+    } else target = first.matches(FOCUSABLE) ? first : first.querySelector(FOCUSABLE);
+  }
+  try {
+    (target || fallback)?.focus({ preventScroll: true });
+  } catch {
+    // Élément retiré entre-temps : rien à faire.
+  }
+  announce(message);
+}

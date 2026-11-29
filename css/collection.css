@@ -9,7 +9,10 @@
 /* Sobre : ni rouge ni vert criard, juste une pastille teintée. */
 .delta--down { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--text-2); border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent); }
 .delta--up { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--text-2); border: 1px solid color-mix(in srgb, var(--success) 34%, transparent); }
-.tile .delta { align-self: flex-start; margin-top: 1px; }
+/* Dans une tuile étroite (≈ 130 px à 320 px), « Cote à la baisse −25 % » passe à la ligne au lieu de déborder sur la tuile voisine
+   ou d'élargir la page : la pastille garde ses coins arrondis (un rayon fixe, pas 999px, qui ferait une bulle sur deux lignes). */
+.tile .delta { align-self: flex-start; align-items: flex-start; margin-top: 1px; max-width: 100%; min-width: 0; white-space: normal; border-radius: 12px; line-height: 1.3; padding-block: 2px; }
+.tile .delta .ico { flex: none; margin-top: 2px; }
 
 .kv--price { padding: 4px 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--border); }
 .kv .calc { display: block; font-weight: 600; font-size: 0.8rem; color: var(--muted); }

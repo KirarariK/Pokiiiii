@@ -7,6 +7,7 @@ import { esc, num, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { qtyOf } from '../stock.js';
 import { isWished } from '../store.js';
+import { focusAdded } from '../ui/announce.js';
 import { emptyState, pageHead } from '../ui/blocks.js';
 import { cardTile } from '../ui/card.js';
 import { isEvolutionOnly, openCardInfo } from '../ui/card-objective.js';
@@ -129,8 +130,12 @@ export default {
         return;
       }
       if (e.target.closest('[data-more]')) {
+        const tiles = () => root.querySelectorAll('[data-grid] .tile-grid > *');
+        const before = tiles().length;
         ui.shown += STEP;
         paint();
+        // La grille est redessinée avec son bouton : le focus passe à la première carte ajoutée, et le nombre ajouté est annoncé.
+        focusAdded(tiles()[before], { fallback: root.querySelector('[data-more]'), message: `${plural(tiles().length - before, 'carte ajoutée', 'cartes ajoutées')}, ${num(tiles().length)} affichées.` });
         return;
       }
       const el = e.target.closest('[data-card]');

@@ -357,13 +357,15 @@ p, li { text-wrap: pretty; }
   .table--drops .drop__img { width: 30px; }
 }
 
-/* Les plus gros hits : sur téléphone, une rangée qu'on fait défiler (dix cartes en colonne feraient 1 400 px). */
+/* Les plus gros hits : sur téléphone, une rangée qu'on fait défiler (dix cartes en colonne feraient 1 400 px).
+   Pas d'aimantation (scroll-snap) sur ces rangées : au clavier, elle recalait le conteneur après le défilement du focus et laissait la tuile
+   focalisée presque entièrement hors champ (12 px sur 150). C'est js/main.js (écouteur focusin) qui l'amène dans le champ. */
 @media (max-width: 640px) {
-  .hits { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 8px; }
-  .hits > .tile { flex: 0 0 150px; scroll-snap-align: start; }
+  .hits { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+  .hits > .tile { flex: 0 0 150px; }
   .hits:focus-visible, .pack-page ~ .section .pulls:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  .pack-page ~ .section .pulls { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 8px; }
-  .pack-page ~ .section .pulls > .pull { flex: 0 0 150px; scroll-snap-align: start; }
+  .pack-page ~ .section .pulls { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+  .pack-page ~ .section .pulls > .pull { flex: 0 0 150px; }
 }
 
 /* ------------------------------------------------- 11. Carte de repli */

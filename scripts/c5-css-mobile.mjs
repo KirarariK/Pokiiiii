@@ -4,7 +4,8 @@
 //   - profil : la pastille de niveau revient à la ligne (reflux à 320 px) ;
 //   - classement : le pseudo passe avant le score sur téléphone, il n'est plus rogné à 0-3 px ;
 //   - albums, solde, jeux de l'accueil : noms d'extension en entier, date qui revient à la ligne, illustration au-dessus du texte ;
-//   - barres fixes (achat, sélection) : la marge de défilement du bas tient compte de celles qui sont présentes ;
+//   - barres du bas (achat, sélection, bouton d'envoi collant de l'inscription) : la marge de défilement du bas tient compte de celles qui sont
+//     présentes, sans que la barre de sélection (collante) ni la barre latérale fassent défiler la page quand elles reçoivent le focus ;
 //   - albums : seule l'image d'une carte manquante est atténuée, le texte garde son contraste (neuf thèmes) ;
 //   - liens du texte courant soulignés ;
 //   - page d'un pack : sur bureau, l'ordre de tabulation suit l'ordre visuel (seuls des blocs sans élément focalisable changent de place).
@@ -72,7 +73,23 @@ export default async function c5CssMobile(check) {
   const pad = (sel, atTest) => Math.max(0, ...find(css.design, sel, atTest).map((r) => px(decl(r, 'scroll-padding-bottom'))));
   check(pad('html:has(.buybar)', (at) => maxWidth(at) === 720) >= 76 + 103 + 16, 'barres fixes : sur téléphone, la marge de défilement du bas dépasse la barre d\'achat (76 px au-dessus de la barre d\'onglets, 103 px de haut)');
   check(pad('html:has(.buybar)', (at) => minWidth(at) === 721 && maxWidth(at) === 1023) >= 10 + 103 + 16, 'barres fixes : sur tablette, la marge de défilement du bas dépasse la barre d\'achat');
-  check(pad('html:has(.selbar)', (at) => maxWidth(at) === 720) >= 80 + 119 + 16 && pad('html:has(.selbar)', (at) => !at) >= 16 + 137 + 16, 'barres fixes : la marge de défilement du bas dépasse la barre de sélection de la collection (téléphone et bureau)');
+  /* Barre de sélection de la collection : collante (comme la barre latérale), donc toujours dans les derniers pixels de la fenêtre. Une marge posée
+     sur html s'appliquerait aussi à son propre focus et au focus de la barre latérale : la page défilerait jusqu'en bas à chaque Tab vers elles.
+     La marge se pose sur les éléments focalisables du contenu (hors de la barre) et s'ajoute à la marge de base de html. */
+  const baseDesk = Math.max(0, ...css.app.filter((r) => !r.at && selectors(r).includes('html')).map((r) => px(decl(r, 'scroll-padding-bottom'))));
+  const baseMobile = Math.max(0, ...css.design.filter((r) => maxWidth(r.at) === 720 && selectors(r).includes('html')).map((r) => px(decl(r, 'scroll-padding-bottom'))));
+  const selMargin = (atTest) => css.design.filter((r) => /^body:has\(\.selbar\) \.view :is\(/.test(r.sel) && atTest(r.at));
+  const selDesk = selMargin((at) => !at);
+  const selMobile = selMargin((at) => maxWidth(at) === 720);
+  const marginOf = (rules) => Math.max(0, ...rules.map((r) => px(decl(r, 'scroll-margin-bottom'))));
+  check(!css.design.some((r) => /html:has\(\.selbar\)/.test(r.sel)), 'barres du bas : aucune marge de défilement sur html:has(.selbar) (le focus de la barre de sélection et de la barre latérale ferait défiler la page jusqu\'en bas)');
+  check(selDesk.length > 0 && selMobile.length > 0 && [...selDesk, ...selMobile].every((r) => /:not\(\.selbar, \.selbar \*\)/.test(r.sel) && !/\.sidebar/.test(r.sel)), 'barres du bas : la marge de la barre de sélection se pose sur les éléments focalisables du contenu, jamais sur la barre elle-même ni sur la barre latérale');
+  check(baseDesk + marginOf(selDesk) >= 16 + 137 + 16 && baseMobile + marginOf(selMobile) >= 80 + 119 + 16, 'barres du bas : la marge du contenu (marge de base de html + marge de l\'élément) dépasse la barre de sélection de la collection (téléphone et bureau)');
+  check(css.design.some((r) => maxWidth(r.at) === 720 && /^\.selbar, \.selbar :is\(/.test(r.sel) && /^-\d+px$/.test(decl(r, 'scroll-margin-bottom') || '')), 'barres du bas : sur téléphone, la barre de sélection collée dans la zone de la barre d\'onglets ne fait pas défiler la page quand elle reçoit le focus (marge négative)');
+  /* Inscription et connexion : le bouton d'envoi est collé au-dessus de la barre d'onglets ; le champ focalisé et le message d'erreur restent au-dessus. */
+  const submit = css.accueil.filter((r) => maxWidth(r.at) === 720 && selectors(r).includes(".auth .form > button[type='submit']") && decl(r, 'position') === 'sticky');
+  const submitBottom = Math.max(0, ...submit.map((r) => px(decl(r, 'bottom'))));
+  check(submit.length > 0 && pad('html:has(.auth)', (at) => maxWidth(at) === 720) >= submitBottom + 44 + 6 + 16, `inscription : sur téléphone, la marge de défilement du bas dépasse le bouton d'envoi collant (${submitBottom} px au-dessus du bord, 44 px de haut au moins, 6 px de halo) : un champ focalisé n'est jamais recouvert`);
   check(!css.design.some((r) => /:has\([^)]*(?:buybar|selbar)[^)]*\)/.test(r.sel) && /hidden/.test(r.sel)), 'barres fixes : la marge ne dépend pas de [hidden] (la barre d\'achat apparaît au premier défilement, la marge doit déjà être là au premier Tab)');
   check(css.design.some((r) => maxWidth(r.at) === 720 && selectors(r).includes('html') && px(decl(r, 'scroll-padding-bottom')) >= 100), 'barres fixes : la barre d\'onglets du téléphone garde sa marge de défilement (au moins 100 px)');
 

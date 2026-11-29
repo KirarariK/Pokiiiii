@@ -177,6 +177,25 @@ function onArrowKeys(e) {
   (resolveFocus(key) || next).focus({ preventScroll: true });
 }
 
+/**
+ * Rangées qui défilent à l'horizontale (plus gros hits, derniers tirages, autres boosters) : au clavier, la tuile qui reçoit le focus est
+ * amenée entièrement dans le champ de sa rangée (le défilement natif du focus en laissait parfois 12 px sur 150 visibles).
+ * Seulement pour un focus clavier : un clic ou un toucher ne fait pas défiler.
+ */
+function onRowFocus(e) {
+  const el = e.target;
+  if (!(el instanceof Element)) return;
+  const tile = el.closest('.hits > *, .pulls > *, .others__row > *');
+  if (!tile) return;
+  try {
+    if (!el.matches(':focus-visible')) return;
+  } catch {
+    // Navigateur sans :focus-visible : le défilement natif du focus reste seul.
+    return;
+  }
+  tile.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+
 /** Tableaux défilants : atteignables au clavier, avec un nom pour les lecteurs d'écran. */
 function labelTables() {
   document.querySelectorAll('.table-wrap:not([tabindex])').forEach((el) => {
@@ -378,6 +397,7 @@ function boot() {
     document.getElementById('main')?.focus();
   });
   document.addEventListener('keydown', onArrowKeys);
+  document.addEventListener('focusin', onRowFocus);
   // Entrée maintenue : un bouton ne se clique qu'une fois par appui (les actions à double validation ne partent pas d'un geste prolongé).
   document.addEventListener('keydown', ignoreHeldEnter, true);
   new MutationObserver(labelTables).observe(document.body, { childList: true, subtree: true });

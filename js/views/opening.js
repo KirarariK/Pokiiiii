@@ -263,6 +263,34 @@ export default {
     const queueDock = () => {
       if (!dockRaf) dockRaf = requestAnimationFrame(paintDock);
     };
+    /**
+     * Le résultat apparaît en glissant (animation `rise`) : tant qu'elle joue, le bas de la zone est mesuré décalé de quelques dizaines
+     * de pixels et la classe serait posée à tort (ni défilement ni redimensionnement ne la corrigeraient ensuite). On la recalcule donc
+     * aussi quand l'animation est finie, avec un délai de secours pour un navigateur qui n'envoie pas `animationend`
+     * (mouvement réduit : pas d'animation, le premier calcul suffit).
+     */
+    let dockTimer = 0;
+    let dockEnd = null;
+    const stopSettle = () => {
+      clearTimeout(dockTimer);
+      dockEnd?.el.removeEventListener('animationend', dockEnd.onEnd);
+      dockEnd = null;
+    };
+    const settleDock = (result) => {
+      queueDock();
+      stopSettle();
+      const onEnd = (e) => {
+        if (e.target !== result) return; // les animations des enfants remontent aussi jusqu'ici
+        stopSettle();
+        queueDock();
+      };
+      dockEnd = { el: result, onEnd };
+      result.addEventListener('animationend', onEnd);
+      dockTimer = setTimeout(() => {
+        stopSettle();
+        queueDock();
+      }, 700);
+    };
     window.addEventListener('scroll', queueDock, { passive: true });
     window.addEventListener('resize', queueDock);
     // La scène change de hauteur (note de revente, image chargée, texte qui passe à la ligne) sans que la page défile.
@@ -709,7 +737,7 @@ export default {
       const result = $('[data-result]');
       result.innerHTML = resultHtml(owned, card, slot);
       result.hidden = false;
-      queueDock();
+      settleDock(result);
       refreshCountdowns(result);
       countUp(result.querySelector('[data-value]'), owned.value, eur, 700 + rank * 220);
       untilt();
@@ -1005,7 +1033,7 @@ export default {
           <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>
         </div>`;
       result.hidden = false;
-      queueDock();
+      settleDock(result);
       $('[data-skip]').hidden = true;
       $('[data-progress]').textContent = '';
       focusEl(result.querySelector('[data-focus]'));
@@ -1490,6 +1518,7 @@ export default {
       window.removeEventListener('scroll', queueDock);
       window.removeEventListener('resize', queueDock);
       sceneSize?.disconnect();
+      stopSettle();
       cancelAnimationFrame(dockRaf);
       drag?.live?.stop();
       untilt();
