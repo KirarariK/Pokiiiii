@@ -38,13 +38,25 @@ function packRows() {
 const PLEDGES = [
   ['eye', 'Aucune probabilité cachée', "La page de chaque pack publie sa table complète : chaque carte, sa cote, ses exemplaires et sa probabilité exacte. Aucune carte ne peut sortir sans y figurer.", [['Une table de pack', '#/packs/rosee'], ['Les racines des tables', '#/equite']]],
   ['dices', 'Aucune « presque-victoire » fabriquée', "La roulette ne décide de rien : le ticket est tiré à l'achat et la bande de cartes qui défile est tirée avec les probabilités du pack, sans gros lot glissé près du repère.", [['Le reçu d\'un tirage', '#/equite'], ['Comment une carte est tirée', '#/transparence']]],
-  ['hourglass', 'Aucune pression à l\'achat', "Pas de compte à rebours d'offre, pas de stock « presque épuisé » fabriqué, pas de série à ne pas casser. Le seul délai du site est celui du rachat : une règle affichée, la même pour tous, qui ne dépend ni de ton comportement ni du moment.", [['Règle de rachat', '#/regles']]],
+  ['hourglass', 'Aucune pression à l\'achat', `Pas de compte à rebours d'offre, pas de stock « presque épuisé » fabriqué, pas de série à ne pas casser. Les délais du site sont des règles affichées, les mêmes pour tous : le rachat (${RULES.buybackLockMinutes} minutes après l'achat), le relèvement d'une limite ou la reprise après une exclusion (${RULES.limitRaiseDelayHours} heures), la durée de pause ou d'exclusion que tu choisis, et la clôture mensuelle des giveaways, une date fixe de fin de mois, annoncée en mots et sans décompte à la seconde. Aucun ne varie selon ton comportement, et aucun n'est une offre qui change.`, [['Règle de rachat', '#/regles'], ['Limites, pause et exclusion', '#/parametres'], ['Giveaways', '#/giveaways']]],
   ['users', 'Aucun faux gagnant présenté comme réel', "Classement, dernières ouvertures, participants et gagnants des giveaways sont générés pour la démonstration, et toujours étiquetés comme tels (« Simulé », « Joueurs fictifs », « Gagnants fictifs »).", [['Giveaways', '#/giveaways'], ['Classement', '#/classement']]],
   ['percent', 'Tout chiffre affiché est calculé', "Retours, probabilités et pourcentages se recalculent sur le coffre à chaque changement : aucun n'est écrit à la main. Modifie le stock dans l'espace admin, ils bougent.", [['Ce que vaut un pack', '#/transparence']]],
   ['history', 'Aucun retour modifié en silence', "Chaque changement de retour, de rachat, de marge ou de barème est daté dans un registre public, et un contrôle automatique empêche d'en modifier un sans l'y inscrire.", [['Historique des règles', '#/transparence?historique=1']]],
   ['shield', 'Une limite ne se desserre pas sur un coup de tête', "Une limite se resserre tout de suite et ne se relève qu'après 48 heures. Pause et exclusion ne se lèvent pas avant leur terme, même en effaçant le compte.", [['Limites, pause et exclusion', '#/parametres']]],
   ['scan-face', 'Un tirage se vérifie sans nous croire', "Chaque tirage a son reçu et se recalcule avec n'importe quel outil HMAC-SHA256 ; un script Node indépendant du site refait tous les contrôles.", [['Spécification et exemple', '#/equite?spec=1']]],
 ];
+
+/**
+ * Pondération des cartes à l'intérieur d'un palier, telle que catalog.js la calcule : poids = exemplaires au coffre
+ * × (cote plancher / cote)^pente. Sans pente, seuls les exemplaires comptent ; avec la pente par défaut (1), la
+ * probabilité est aussi inversement proportionnelle à la cote, à exemplaires égaux.
+ */
+function withinTier() {
+  const copies = 'proportionnelle au nombre d’exemplaires au coffre (colonne « Au coffre » de la table du pack)';
+  if (!RULES.tierSkew) return `la probabilité d’une carte est ${copies} : à exemplaires égaux, deux cartes ont la même probabilité, quelle que soit leur cote.`;
+  const byValue = RULES.tierSkew === 1 ? 'inversement proportionnelle à sa cote' : 'd’autant plus faible que sa cote est élevée';
+  return `la probabilité d’une carte est ${copies} et ${byValue} : à exemplaires égaux, les moins chères sortent plus souvent, comme dans un stock réel.`;
+}
 
 function pledgesPanel() {
   return `<section class="panel panel--pad" id="engagements" aria-labelledby="engagements-title">
@@ -122,10 +134,10 @@ export default {
       <h2>${icon('dices', { size: 22 })}Comment une carte est tirée</h2>
       <ol>
         <li><strong>Seules les cartes au coffre peuvent sortir.</strong> La table d'un pack répartit ${num(1_000_000)} tickets entre les cartes que le site possède à cet instant : la probabilité d'une carte, c'est la taille de sa plage. Une carte gagnée quitte le coffre, une carte rachetée y revient, et la table est recalculée pour que le retour reste celui affiché.</li>
-        <li><strong>Les paliers fixent les grandes masses</strong> (les « répartitions »). À l'intérieur d'un palier, ${RULES.tierSkew ? 'la probabilité d’une carte est inversement proportionnelle à sa cote : les moins chères sortent plus souvent, comme dans un stock réel.' : 'toutes les cartes ont la même probabilité.'}</li>
+        <li><strong>Les paliers fixent les grandes masses</strong> (les « répartitions »). À l'intérieur d'un palier, ${withinTier()}</li>
         <li><strong>Un ticket est tiré de façon vérifiable</strong> à partir de ta graine, de la nôtre et d'un compteur. Tu peux le recalculer après coup : voir <a href="#/equite">Équité prouvable</a>.</li>
       </ol>
-      <p>La rareté affichée (« Rare », « Mythique »…) est celle du palier : elle dépend du pack, pas de la rareté imprimée sur la carte.</p>
+      <p>La rareté d'une carte (« Commune », « Rare », « Mythique »…) se lit sur sa seule cote, avec la même échelle pour tous les packs. Les six paliers d'un pack, eux, sont propres à ce pack : ils découpent ses cartes par cote et fixent leurs probabilités, donc un palier élevé dans un pack peut porter un autre nom dans ta collection.</p>
       <p>La roulette qui défile à l'ouverture ne décide de rien : le ticket est tiré à l'achat. Les cartes qui passent autour de la tienne sont tirées avec les mêmes probabilités que le pack ; aucune « presque-victoire » n'est fabriquée.</p>
     </section>
 

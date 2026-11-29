@@ -209,7 +209,7 @@ export default {
         <li><strong>Bonus de premier dépôt</strong> : ${percent(firstDepositRate, 0)} du dépôt, ${eurShort(firstDepositMax)} au plus, à jouer ${wagering} fois. À ${percent(edge)} de marge, le joueur en reperd en moyenne ${percent(wagering * edge, 0)} en le jouant : le bonus se rembourse par le jeu qu'il déclenche. Le compte ci-dessus le retient quand même en entier, pour un premier dépôt moyen de ${eurShort(AVERAGE_FIRST_DEPOSIT)}.</li>
         <li><strong>Giveaway</strong> : ${pct(fund * 100)} du prix de chaque pack événement, financés en partie par sa marge plus élevée. Les lots ne se débloquent qu'à mesure des ventes : jamais de lot non financé.</li>
         <li><strong>Classement</strong> : ${pct(RULES.leaderboardShare * 100)} de la marge du mois pour les dix premiers. Seuls les achats de packs donnent des points.</li>
-        <li><strong>Livraison</strong> : facturée au joueur, avec ${pct(rate * 100)} d'assurance sur la cote expédiée au-delà de ${eurShort(from)}. Elle ne doit ni rapporter ni coûter.</li>
+        <li><strong>Livraison</strong> : facturée au joueur, avec ${pct(rate * 100)} d'envoi en valeur déclarée sur la cote expédiée au-delà de ${eurShort(from)}. Elle ne doit ni rapporter ni coûter.</li>
       </ul>
     </section>
 

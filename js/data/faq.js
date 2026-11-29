@@ -82,7 +82,7 @@ export function faq() {
   const returns = returnRange();
   const laterReturns = returnRange(RULES.buybackLaterRate);
   const returnText = returns ? ` Il est de ${rangeText(returns)} du prix selon le pack${laterReturns ? `, et de ${rangeText(laterReturns)} si tu revends plus tard (à ${later} % de la cote)` : ''}.` : '';
-  // « Rachat ≥ prix » : la vraie chance de récupérer sa mise en revendant aussitôt (cote × taux de rachat ≥ prix).
+  // « Rachat ≥ prix » (Transparence) = « Au moins le prix payé » (page d'un pack) : la vraie chance de récupérer sa mise en revendant aussitôt (cote × taux de rachat ≥ prix).
   const lossText = loss && refund ? `seuls ${rangeText(refund)} des tirages rendent au moins le prix payé, donc ${rangeText(loss)} rendent moins` : 'la plupart des tirages rendent moins que le prix payé';
   return [
     {
@@ -110,8 +110,8 @@ export function faq() {
     {
       q: 'Que vaut un pack en moyenne ?',
       a: `<p>Chaque pack affiche son <strong>retour moyen</strong> : ce qu'on récupère en moyenne en revendant la carte dans les ${RULES.buybackLockMinutes} minutes qui suivent l'achat, à ${rate} % de sa cote.${returnText}</p>
-          <p>C'est une moyenne, tirée vers le haut par quelques cartes rares. Le plus souvent, ta carte vaut <strong>moins que le prix du pack</strong> : ${belowText} (« Cote ≥ prix » sur la page du pack).</p>
-          <p>Et comme le rachat se fait sous la cote, une carte cotée à peine plus que le prix ne le rembourse pas. En revendant aussitôt à ${rate} %, ${lossText} (« Rachat ≥ prix »). La page de chaque pack donne les chiffres exacts.</p>
+          <p>C'est une moyenne, tirée vers le haut par quelques cartes rares. Le plus souvent, ta carte vaut <strong>moins que le prix du pack</strong> : ${belowText} (c'est le complément de la colonne « Cote ≥ prix » du tableau de la page <a href="#/transparence">Transparence</a> ; cette part n'est pas affichée sur la page d'un pack).</p>
+          <p>Et comme le rachat se fait sous la cote, une carte cotée à peine plus que le prix ne le rembourse pas. En revendant aussitôt à ${rate} %, ${lossText} (colonne « Rachat ≥ prix » du tableau de la page <a href="#/transparence">Transparence</a>). Sur la page de chaque pack, ces deux parts s'appellent « Rend moins que le prix payé » et « Au moins le prix payé », sous la barre de répartition : ce sont les chiffres exacts de ce pack.</p>
           <p>Sur la durée, on dépense plus qu'on ne récupère. Tous les chiffres sont réunis sur la page <a href="#/transparence">Transparence</a>.</p>`,
     },
     {
@@ -131,7 +131,7 @@ export function faq() {
     },
     {
       q: "Qu'est-ce que l'Évolution ?",
-      a: `<p>Tu mises une carte de ta collection pour tenter d'en obtenir une plus cotée. La chance de réussite vaut la cote misée divisée par la cote visée, moins la marge du site : de ${Math.round(RULES.evolution.edgeMin * 100)} % pour une petite marche à ${Math.round(RULES.evolution.edgeMax * 100)} % pour les plus grands écarts.</p>
+      a: `<p>Tu mises une carte de ta collection pour tenter d'en obtenir une plus cotée. La chance de réussite = <strong>cote misée ÷ cote visée × (1 − marge du site)</strong>. La marge va de ${Math.round(RULES.evolution.edgeMin * 100)} % pour une petite marche à ${Math.round(RULES.evolution.edgeMax * 100)} % pour les plus grands écarts : elle se multiplie, elle ne se soustrait pas (une marge de 10 % sur une chance de 40 % laisse 36 %, pas 30 %). Chaque tentative affiche sa chance exacte avant de jouer ; la page <a href="#/regles">Règles du jeu</a> donne un exemple chiffré.</p>
           <p>En cas de réussite, la carte visée remplace la tienne. En cas d'échec, <strong>la carte misée est perdue</strong>.</p>`,
     },
     {

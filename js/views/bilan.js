@@ -21,6 +21,9 @@ const PERIODS = [
 /** Période affichée, gardée tant qu'on reste sur le site. */
 const ui = { days: 7 };
 
+/** « ces 3 cartes » / « cette carte » : le déterminant s'accorde au nombre, il ne se colle pas à « 1 carte ». */
+const these = (n, one, many) => (n > 1 ? `ces ${num(n)} ${many}` : `cette ${one}`);
+
 const signed = (cents) => `${cents >= 0 ? '+' : '−'}${eur(Math.abs(cents))}`;
 const tone = (cents) => (cents > 0 ? 'pos' : cents < 0 ? 'neg' : '');
 
@@ -122,6 +125,10 @@ export default {
     const limits = limitsStatus(now);
     const empty = !b.draws && !b.soldCount && !b.movements;
     const gap = b.value - b.expected;
+    // Le fichier des tirages ne contient que les cartes révélées (drawsCsv écarte `pending`) : la phrase sous les boutons compte pareil.
+    const waiting = new Set(state.pending);
+    const revealedCount = state.cards.filter((c) => !waiting.has(c.uid)).length;
+    const waitingCount = state.cards.length - revealedCount;
 
     return `
     ${pageHead({ icon: 'calendar-check', title: 'Mon bilan', lead: 'Ce que tu as dépensé, ce que tu as reçu, et ce que la théorie attendait. Rien à gagner ici : seulement comprendre.' })}
@@ -136,7 +143,7 @@ export default {
       empty
         ? emptyState({ iconName: 'calendar-check', title: `Rien à signaler sur ${ui.days ? `les ${ui.days} derniers jours` : 'ton compte'}`, text: "Aucun pack ouvert, aucune revente, aucun mouvement sur cette période. C'est très bien aussi.", action: '<a class="btn btn--secondary" href="#/profil">Retour au profil</a>' })
         : `
-    ${b.hidden ? note(`${plural(b.hidden, 'carte à révéler n\'est', 'cartes à révéler ne sont')} pas comptée${b.hidden > 1 ? 's' : ''} : ni leur prix ni leur cote n'entrent dans ces chiffres avant la révélation. <a href="#/ouverture">Reprendre l'ouverture</a>`, 'info') : ''}
+    ${b.hidden ? note(`${plural(b.hidden, 'carte à révéler n\'est', 'cartes à révéler ne sont')} pas comptée${b.hidden > 1 ? 's' : ''} : ${b.hidden > 1 ? 'ni leur prix ni leur cote n\'entrent' : 'ni son prix ni sa cote n\'entrent'} dans ces chiffres avant la révélation. <a href="#/ouverture">Reprendre l'ouverture</a>`, 'info') : ''}
     <section class="panel panel--pad" data-bilan="money">
       ${sectionHead('Argent', { iconName: 'wallet' })}
       <div class="stats stats--4">
@@ -145,7 +152,7 @@ export default {
         ${statTile({ iconName: 'scale', label: 'Net de caisse', value: `<span class="${tone(b.net)}">${signed(b.net)}</span>`, hint: 'reçu − dépensé' })}
         ${statTile({ iconName: 'vault', label: 'Cartes gardées', value: eur(b.heldValue), hint: `${plural(b.heldCount, 'carte', 'cartes')} · cote, pas de l'argent` })}
       </div>
-      ${b.sellableCount ? `<p class="muted">Si tu revendais aujourd'hui ${b.sellableCount < b.heldCount ? `les ${plural(b.sellableCount, 'carte', 'cartes')} de ton coffre` : `ces ${plural(b.sellableCount, 'carte', 'cartes')}`} au tarif de rachat en vigueur, ${b.sellableCount > 1 ? 'elles rendraient' : 'elle rendrait'} <strong>${eur(b.heldBuyback)}</strong> : le net serait alors de <strong class="${tone(b.net + b.heldBuyback)}">${signed(b.net + b.heldBuyback)}</strong>. Une cote n'est pas de l'argent tant que la carte n'est pas revendue.</p>` : ''}
+      ${b.sellableCount ? `<p class="muted">Si tu revendais aujourd'hui ${b.sellableCount < b.heldCount ? (b.sellableCount > 1 ? `les ${num(b.sellableCount)} cartes de ton coffre` : 'la carte de ton coffre') : these(b.sellableCount, 'carte', 'cartes')} au tarif de rachat en vigueur, ${b.sellableCount > 1 ? 'elles rendraient' : 'elle rendrait'} <strong>${eur(b.heldBuyback)}</strong> : le net serait alors de <strong class="${tone(b.net + b.heldBuyback)}">${signed(b.net + b.heldBuyback)}</strong>. Une cote n'est pas de l'argent tant que la carte n'est pas revendue.</p>` : ''}
       ${b.heldCount > b.sellableCount ? `<p class="small muted">${plural(b.heldCount - b.sellableCount, 'carte', 'cartes')} ${b.heldCount - b.sellableCount > 1 ? 'sont' : 'est'} en livraison ou livrée${b.heldCount - b.sellableCount > 1 ? 's' : ''} : ${b.heldCount - b.sellableCount > 1 ? 'elles ne sont' : 'elle n\'est'} plus revendable${b.heldCount - b.sellableCount > 1 ? 's' : ''}, ${b.heldCount - b.sellableCount > 1 ? 'elles comptent' : 'elle compte'} pour leur cote dans « Cartes gardées » mais pas dans le net ci-dessus.</p>` : ''}
       ${b.shipping ? `<p class="small muted">Frais de livraison payés : ${eur(b.shipping)}. Ils sont dans le relevé de ton solde, mais pas dans le net ci-dessus, qui ne compare que les packs et les reventes.</p>` : ''}
       ${b.deposits || b.cashback ? `<p class="small muted">Sur la période, ${b.deposits ? `${eur(b.deposits)} de recharges (crédits fictifs)` : ''}${b.deposits && b.cashback ? ' et ' : ''}${b.cashback ? `${eur(b.cashback)} de cashback encaissé` : ''}. Ils ne sont pas comptés dans le net.</p>` : ''}
@@ -157,7 +164,7 @@ export default {
       ${sectionHead('Réel contre attendu', { iconName: 'scan-face' })}
       ${
         b.draws
-          ? `<p class="muted">Chaque pack a un retour théorique : la part de son prix qu'on récupère en moyenne en revendant aussitôt la carte à ${Math.round(RULES.buybackRate * 100)} % de sa cote. Voici ce que la théorie attendait de tes ${plural(b.draws, 'tirage', 'tirages')} ${label}, et ce qu'ils ont donné.</p>
+          ? `<p class="muted">Chaque pack a un retour théorique : la part de son prix qu'on récupère en moyenne en revendant aussitôt la carte à ${Math.round(RULES.buybackRate * 100)} % de sa cote. Voici ce que la théorie attendait de ${b.draws > 1 ? `tes ${num(b.draws)} tirages` : 'ton tirage'} ${label}, et ce qu'ils ont donné.</p>
       <div class="bilan-compare">
         <div class="bilan-compare__row"><span>Retour attendu</span><span class="bilan-bar"><i style="width:${Math.min(100, b.expectedReturn * 100).toFixed(1)}%"></i></span><strong>${pctFine(b.expectedReturn)}</strong></div>
         <div class="bilan-compare__row"><span>Retour de tes tirages</span><span class="bilan-bar bilan-bar--mine"><i style="width:${Math.min(100, b.drawnReturn * 100).toFixed(1)}%"></i></span><strong>${pctFine(b.drawnReturn)}</strong></div>
@@ -197,7 +204,7 @@ export default {
         <button class="btn btn--secondary" type="button" data-export="movements">${icon('download', { size: 16 })}Mouvements (CSV)</button>
         <button class="btn btn--secondary" type="button" data-export="draws">${icon('download', { size: 16 })}Tirages (CSV)</button>
       </div>
-      <p class="small muted" data-export-note>${state.tx.length >= MAX_TX ? `Le journal ne garde que les ${MAX_TX} derniers mouvements : le fichier des mouvements s'arrête là. Les tirages, eux, sont tous conservés.` : `${plural(state.tx.length, 'mouvement', 'mouvements')} et ${plural(state.cards.length, 'carte', 'cartes')}, de ${state.user ? `ton compte créé le ${dateTimeFr(state.user.since)}` : 'ton compte'}.`}</p>
+      <p class="small muted" data-export-note>${state.tx.length >= MAX_TX ? `Le journal ne garde que les ${MAX_TX} derniers mouvements : le fichier des mouvements s'arrête là. Les tirages, eux, sont tous conservés.` : `${plural(state.tx.length, 'mouvement', 'mouvements')} et ${plural(revealedCount, 'carte', 'cartes')}, de ${state.user ? `ton compte créé le ${dateTimeFr(state.user.since)}` : 'ton compte'}.`}${waitingCount ? ` ${plural(waitingCount, 'carte à révéler est absente', 'cartes à révéler sont absentes')} du fichier des tirages tant qu${waitingCount > 1 ? "'elles ne sont pas retournées" : "'elle n'est pas retournée"}.` : ''}</p>
     </section>
     ${note('Tout ceci reste dans ton navigateur : le bilan est calculé sur ton appareil, rien n\'est envoyé. Les crédits sont fictifs ; sur un vrai service, ces chiffres seraient des euros.', 'demo')}`;
   },

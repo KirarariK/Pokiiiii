@@ -291,8 +291,14 @@ la démonstration ne garde pas les anciennes tables, donc ne peut pas les rejoue
   cagnotte, et les lots se débloquent du moins coté au plus coté. Le site ne
   met jamais en jeu un lot que les ventes n'ont pas payé.
 - Seuls les lots débloqués à la clôture sont tirés au sort. C'est affiché, avec
-  le nombre de packs qui manque pour le suivant. Ce qui reste dans la cagnotte
-  est reporté sur le giveaway suivant : les 5 % annoncés sont bien reversés.
+  le nombre de packs qui manque pour le suivant. La cagnotte est plafonnée à la
+  valeur des lots : une fois tous les lots débloqués, elle ne grossit plus, et
+  **le surplus n'est pas reporté** sur le giveaway suivant (chaque mois repart
+  de ses seules ventes). Les 5 % ne sont donc pas toujours entièrement reversés :
+  le modèle de marge les compte en entier (hypothèse prudente), et la page du
+  giveaway le dit. Reporter le surplus serait possible (reliquat du mois
+  précédent ajouté à la cagnotte), mais ajouterait un mécanisme à un modèle de
+  ventes simulées : le choix est de ne pas le promettre.
 - **Corrigé.** La liste des lots est dimensionnée sur les ventes attendues
   (environ 500 packs événement par mois, soit 1 125 € de cagnotte) : sept lots
   de 135 à 203 €. Avant l'audit, le premier lot (1 509 €) demandait 2 466 packs :

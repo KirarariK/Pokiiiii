@@ -148,7 +148,7 @@ function poolPanel(g, pool) {
     ${sectionHead('Cagnotte', { iconName: 'trending-up', note: 'Ventes simulées' })}
     <p class="pool__amount"><strong>${eur(pool.pool)}</strong> <span class="muted">sur ${eur(g.total)}</span></p>
     <div class="xpbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${ratio}" aria-label="Cagnotte du giveaway"><span class="xpbar__fill" style="width:${ratio}%"></span></div>
-    <p class="muted">${pct(g.fundRate * 100)} du prix de chaque ${esc(pack.name)} vendu alimente la cagnotte, soit ${eur(Math.round(pool.perTicket))} par pack. Les lots se débloquent du plus petit au plus gros : <strong>${pool.unlocked} sur ${g.lots.length}</strong> à ce jour, pour ${num(pool.tickets)} packs vendus. Ce qui reste dans la cagnotte à la clôture est reporté sur le giveaway suivant.</p>
+    <p class="muted">${pct(g.fundRate * 100)} du prix de chaque ${esc(pack.name)} vendu alimente la cagnotte, soit ${eur(Math.round(pool.perTicket))} par pack. Les lots se débloquent du plus petit au plus gros : <strong>${pool.unlocked} sur ${g.lots.length}</strong> à ce jour, pour ${num(pool.tickets)} packs vendus. Une fois tous les lots débloqués, la cagnotte ne grossit plus : le surplus n'est pas reporté sur le giveaway suivant, chaque mois repart de ses seules ventes.</p>
     ${pool.next ? `<p class="pool__next">${icon('lock', { size: 16 })}<span>Prochain lot : <strong>${esc(pool.next.card.name)}</strong> (${eur(pool.next.card.value)}), dans <strong>${num(pool.next.missing)} pack${pool.next.missing > 1 ? 's' : ''}</strong>.</span></p>` : `<p class="pool__next is-full">${icon('circle-check', { size: 16 })}<span>Tous les lots sont débloqués.</span></p>`}
   </section>`;
 }
@@ -163,6 +163,16 @@ export default {
     const now = Date.now();
     const g = giveawayById(params.id, now);
     if (!g) return emptyState({ iconName: 'gift', title: 'Giveaway introuvable', action: '<a class="btn btn--primary" href="#/giveaways">Tous les giveaways</a>' });
+    // Les lots d'un giveaway en cours sont des cartes du coffre : sans carte éligible (coffre vidé, inventaire réel
+    // sans Feu de 40 à 220 €), il n'y a rien à tirer. On le dit au lieu de planter sur « 1er lot ».
+    if (!g.lots.length) {
+      return emptyState({
+        iconName: 'gift',
+        title: 'Aucun lot au coffre pour ce giveaway',
+        text: "Les lots d'un giveaway sont des cartes du coffre, et aucune carte éligible n'y est pour le moment : il n'y a rien à gagner, donc le ticket gratuit n'est pas proposé. Les lots reviennent dès qu'une carte éligible rejoint le coffre.",
+        action: '<a class="btn btn--primary" href="#/giveaways">Tous les giveaways</a>',
+      });
+    }
     const ctx = giveawayContext(g, now);
     const active = ctx.phase === 'active';
     const [first, ...rest] = g.lots;
@@ -189,7 +199,7 @@ export default {
     <div class="stats">
       <div class="stat"><span class="stat__label">${icon('circle-dollar-sign', { size: 16 })}${pool.funded ? 'Lots débloqués' : 'Valeur totale'}</span><strong class="stat__value">${eurShort(ctx.lotsValue)}</strong>${pool.funded ? `<span class="stat__hint">sur ${eurShort(g.total)} possibles (${plural(pool.unlocked, 'lot', 'lots')} sur ${g.lots.length}) · ventes simulées</span>` : ''}</div>
       <div class="stat"><span class="stat__label">${icon('users', { size: 16 })}Participants</span><strong class="stat__value">${num(ctx.participants)}</strong><span class="stat__hint">simulés${ctx.entry.tickets ? ' + toi' : ''} · ${num(ctx.sim.participants - ctx.sim.buyers)} sans acheter</span></div>
-      <div class="stat"><span class="stat__label">${icon('ticket', { size: 16 })}Tickets</span><strong class="stat__value">${num(ctx.totalTickets)}</strong><span class="stat__hint">${num(ctx.sim.participants)} gratuits + ${num(ctx.sim.packs)} de packs (simulés)${ctx.entry.tickets ? ` + tes ${num(ctx.entry.tickets)}` : ''}</span></div>
+      <div class="stat"><span class="stat__label">${icon('ticket', { size: 16 })}Tickets</span><strong class="stat__value">${num(ctx.totalTickets)}</strong><span class="stat__hint">${num(ctx.sim.participants)} gratuits + ${num(ctx.sim.packs)} de packs (simulés)${ctx.entry.tickets ? (ctx.entry.tickets > 1 ? ` + tes ${num(ctx.entry.tickets)}` : ' + ton ticket') : ''}</span></div>
     </div>
 
     ${active ? chancePanel(g, ctx) : ''}
