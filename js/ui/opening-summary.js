@@ -11,7 +11,7 @@ import { icon } from '../icons.js';
 import { activitySince, buybackOf, ownedByUid } from '../store.js';
 import { cardImage, cardTile, rarityBadge } from './card.js';
 import { deadlineInline } from './countdown.js';
-import { perspectiveOf, ratioLabel } from './opening-logic.js';
+import { bilanStart, perspectiveOf, ratioLabel } from './opening-logic.js';
 
 const signed = (cents) => `${cents >= 0 ? '+' : '−'}${eur(Math.abs(cents))}`;
 
@@ -88,7 +88,9 @@ export function summaryHtml({ session, pack, order, lockUntil, sessionStart }) {
   // Ce que rend le rachat de toute la commande, au tarif du moment (cartes déjà revendues : le montant crédité).
   const immediate = rows.reduce((s, r) => s + returnedBy(r.owned), 0);
   const gain = immediate - order.total;
-  const since = activitySince(sessionStart);
+  // Le bilan « depuis ton arrivée » compte toujours la commande affichée juste au-dessus, même si le début de
+  // session est plus récent qu'elle (rechargement, stockage de l'onglet indisponible).
+  const since = activitySince(bilanStart(sessionStart, order.at));
 
   return `
   <section class="summary">
