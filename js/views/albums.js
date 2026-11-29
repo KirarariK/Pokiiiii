@@ -11,10 +11,10 @@ import { ALBUM_MIN } from '../collection-stats.js';
 import { esc, eur, num, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { drawableQty } from '../stock.js';
-import { WISH_MAX, wishlist } from '../store.js';
+import { WISH_MAX, getState, wishlist } from '../store.js';
 import { currentTheme } from '../theme.js';
-import { emptyState, pageHead } from '../ui/blocks.js';
-import { cardBack, cardTile } from '../ui/card.js';
+import { emptyState, note, pageHead } from '../ui/blocks.js';
+import { cardTile } from '../ui/card.js';
 import { costSentence, openCardInfo, wishButton, wireWish } from '../ui/card-objective.js';
 import { announceWishes } from '../ui/wish-alert.js';
 
@@ -90,8 +90,10 @@ function listPage() {
   const q = ui.q.trim().toLowerCase();
   const sets = progress.sets.filter((a) => !q || a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q));
   const started = sets.filter((a) => a.started).length;
+  const waiting = getState().pending.length;
   return `
     ${pageHead({ icon: 'list-checks', title: 'Albums', lead: `Complète les extensions et les types. Un album ne compte que ce qui peut sortir : les cartes que tu possèdes et celles qui sont au coffre en ce moment (${num(progress.total)} aujourd'hui). Les extensions de moins de ${ALBUM_MIN} cartes possibles s'affichent aussi, mais ne comptent pas dans les défis. Aucun bonus n'est attaché à un album complet.` })}
+    ${waiting ? note(`${plural(waiting, 'carte à révéler n\'est', 'cartes à révéler ne sont')} pas comptée${waiting > 1 ? 's' : ''} dans les albums avant la révélation. <a href="#/ouverture">Reprendre l'ouverture</a>`, 'info') : ''}
     ${wishSection()}
     <section class="panel panel--pad">
       <div class="section__head"><h2>${icon('gem', { size: 22 })}<span>Par type</span></h2><span class="simulated">${progress.owned} / ${progress.total} cartes différentes</span></div>
@@ -111,12 +113,9 @@ function detailPage(setId) {
   if (!album) {
     return `${pageHead({ icon: 'list-checks', title: 'Album introuvable' })}${emptyState({ iconName: 'search', title: "Cette extension n'a aucune carte possible pour l'instant", text: "Le coffre n'en contient plus et tu n'en possèdes pas.", action: '<a class="btn btn--primary" href="#/albums">Tous les albums</a>' })}`;
   }
-  const shown = album.entries.filter((e) => (ui.show === 'missing' ? e.copies === 0 : ui.show === 'owned' ? e.copies > 0 || e.hidden : true));
+  const shown = album.entries.filter((e) => (ui.show === 'missing' ? e.copies === 0 : ui.show === 'owned' ? e.copies > 0 : true));
   const missing = album.total - album.owned;
   const tile = (e) => {
-    if (e.hidden && !e.copies) {
-      return `<div class="album-tile is-hidden"><span class="tile"><span class="tile__stage">${cardBack()}</span><span class="tile__body"><span class="tile__name">À révéler</span><span class="tile__meta"><span>${esc(e.card.code)}</span></span></span></span></div>`;
-    }
     const left = drawableQty(e.card.id);
     const status = e.copies
       ? `<span class="tile__status">${icon('check', { size: 14 })}${e.copies > 1 ? `×${e.copies} possédées` : 'Possédée'}</span>`

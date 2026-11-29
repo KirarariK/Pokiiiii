@@ -126,10 +126,11 @@ export function duplicatesToSelect(rows) {
 /* -------------------------------------------------------- albums et souhaits */
 
 /**
- * Cartes qu'on peut encore trouver ou qu'on a déjà : celles que le joueur possède (même non révélées : elles
- * comptent dans l'extension sans être montrées), plus celles qui sont au coffre et peuvent en sortir.
- * Une carte que le coffre n'a plus et que personne ne détient ne compte pas : elle serait inatteignable.
- * @returns {Map<string, { card: object, copies: number, hidden: boolean, inVault: number }>}
+ * Cartes qu'on peut encore trouver ou qu'on a déjà : celles que le joueur possède, plus celles qui sont au coffre et
+ * peuvent en sortir. Une carte à révéler (`state.pending`) n'est ni comptée ni placée : la tuile d'un album à son
+ * emplacement, ou son absence, désignerait l'extension et la fourchette de numéros avant la révélation.
+ * Une carte que le coffre n'a plus et que personne ne détient (révélé) ne compte pas : elle serait inatteignable.
+ * @returns {Map<string, { card: object, copies: number, inVault: number }>}
  */
 export function reachablePool() {
   const { cards, pending } = getState();
@@ -139,16 +140,14 @@ export function reachablePool() {
     if (pool.has(id)) return pool.get(id);
     const card = cardById(id);
     if (!card) return null;
-    const entry = { card, copies: 0, hidden: false, inVault: drawableQty(id) };
+    const entry = { card, copies: 0, inVault: drawableQty(id) };
     pool.set(id, entry);
     return entry;
   };
   for (const c of cards) {
-    if (!OWNED.includes(c.status)) continue;
+    if (!OWNED.includes(c.status) || hidden.has(c.uid)) continue;
     const entry = add(c.cardId);
-    if (!entry) continue;
-    if (hidden.has(c.uid)) entry.hidden = true;
-    else entry.copies += 1;
+    if (entry) entry.copies += 1;
   }
   for (const card of stockCards()) if (drawableQty(card.id) > 0) add(card.id);
   return pool;

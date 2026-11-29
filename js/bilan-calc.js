@@ -4,7 +4,7 @@
 // cote moyenne que la table du pack donnait ce jour-là) et sur le journal des mouvements (plafonné).
 // Aucun chiffre n'est écrit en dur. Fonctions pures : l'état, le prix et le rachat sont passés en paramètres.
 
-import { dropTable, expectedValue } from './catalog.js';
+import { dropTable, packTable } from './catalog.js';
 import { RULES } from './config.js';
 import { packBySlug } from './data/packs.js';
 import { OWNED } from './store.js';
@@ -71,7 +71,7 @@ export function bilan(state, { since = 0, until = Date.now(), buyback = () => 0 
   let below = 0;
   for (const c of draws) {
     const pack = packBySlug(c.pack);
-    const ev = Number.isFinite(c.ev) ? c.ev : (estimated++, expectedValue(pack));
+    const ev = Number.isFinite(c.ev) ? c.ev : (estimated++, packTable(pack).ev);
     spent += pack.price;
     value += finite(c.value);
     expected += ev;
