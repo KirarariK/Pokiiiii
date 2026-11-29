@@ -57,6 +57,40 @@ export function suspensionLine(sus) {
   return `<strong>Exclusion volontaire</strong> jusqu'au ${esc(dateTimeFr(sus.until))} : achats, recharges, évolutions, roue et participations sont suspendus. <a href="#/parametres">Voir mes réglages</a>`;
 }
 
+/**
+ * Note qui dit pourquoi un bouton est désactivé par une pause ou une exclusion : la phrase du store (mêmes mots que le
+ * refus au clic, voir evolveBlock, wheelBlock, giveawayBlock) et le lien vers les réglages. `id` est la cible du
+ * aria-describedby du bouton : la raison est lue avec lui.
+ * @param {{ message: string }} block
+ * @param {string} id
+ */
+export function holdNote(block, id) {
+  return `<p class="note note--warn" id="${esc(id)}">${icon('triangle-alert', { size: 16 })}<span>${esc(block.message)} <a href="#/parametres">Voir mes réglages</a></span></p>`;
+}
+
+/**
+ * Pour une page dont des boutons dépendent de la suspension du compte : elle se redessine (`rerender`) quand la pause ou
+ * l'exclusion commence, change ou se termine pendant qu'elle est ouverte (autre onglet, fin de la pause), pour que le
+ * bouton et sa raison ne restent pas périmés. `skip` suspend la vérification (une animation en cours, par exemple).
+ * @returns {() => void} le nettoyage, à appeler en quittant la page
+ */
+export function watchSuspension(rerender, { skip = () => false } = {}) {
+  const key = () => {
+    const s = suspension();
+    return s ? `${s.kind}:${s.state ?? ''}` : '';
+  };
+  const at = key();
+  const sync = () => {
+    if (!skip() && key() !== at) rerender();
+  };
+  const off = subscribe(sync);
+  const timer = setInterval(sync, 15_000);
+  return () => {
+    off();
+    clearInterval(timer);
+  };
+}
+
 function render() {
   const el = host();
   if (!el) return;

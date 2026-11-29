@@ -11,11 +11,12 @@ import { ago, dateFr, esc, eur, eurShort, num, pct, plural } from '../format.js'
 import { icon } from '../icons.js';
 import { inclusionPath, PROCEDURE_VERSION, ticketRanges, verifyInclusion, verifyProof } from '../giveaway-draw.js';
 import { giveawayContext } from '../giveaway-state.js';
-import { isLoggedIn, noteSeen, updateGiveaway } from '../store.js';
+import { giveawayBlock, isLoggedIn, noteSeen, updateGiveaway } from '../store.js';
 import { emptyState, note, sectionHead } from '../ui/blocks.js';
 import { cardImage } from '../ui/card.js';
 import { toast } from '../ui/modal.js';
 import { copyText, dayTime, inWords, oneIn } from '../ui/retention.js';
+import { holdNote, watchSuspension } from '../ui/statusbar.js';
 
 const ACTIVITY = {
   join: { icon: 'user-plus', text: () => 'a pris son ticket gratuit' },
@@ -36,14 +37,17 @@ function chancePanel(g, ctx) {
       <a class="btn btn--primary" href="#/connexion?redirect=${encodeURIComponent(`/giveaways/${g.id}`)}">${icon('gift', { size: 18 })}Participer gratuitement</a>
     </section>`;
   }
+  // Pause ou exclusion : le ticket gratuit ne se prend pas. Le bouton est désactivé et la raison écrite dessous.
+  const held = entry.joined ? null : giveawayBlock();
   const rows = `<ul class="conds">
       <li class="cond ${entry.joined ? 'is-done' : ''}"><span class="cond__ico">${icon(entry.joined ? 'circle-check' : 'ticket', { size: 18 })}</span>
         <span class="cond__label">Ticket gratuit <span class="muted">· aucun achat</span></span>
-        ${entry.joined ? '<strong>1</strong>' : '<button class="btn btn--primary btn--sm" type="button" data-join>Prendre mon ticket</button>'}</li>
+        ${entry.joined ? '<strong>1</strong>' : `<button class="btn btn--primary btn--sm" type="button" data-join${held ? ' disabled aria-describedby="join-hold"' : ''}>Prendre mon ticket</button>`}</li>
       <li class="cond ${entry.packs ? 'is-done' : ''}"><span class="cond__ico">${icon(entry.packs ? 'circle-check' : 'package', { size: 18 })}</span>
         <span class="cond__label">Tickets de packs <span class="muted">· ${esc(pack?.name || 'pack')}, ${pack ? eur(pack.price) : ''} chacun</span></span>
         <strong>${num(entry.packs)}</strong></li>
-    </ul>`;
+    </ul>
+    ${held ? holdNote(held, 'join-hold') : ''}`;
   const chance = odds
     ? `<div class="odds-box" data-odds>
         <p class="odds-box__big"><strong>${oneIn(odds.first)}</strong><span>pour le 1er lot</span></p>
@@ -220,7 +224,7 @@ export default {
     }
 
     <section class="panel panel--pad">
-      ${sectionHead(pool.funded ? `Jusqu'à ${g.lots.length} lots à gagner` : `${g.lots.length} lots à gagner`, { iconName: 'trophy' })}
+      ${sectionHead(pool.funded ? `Jusqu'à ${plural(g.lots.length, 'lot', 'lots')} à gagner` : `${plural(g.lots.length, 'lot', 'lots')} à gagner`, { iconName: 'trophy' })}
       <article class="lot-first ${locked(first) ? 'is-locked' : ''}">
         <span class="lot-first__img">${cardImage(first, { hi: true })}</span>
         <div>
@@ -245,7 +249,7 @@ export default {
           )
           .join('')}
       </div>
-      <p class="muted small center">${pool.funded ? 'Seuls les lots débloqués à la clôture sont tirés au sort.' : `${g.lots.length} lots au total.`} Cotes indicatives. Les lots sont fictifs : aucune carte n'est expédiée.</p>
+      <p class="muted small center">${pool.funded ? 'Seuls les lots débloqués à la clôture sont tirés au sort.' : `${plural(g.lots.length, 'lot', 'lots')} au total.`} Cotes indicatives. Les lots sont fictifs : aucune carte n'est expédiée.</p>
     </section>`;
   },
   mount(root, { params, rerender }) {
@@ -286,7 +290,12 @@ export default {
       }
     };
     root.addEventListener('click', onClick);
-    return () => root.removeEventListener('click', onClick);
+    // Pause ou exclusion qui commence ou se termine pendant que la page est ouverte : le bouton et sa raison se redessinent.
+    const unwatch = watchSuspension(rerender);
+    return () => {
+      unwatch();
+      root.removeEventListener('click', onClick);
+    };
   },
 };
 

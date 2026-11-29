@@ -4,7 +4,7 @@ import { giveawayPhase, isActive, listGiveaways } from '../data/giveaways.js';
 import { dateFr, esc, eurShort, num, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { giveawayContext } from '../giveaway-state.js';
-import { isLoggedIn } from '../store.js';
+import { giveawayBlock, isLoggedIn } from '../store.js';
 import { emptyState, pageHead } from '../ui/blocks.js';
 import { cardImage } from '../ui/card.js';
 import { dayTime, inWords, oneIn } from '../ui/retention.js';
@@ -17,7 +17,8 @@ function mine(g, ctx) {
   if (!g.lots.length) return active(g) ? 'Participation suspendue : aucun lot au coffre pour le moment.' : '';
   if (!isLoggedIn()) return active(g) ? 'Participation gratuite : un ticket par compte, sans achat.' : '';
   if (ctx.tooLate) return 'Ton compte a été créé après la clôture.';
-  if (!ctx.entry.tickets) return active(g) ? 'Tu peux prendre ton ticket gratuit.' : "Tu n'avais pas de ticket.";
+  // En pause ou exclu, le ticket gratuit ne se prend pas : on ne le propose pas, on dit pourquoi (mots du store).
+  if (!ctx.entry.tickets) return active(g) ? (giveawayBlock()?.message ?? 'Tu peux prendre ton ticket gratuit.') : "Tu n'avais pas de ticket.";
   const chance = ctx.odds ? ` · ${oneIn(ctx.odds.first)} pour le 1er lot` : '';
   const won = ctx.myRank ? ` · <strong class="pos">lot n° ${ctx.myRank} gagné (fictif)</strong>` : '';
   return `Tes tickets : <strong>${num(ctx.entry.tickets)}</strong>${chance}${won}`;

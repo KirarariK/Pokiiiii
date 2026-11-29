@@ -917,6 +917,23 @@ export function suspendedMessage(what) {
   return `Ton compte est en pause : ${what}.`;
 }
 
+/**
+ * Pourquoi une action suspendue (pause ou exclusion) serait refusée tout de suite, ou null. Les pages le lisent AVANT leur
+ * confirmation ou leur clic pour désactiver le bouton et dire pourquoi ; les actions du store s'en servent aussi, donc le
+ * texte est le même partout (voir aussi purchaseBlock pour l'achat).
+ * @returns {{ code: 'pause', message: string }|null}
+ */
+const suspendedBlock = (what, after = '') => (paused() ? { code: 'pause', message: `${suspendedMessage(what)}${after}` } : null);
+
+/** Évolution refusée d'avance (pause ou exclusion), sinon null. */
+export const evolveBlock = () => suspendedBlock('les évolutions sont suspendues');
+
+/** Roue du cashback refusée d'avance (pause ou exclusion), sinon null. L'encaissement tel quel reste possible. */
+export const wheelBlock = () => suspendedBlock('la roue est suspendue', ' Tu peux encaisser ta cagnotte telle quelle.');
+
+/** Participation à un giveaway refusée d'avance (pause ou exclusion), sinon null. */
+export const giveawayBlock = () => suspendedBlock('les participations sont suspendues');
+
 /** Applique un relèvement de limite arrivé à échéance. */
 function settleLimits(now = Date.now()) {
   settleMoreLimits(now);
@@ -1213,7 +1230,8 @@ export function evolutionChance(stakeValue, targetValue) {
  */
 export function evolve(stakeUid, targetId) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour tenter une évolution.');
-  if (paused()) return fail('pause', suspendedMessage('les évolutions sont suspendues'));
+  const blocked = evolveBlock();
+  if (blocked) return fail(blocked.code, blocked.message);
   listGiveaways();
   const stake = ownedByUid(stakeUid);
   const target = stockCard(targetId);
@@ -1281,7 +1299,8 @@ export function claimCashback(mode) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour encaisser ton cashback.');
   const base = cashbackPot();
   if (base < RULES.cashback.minimum) return fail('low', 'Ta cagnotte est encore trop petite pour être encaissée.');
-  if (mode === 'wheel' && paused()) return fail('pause', `${suspendedMessage('la roue est suspendue')} Tu peux encaisser ta cagnotte telle quelle.`);
+  const blocked = mode === 'wheel' ? wheelBlock() : null;
+  if (blocked) return fail(blocked.code, blocked.message);
   let factor = 1;
   let roll = null;
   if (mode === 'wheel') {
@@ -1362,7 +1381,8 @@ export function giveawayEntry(id) {
 /** Prend (ou relâche) le ticket gratuit d'un giveaway en cours. Les tickets de packs, eux, viennent des achats. */
 export function updateGiveaway(id, patch) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour participer.');
-  if (paused()) return fail('pause', suspendedMessage('les participations sont suspendues'));
+  const blocked = giveawayBlock();
+  if (blocked) return fail(blocked.code, blocked.message);
   const g = giveawayById(id);
   if (!g) return fail('giveaway', 'Giveaway introuvable.');
   if (!isActive(g)) return fail('closed', 'Ce giveaway est clos : les tickets ne comptent plus.');

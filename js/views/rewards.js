@@ -20,10 +20,11 @@ import { PACKS } from '../data/packs.js';
 import { TICKETS } from '../fair.js';
 import { esc, eur, num, pct, pctFine } from '../format.js';
 import { icon } from '../icons.js';
-import { badgeProgress, cashbackAvailable, cashbackPot, claimCashback, getState, isLoggedIn, retention, setTitle } from '../store.js';
+import { badgeProgress, cashbackAvailable, cashbackPot, claimCashback, getState, isLoggedIn, retention, setTitle, wheelBlock } from '../store.js';
 import { note, pageHead } from '../ui/blocks.js';
 import { burst, countUp, sfx } from '../ui/effects.js';
 import { toast } from '../ui/modal.js';
+import { holdNote, watchSuspension } from '../ui/statusbar.js';
 
 /** Dernier encaissement de cette visite, pour l'afficher après coup. */
 let lastClaim = null;
@@ -53,12 +54,15 @@ function cashbackPanel() {
   const es = edges();
   const per100 = es.length ? cashbackPerEuro(current, es) : null;
 
+  // Pause ou exclusion : la roue est suspendue (l'encaissement tel quel ne l'est pas). Le bouton est désactivé et dit pourquoi.
+  const wheelHeld = ready ? wheelBlock() : null;
   const actions = !logged
     ? `<a class="btn btn--primary btn--lg" href="#/connexion?redirect=%2Frecompenses">${icon('log-in', { size: 18 })}Me connecter</a>`
     : `<div class="daily__actions">
          <button class="btn btn--primary btn--lg" type="button" data-claim="cash" ${ready ? '' : 'disabled'}>${icon('hand-coins', { size: 20 })}Encaisser ${eur(pot)}</button>
-         <button class="btn btn--secondary btn--lg" type="button" data-claim="wheel" ${ready ? '' : 'disabled'}>${icon('dices', { size: 20 })}Tenter la roue</button>
+         <button class="btn btn--secondary btn--lg" type="button" data-claim="wheel" ${ready && !wheelHeld ? '' : 'disabled'}${wheelHeld ? ' aria-describedby="wheel-hold"' : ''}>${icon('dices', { size: 20 })}Tenter la roue</button>
        </div>
+       ${wheelHeld ? holdNote(wheelHeld, 'wheel-hold') : ''}
        ${ready ? '' : `<p class="small muted">Encore ${eur(missing)} avant de pouvoir encaisser (minimum ${eur(RULES.cashback.minimum)}). La cagnotte grossit à chaque pack acheté et à chaque évolution tentée, sauf sur la part payée avec un bonus.</p>`}`;
 
   return `<section class="panel daily">
@@ -238,7 +242,10 @@ export default {
     };
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
+    // Pause ou exclusion qui commence ou se termine pendant que la page est ouverte : la roue et sa raison se redessinent.
+    const unwatch = watchSuspension(rerender);
     return () => {
+      unwatch();
       root.removeEventListener('click', onClick);
       root.removeEventListener('change', onChange);
       // En quittant la page, le dernier encaissement n'est plus affiché.

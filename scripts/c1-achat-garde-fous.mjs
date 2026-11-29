@@ -119,7 +119,7 @@ export default async function achatGardeFous(check) {
   const dear = open.filter((p) => p.price <= 243_00).at(-1);
   const nDear = Math.min(RULES.maxPacksPerOrder, Math.floor(243_00 / dear.price));
   const rich = budget(243_00);
-  check(nDear > 1 && rich.includes(`jusqu'à ${nDear} ${dear.name}`) && !rich.includes('un seul'), `phrase de budget à 243 € : « jusqu'à ${nDear} ${dear.name} », pas « un seul »`);
+  check(nDear > 1 && rich.includes(`jusqu'à ${nDear} packs ${dear.short}`) && !rich.includes(`${nDear} ${dear.name}`) && !rich.includes('un seul'), `phrase de budget à 243 € : « jusqu'à ${nDear} packs ${dear.short} » (accord au pluriel), pas « un seul »`);
   const between = open.length > 1 ? budget(cheap.price * 2) : '';
   check(!between.includes('un seul') && !between.includes(', ou '), 'phrase de budget quand seul le pack le moins cher est abordable : pas de seconde proposition (« 2 packs Rosée, ou un seul Pack Rosée »)');
   const exact = budget(open[1].price + 1);
@@ -133,7 +133,9 @@ export default async function achatGardeFous(check) {
   check(!free.includes('pack-hold') && !/data-buy[^>]*disabled/.test(free.replace(/data-buy-bar/g, 'data-buy')), 'page pack : bouton d\'achat actif quand rien ne s\'y oppose');
   store.setPause(24);
   const held = render();
-  check(held.includes('id="pack-hold"') && /type="button" disabled aria-describedby="pack-hold" data-buy>/.test(held) && /type="button" disabled aria-describedby="pack-hold" data-buy-bar>/.test(held), 'page pack en pause : les deux boutons d\'achat sont désactivés et décrits par la note de suspension');
+  const heldBar = /<div class="buybar"[\s\S]*?<\/div>\s*<\/div>/.exec(held)?.[0] || '';
+  check(held.includes('id="pack-hold"') && /type="button" disabled aria-describedby="pack-hold" data-buy>/.test(held) && /type="button" disabled aria-describedby="buybar-hold" data-buy-bar>/.test(held), 'page pack en pause : le bouton d\'achat est décrit par la note de suspension, celui de la barre collante par la raison écrite dans la barre');
+  check(/id="buybar-hold"/.test(heldBar) && /en pause/.test(text(heldBar)) && /achats suspendus/.test(text(heldBar)) && heldBar.includes('href="#/parametres"'), 'page pack en pause : la barre collante dit elle-même pourquoi « Ouvrir » est désactivé, avec le lien vers les réglages');
   clearGuards();
 
   // Entrée maintenue : la répétition d'Entrée sur un bouton est neutralisée, un appui isolé ne l'est jamais.

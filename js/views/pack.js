@@ -11,6 +11,7 @@ import { buyPacks, getState, giveawayEntry, isLoggedIn, pendingMessage, purchase
 import { emptyState, note, oddsBar, oddsGrid, openingItem, packFacts, packRange, sectionHead, simulatedNote } from '../ui/blocks.js';
 import { cardBack, cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { drawFromPack } from '../draw.js';
+import { announce } from '../ui/announce.js';
 import { openModal } from '../ui/modal.js';
 import { attachTilt, sfx } from '../ui/effects.js';
 import { confirmDialog, toast } from '../ui/modal.js';
@@ -18,6 +19,13 @@ import { packArt, themeGlow } from '../ui/pack-art.js';
 import { inWords } from '../ui/retention.js';
 import { tableRootNote } from '../ui/table-root.js';
 import { openTopup } from '../ui/topup.js';
+
+/** Compte en pause ou exclu : les boutons d'achat se désactivent et la raison est écrite à côté (page, barre collante, essai). */
+const isHeld = () => isLoggedIn() && Boolean(suspension());
+/** Début de phrase qui dit pourquoi le compte est suspendu : pause, exclusion en cours, ou exclusion terminée sans reprise. */
+const holdWhy = (sus) => (sus.kind === 'pause' ? 'Ton compte est en pause' : sus.state === 'active' ? 'Ton exclusion volontaire est en cours' : 'Ton compte reste suspendu après ton exclusion');
+/** Un compte démo existe sur l'appareil mais le joueur est déconnecté : « Ouvrir » mène à la connexion, jamais à une inscription qui échouerait. */
+const hasAccount = () => Boolean(getState().user);
 
 /** Nombre de lignes de la table de tirage affichées avant « tout afficher » : 6 sur téléphone, 12 ailleurs. */
 const previewRows = () => (globalThis.matchMedia?.('(max-width: 640px)').matches ? 6 : 12);
@@ -90,19 +98,32 @@ function openTrial(pack, { onBuy } = {}) {
     if (!stats.n) return `Chaque essai tire une carte dans la table du moment, comme un vrai achat.`;
     const paid = stats.n * pack.price;
     const back = stats.back;
-    return `<strong>${plural(stats.n, 'essai', 'essais')}</strong> : ${eur(paid)} de packs, ${eur(stats.value)} de cote, ${eur(back)} en rachat immédiat. Bilan <strong class="${back >= paid ? 'pos' : 'neg'}">${back >= paid ? '+' : '−'}${eur(Math.abs(back - paid))}</strong> · ${stats.below} sur ${stats.n} rendent moins que le prix du pack au rachat.`;
+    return `<strong>${plural(stats.n, 'essai', 'essais')}</strong> : ${eur(paid)} de packs, ${eur(stats.value)} de cote, ${eur(back)} en rachat immédiat. Bilan <strong class="${back >= paid ? 'pos' : 'neg'}">${back >= paid ? '+' : '−'}${eur(Math.abs(back - paid))}</strong> · ${stats.below} sur ${stats.n} ${stats.below > 1 ? 'rendent' : 'rend'} moins que le prix du pack au rachat.`;
   };
   /** Suite proposée dès le deuxième essai, sans pression : une invitation, jamais un compte à rebours. */
   const next = () => {
-    if (isLoggedIn()) return `<button class="btn btn--secondary" type="button" data-trial-buy>${icon('package-open', { size: 16 })}Ouvrir ce pack · ${eur(pack.price)}</button>`;
-    return `<a class="btn btn--secondary" href="#/connexion?mode=inscription&redirect=${encodeURIComponent(`/packs/${pack.slug}`)}" data-close>${icon('user-plus', { size: 16 })}Créer un compte</a>`;
+    // Compte en pause ou exclu : le bouton est désactivé et sa raison est la phrase juste dessous (jamais une invitation refusée au clic).
+    if (isLoggedIn()) return `<button class="btn btn--secondary" type="button" data-trial-buy${isHeld() ? ' disabled aria-describedby="trial-next"' : ''}>${icon('package-open', { size: 16 })}Ouvrir ce pack · ${eur(pack.price)}</button>`;
+    const back = encodeURIComponent(`/packs/${pack.slug}`);
+    if (hasAccount()) return `<a class="btn btn--secondary" href="#/connexion?mode=connexion&redirect=${back}" data-close>${icon('log-in', { size: 16 })}Me connecter</a>`;
+    return `<a class="btn btn--secondary" href="#/connexion?mode=inscription&redirect=${back}" data-close>${icon('user-plus', { size: 16 })}Créer un compte</a>`;
+  };
+  /** La phrase de suite : une invitation, ou, pour un compte suspendu, la raison pour laquelle le bouton d'achat est désactivé. */
+  const nextText = () => {
+    if (isHeld()) return `<strong>${holdWhy(suspension())} :</strong> les achats sont suspendus, mais tu peux continuer à essayer, sans rien dépenser. <a href="#/parametres" data-close>Voir mes réglages</a>. Sinon, ferme simplement cette fenêtre.`;
+    const follow = isLoggedIn()
+      ? 'ouvre le pack avec ton solde'
+      : hasAccount()
+        ? 'connecte-toi à ton compte démo pour ouvrir le pack avec ton solde'
+        : `crée un compte démo (${eur(RULES.welcomeCredit)} de crédits fictifs, un bonus à jouer ${RULES.bonus.wagering} fois : conditions détaillées à l'inscription)`;
+    return `Si l'essai te plaît, la suite est à toi : ${follow}. Sinon, ferme simplement cette fenêtre.`;
   };
   openModal({
     title: `Essai gratuit · ${pack.name}`,
     body: `<p class="note note--demo">${icon('info', { size: 16 })}<span><strong>Mode essai :</strong> rien n'est gagné, rien n'est dépensé. Mêmes probabilités que le tirage réel.</span></p>
       <div class="trial" data-trial-stage><div class="trial__card">${cardBack()}</div><div class="trial__info"><strong class="trial__name">Prêt ?</strong><span class="muted">Lance un essai pour voir ce que ce pack donne.</span></div></div>
       <p class="trial__tally" data-trial-tally aria-live="polite">${tally()}</p>
-      <p class="small muted trial__next" data-trial-next hidden>Si l'essai te plaît, la suite est à toi : ${isLoggedIn() ? 'ouvre le pack avec ton solde' : `crée un compte démo (${eur(RULES.welcomeCredit)} de crédits fictifs, un bonus à jouer ${RULES.bonus.wagering} fois : conditions détaillées à l'inscription)`}. Sinon, ferme simplement cette fenêtre.</p>`,
+      <p class="small muted trial__next" id="trial-next" data-trial-next hidden>${nextText()}</p>`,
     footer: `<button class="btn btn--secondary" type="button" data-close>Fermer</button>
              <span data-trial-cta hidden></span>
              <button class="btn btn--primary" type="button" data-trial-spin autofocus>${icon('sparkles', { size: 16 })}<span>Lancer un essai</span></button>`,
@@ -123,7 +144,9 @@ function openTrial(pack, { onBuy } = {}) {
           if (cta.hidden) {
             cta.innerHTML = next();
             cta.hidden = false;
-            el.querySelector('[data-trial-next]').hidden = false;
+            const follow = el.querySelector('[data-trial-next]');
+            follow.innerHTML = nextText();
+            follow.hidden = false;
           }
         }
         // Un essai n'est pas une rafale : court délai entre deux tirages.
@@ -151,6 +174,12 @@ function openTrial(pack, { onBuy } = {}) {
           return;
         }
         if (e.target.closest('[data-trial-buy]')) {
+          // Refus connu d'avance (pause posée depuis un autre onglet, limite atteinte) : la fenêtre reste ouverte, avec la raison.
+          const blocked = purchaseBlock(pack.price);
+          if (blocked) {
+            toast(blocked.message, 'error');
+            return;
+          }
           close();
           onBuy?.();
         }
@@ -159,8 +188,7 @@ function openTrial(pack, { onBuy } = {}) {
   });
 }
 
-/** Compte en pause ou exclu : les boutons d'achat se désactivent (la note juste au-dessus dit pourquoi). */
-const isHeld = () => isLoggedIn() && Boolean(suspension());
+/** Boutons d'achat du panneau : désactivés pour un compte suspendu (la note juste au-dessus dit pourquoi). */
 const holdAttrs = () => (isHeld() ? ' disabled aria-describedby="pack-hold"' : '');
 
 /** Panneau de jeu d'un pack en vente : ce qu'il rend, combien on en ouvre, un bouton. */
@@ -209,16 +237,20 @@ function outPanel() {
  * ni compte à rebours, ni argument de rareté ou d'urgence.
  */
 function buyBar(pack) {
-  const hold = holdAttrs();
+  // Compte suspendu : la barre porte elle-même la raison (la note du haut de page n'est pas dans la vue quand la barre apparaît).
+  const sus = isHeld() ? suspension() : null;
+  const info = sus
+    ? `<span class="buybar__why" id="buybar-hold"><strong>${holdWhy(sus)}</strong> : achats suspendus. <a href="#/parametres">Voir mes réglages</a></span>`
+    : `<span>Retour moyen <strong>${pctFine(packReturn(pack))}</strong> · rachat ${Math.round(RULES.buybackRate * 100)}\u00a0%</span>`;
   return `<div class="buybar" data-buybar hidden role="region" aria-label="Ouvrir ${esc(pack.name)}">
-    <p class="buybar__line"><span>Retour moyen <strong>${pctFine(packReturn(pack))}</strong> · rachat ${Math.round(RULES.buybackRate * 100)}\u00a0%</span><button class="buybar__link" type="button" data-scroll="drops" aria-label="Voir les probabilités de chaque carte">Probabilités</button></p>
+    <p class="buybar__line">${info}<button class="buybar__link" type="button" data-scroll="drops" aria-label="Voir les probabilités de chaque carte">Probabilités</button></p>
     <div class="buybar__row">
       <div class="buybar__qty" role="group" aria-label="Nombre de packs">
         <button class="btn btn--secondary btn--icon" type="button" data-step="-1" aria-label="Un pack de moins">${icon('minus', { size: 18 })}</button>
         <output class="buybar__count" data-bar-qty aria-live="polite">×1</output>
         <button class="btn btn--secondary btn--icon" type="button" data-step="1" aria-label="Un pack de plus">${icon('plus', { size: 18 })}</button>
       </div>
-      <button class="btn btn--primary btn--lg" type="button"${hold} data-buy-bar><span data-bar-label></span></button>
+      <button class="btn btn--primary btn--lg" type="button"${sus ? ' disabled aria-describedby="buybar-hold"' : ''} data-buy-bar><span data-bar-label></span></button>
     </div>
   </div>`;
 }
@@ -231,7 +263,7 @@ function holdNotice() {
   if (!isLoggedIn()) return '';
   const sus = suspension();
   if (sus) {
-    const why = sus.kind === 'pause' ? 'Ton compte est en pause' : sus.state === 'active' ? 'Ton exclusion volontaire est en cours' : 'Ton compte reste suspendu après ton exclusion';
+    const why = holdWhy(sus);
     // L'identifiant sert au bouton d'achat désactivé (aria-describedby) : la raison est lue avec lui.
     return note(`<strong>${why} :</strong> les achats sont suspendus. <a href="#/parametres">Voir mes réglages</a>`, 'warn').replace('<p ', '<p id="pack-hold" ');
   }
@@ -367,7 +399,8 @@ export default {
 
     const buy = async () => {
       if (!isLoggedIn()) {
-        navigate(`/connexion?mode=inscription&redirect=${encodeURIComponent(`/packs/${pack.slug}?qty=${qty}`)}`);
+        // Un compte existe sur l'appareil : connexion (pseudo prérempli). Sinon : inscription.
+        navigate(`/connexion?mode=${hasAccount() ? 'connexion' : 'inscription'}&redirect=${encodeURIComponent(`/packs/${pack.slug}?qty=${qty}`)}`);
         return;
       }
       // Rien de ce qui suit ne doit promettre un achat que le store refuserait : refus avant la recharge et avant la confirmation.
@@ -463,8 +496,16 @@ export default {
       }
       const more = e.target.closest('[data-drops-more]');
       if (more) {
-        root.querySelector('[data-drops]').innerHTML = dropTable(pack).map(dropRow).join('');
+        const body = root.querySelector('[data-drops]');
+        const shown = body.children.length;
+        body.innerHTML = dropTable(pack).map(dropRow).join('');
         more.remove();
+        // Le bouton disparaît : le focus passerait sur <body>. Il va à la première ligne ajoutée, et le nombre de lignes est annoncé.
+        const first = body.children[shown] || root.querySelector('[data-drops-section]');
+        first?.setAttribute('tabindex', '-1');
+        first?.focus({ preventScroll: true });
+        const added = body.children.length - shown;
+        if (added > 0) announce(`${plural(added, 'ligne ajoutée', 'lignes ajoutées')} au tableau : les ${num(body.children.length)} cartes différentes sont affichées.`);
         return;
       }
       if (e.target.closest('[data-buy], [data-buy-bar]')) startBuy();

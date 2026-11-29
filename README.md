@@ -181,7 +181,11 @@ docs/                 analyse du site de référence, choix de conception, vue d
   cartes par cote et sont expliqués sur sa page.
 - **Garde-fous toujours visibles** : une pause ou une exclusion s'affiche sur
   toutes les pages et sur la page d'un pack ; la limite la plus serrée (jour,
-  7 jours ou 30 jours) et le budget restant s'affichent là où l'on dépense.
+  7 jours ou 30 jours) et le budget restant s'affichent là où l'on dépense
+  (la phrase de budget de la liste des packs les suit aussi). Un bouton que la
+  pause ou l'exclusion rend inutile (« Ouvrir » de la page, de la barre
+  collante et de l'essai gratuit, Évolution, roue, ticket de giveaway) est
+  désactivé, avec sa raison écrite à côté et lue avec lui.
 
 Les raisons de ces choix sont dans `docs/CONCEPTION.md`. Ce que chaque
 fonctionnalité rapporte ou coûte au site, le compte de résultat d'un mois et

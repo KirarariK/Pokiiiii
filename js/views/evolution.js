@@ -16,12 +16,13 @@ import { TICKETS } from '../fair.js';
 import { dateTimeFr, esc, eur, num, pct, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { drawableQty } from '../stock.js';
-import { ROLL_LIMIT, evolutionChance, evolutionEdge, evolutionTotals, evolve, getState, heldValue, isPending, ownedByUid, revealedVault } from '../store.js';
+import { ROLL_LIMIT, evolutionChance, evolutionEdge, evolutionTotals, evolve, evolveBlock, getState, heldValue, isPending, ownedByUid, revealedVault } from '../store.js';
 import { emptyState, pageHead } from '../ui/blocks.js';
 import { cardImage, cardTile } from '../ui/card.js';
 import { burst, motionOk, sfx } from '../ui/effects.js';
 import { confirmDialog, openModal, toast } from '../ui/modal.js';
 import { receiptHref } from '../ui/roll-view.js';
+import { holdNote, watchSuspension } from '../ui/statusbar.js';
 
 const MULTIPLIERS = [1.5, 2, 3, 5, 10];
 const R = 92; // rayon de la jauge
@@ -249,6 +250,8 @@ export default {
              <p class="muted small">Choisis la carte à miser pour voir ta chance.</p>`
           : `<div class="evo__empty evo__empty--static">${icon('target', { size: 28 })}<span>Carte visée</span></div><p class="muted small">Choisis d'abord la carte à miser.</p>`;
 
+    // Compte en pause ou exclu : le bouton est désactivé et la raison écrite dessous, avant toute confirmation « Miser … ».
+    const held = evolveBlock();
     const middle = last
       ? `${gauge(last.chance)}
          <p class="evo__verdict ${last.win ? 'is-win' : 'is-fail'}" data-verdict hidden>${icon(last.win ? 'sparkles' : 'circle-x', { size: 20 })}${last.win ? 'Évolution réussie !' : "L'évolution a échoué"}</p>
@@ -258,8 +261,8 @@ export default {
            <button class="btn btn--primary" type="button" data-again>${icon('rotate-cw', { size: 16 })}Nouvelle tentative</button>
          </div>`
       : `${gauge(target ? target.chance : 0)}
-         <button class="btn btn--primary btn--lg" type="button" data-evolve ${target ? '' : 'disabled'}>${icon('chevrons-up', { size: 20 })}Tenter l'évolution</button>
-         <p class="small muted center">En cas d'échec, la carte misée est perdue.</p>`;
+         <button class="btn btn--primary btn--lg" type="button" data-evolve ${target && !held ? '' : 'disabled'}${held ? ' aria-describedby="evo-hold"' : ''}>${icon('chevrons-up', { size: 20 })}Tenter l'évolution</button>
+         ${held ? holdNote(held, 'evo-hold') : `<p class="small muted center">En cas d'échec, la carte misée est perdue.</p>`}`;
 
     return `
     ${head}
@@ -362,6 +365,12 @@ export default {
         const stake = ownedByUid(ui.stakeUid);
         const target = stockCard(ui.targetId) || cardById(ui.targetId);
         if (!stake || !target) return;
+        // Refus connu d'avance (pause posée depuis un autre onglet) : jamais une confirmation qui promet une chance, puis un refus.
+        const held = evolveBlock();
+        if (held) {
+          toast(held.message, 'error');
+          return;
+        }
         const stakeCard = cardById(stake.cardId);
         const chance = evolutionChance(heldValue(stake), target.value);
         const ok = await confirmDialog({
@@ -395,7 +404,11 @@ export default {
     };
     root.addEventListener('click', onClick);
     root.addEventListener('input', onInput);
+    // Pause ou exclusion qui commence ou se termine pendant que la page est ouverte : bouton et raison se redessinent
+    // (pas pendant l'animation du dernier tirage, que le rendu relancerait).
+    const unwatch = watchSuspension(rerender, { skip: () => Boolean(ui.last) });
     return () => {
+      unwatch();
       root.removeEventListener('click', onClick);
       root.removeEventListener('input', onInput);
       clearTimeout(searchTimer);
