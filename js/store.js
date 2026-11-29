@@ -78,8 +78,11 @@ const SHIP_NUMBER_RE = /^L-\d{4}-\d{3,6}$/;
 const collectionDefaults = () => ({
   /** Cartes que le joueur vise : [{ id, at, notified }]. `notified` : on lui a déjà dit qu'elle est au coffre. */
   wishlist: [],
-  /** Bilan durable des Évolutions : tentatives, réussites, dont chiffrées (valued), cotes misées, cotes gagnées, retour théorique. */
-  evo: { n: 0, wins: 0, valued: 0, staked: 0, gained: 0, theo: 0 },
+  /**
+   * Bilan durable des Évolutions : tentatives, réussites, dont chiffrées (valued : cotes connues) et réussites parmi elles
+   * (valuedWins), cotes misées, cotes gagnées, retour théorique. Les cotes ne portent que sur les tentatives chiffrées.
+   */
+  evo: { n: 0, wins: 0, valued: 0, valuedWins: 0, staked: 0, gained: 0, theo: 0 },
 });
 
 /** Champs facultatifs d'une carte : ce qui n'a pas la forme attendue est retiré, la carte reste. */
@@ -120,11 +123,14 @@ function cleanCollectionState(s, raw) {
       .map((e) => ({ status: e.status, at: e.at }))
       .slice(-MAX_SHIP_EVENTS);
   });
-  const delivered = new Map(s.shipments.filter((sh) => sh.status === 'livree').map((sh) => [sh.id, sh.events.findLast((e) => e.status === 'livree')?.at ?? sh.at]));
+  // La date de livraison est celle de l'événement « livrée ». Une demande livrée sans événement (état d'avant le suivi
+  // daté) rend ses cartes sans date : on ne reprend pas la date de la demande, qui n'est pas celle de la livraison.
+  const delivered = new Map(s.shipments.filter((sh) => sh.status === 'livree').map((sh) => [sh.id, sh.events.findLast((e) => e.status === 'livree')?.at]));
   s.cards.forEach((c) => {
     if (c.status === 'livraison' && delivered.has(c.shipmentId)) {
       c.status = 'livree';
-      c.deliveredAt = delivered.get(c.shipmentId);
+      const at = delivered.get(c.shipmentId);
+      if (at != null) c.deliveredAt = at;
     }
   });
 
@@ -135,15 +141,23 @@ function cleanCollectionState(s, raw) {
 
   // Bilan des Évolutions : chiffres valides, ou reconstruits depuis le journal des tirages (état d'avant ce bilan).
   const e = raw?.evo;
+  const done = s.rolls.filter((r) => r.game === 'evolution' && r.outcome && typeof r.outcome === 'object');
+  const priced = done.filter((r) => Number.isFinite(r.outcome.staked) && Number.isFinite(r.outcome.targetValue));
+  const pricedWins = priced.filter((r) => r.outcome.win === true).length;
   if (e && typeof e === 'object') {
-    s.evo = { n: Math.floor(count(e.n)), wins: Math.floor(count(e.wins)), valued: Math.floor(count(e.valued)), staked: count(e.staked), gained: count(e.gained), theo: count(e.theo) };
+    // Les réussites et les tentatives chiffrées ne dépassent jamais le nombre de tentatives ; les réussites chiffrées,
+    // ni l'un ni l'autre. Sans compteur enregistré (état d'avant ce champ) : toutes les réussites si tout est chiffré, sinon le journal.
+    const n = Math.floor(count(e.n));
+    const wins = Math.min(n, Math.floor(count(e.wins)));
+    const valued = Math.min(n, Math.floor(count(e.valued)));
+    const valuedWins = Number.isFinite(e.valuedWins) ? Math.floor(count(e.valuedWins)) : valued === n ? wins : pricedWins;
+    s.evo = { n, wins, valued, valuedWins: Math.min(valuedWins, wins, valued), staked: count(e.staked), gained: count(e.gained), theo: count(e.theo) };
   } else {
-    const done = s.rolls.filter((r) => r.game === 'evolution' && r.outcome && typeof r.outcome === 'object');
-    const priced = done.filter((r) => Number.isFinite(r.outcome.staked) && Number.isFinite(r.outcome.targetValue));
     s.evo = {
       n: done.length,
       wins: done.filter((r) => r.outcome.win === true).length,
       valued: priced.length,
+      valuedWins: pricedWins,
       staked: priced.reduce((sum, r) => sum + r.outcome.staked, 0),
       gained: priced.reduce((sum, r) => sum + (r.outcome.win === true ? r.outcome.targetValue : 0), 0),
       theo: priced.reduce((sum, r) => sum + (Number.isFinite(r.outcome.winBelow) ? (r.outcome.winBelow / TICKETS) * r.outcome.targetValue : 0), 0),
@@ -1487,6 +1501,7 @@ function recordEvolution({ win, staked, targetValue, chance }) {
   e.theo += chance * targetValue;
   if (win) {
     e.wins += 1;
+    e.valuedWins += 1;
     e.gained += targetValue;
   }
 }

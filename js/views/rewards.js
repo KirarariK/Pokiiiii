@@ -6,8 +6,9 @@
 // Les taux sont dits tels qu'ils sont : combien rend vraiment un badge pour 100 € dépensés,
 // et combien de packs il faut ouvrir pour gagner l'XP du badge suivant.
 //
-// Le carnet de défis, lui, ne passe jamais par l'achat : explorer, comprendre, garder la main.
-// Pas d'échéance, pas de série, pas de crédits en récompense : un titre sous le pseudo.
+// Le carnet de défis, lui, ne demande jamais de dépenser un montant : explorer, comprendre, garder la main (seuls
+// les défis de collection regardent des cartes déjà possédées). Pas d'échéance, pas de série, pas de crédits en
+// récompense : certains défis donnent un titre sous le pseudo.
 
 import { RULES } from '../config.js';
 import { packAvailable, packEdge } from '../catalog.js';
@@ -58,7 +59,7 @@ function cashbackPanel() {
          <button class="btn btn--primary btn--lg" type="button" data-claim="cash" ${ready ? '' : 'disabled'}>${icon('hand-coins', { size: 20 })}Encaisser ${eur(pot)}</button>
          <button class="btn btn--secondary btn--lg" type="button" data-claim="wheel" ${ready ? '' : 'disabled'}>${icon('dices', { size: 20 })}Tenter la roue</button>
        </div>
-       ${ready ? '' : `<p class="small muted">Encore ${eur(missing)} avant de pouvoir encaisser (minimum ${eur(RULES.cashback.minimum)}). La cagnotte grossit à chaque pack ouvert et à chaque évolution tentée.</p>`}`;
+       ${ready ? '' : `<p class="small muted">Encore ${eur(missing)} avant de pouvoir encaisser (minimum ${eur(RULES.cashback.minimum)}). La cagnotte grossit à chaque pack acheté et à chaque évolution tentée, sauf sur la part payée avec un bonus.</p>`}`;
 
   return `<section class="panel daily">
     <canvas class="daily__fx" aria-hidden="true"></canvas>
@@ -106,7 +107,7 @@ function badgesPanel() {
   const cost = (b) => (es.length && b.xp ? `, environ ${approxSpan(spendForXp(b.xp, es))} de packs au total` : '');
   return `<section class="panel panel--pad">
     <div class="section__head"><h2>${icon('award', { size: 22 })}<span>Badges</span></h2>${logged ? `<span class="badge badge--info">${num(xp)} XP</span>` : ''}</div>
-    <p class="muted">L'XP suit la marge du site sur tes mises : ${xpExample()} Elle ne s'obtient donc qu'en dépensant, et chaque badge augmente ta part de cashback. Les défis du carnet, eux, ne rapportent pas d'XP.</p>
+    <p class="muted">L'XP suit la marge du site sur tes mises : ${xpExample()} Elle s'obtient en misant : un pack payé, ou une carte engagée en Évolution (l'XP suit alors la marge de l'Évolution). Chaque badge augmente ta part de cashback. Les défis du carnet, eux, ne rapportent pas d'XP.</p>
     ${
       logged && next
         ? `<div class="xpbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ratio * 100)}" aria-label="Avancement vers ${esc(next.name)}">
@@ -158,9 +159,12 @@ function carnetPanel() {
   const done = ACHIEVEMENTS.filter((a) => (logged ? progressOf(a, ctx).done : false)).length;
   const titles = titlesOf(r.achievements);
   const ideas = weeklyIdeas();
+  const withCards = ACHIEVEMENTS.filter((a) => a.needsCards).length;
+  const free = ACHIEVEMENTS.length - withCards;
+  const withTitle = ACHIEVEMENTS.filter((a) => a.title).length;
   return `<section class="panel panel--pad" data-carnet>
     <div class="section__head"><h2>${icon('list-checks', { size: 22 })}<span>Carnet de défis</span></h2><span class="badge badge--info">${logged ? `${done} sur ${ACHIEVEMENTS.length}` : `${ACHIEVEMENTS.length} défis`}</span></div>
-    <p class="muted">Des défis pour explorer le site, comprendre ses règles et garder la main. <strong>Aucun ne demande d'acheter</strong>, aucun n'a d'échéance, aucune série n'est à ne pas casser : un défi non fait n'est jamais raté, il reste là. Pas de crédits ni d'XP à gagner : la récompense est un titre sous ton pseudo.</p>
+    <p class="muted">Des défis pour explorer le site, comprendre ses règles et garder la main. <strong>${num(free)} sur ${num(ACHIEVEMENTS.length)} se font sans rien acheter.</strong> Les ${num(withCards)} défis « Collection » regardent les cartes que tu possèdes déjà, qui ne viennent que des packs ouverts : aucun ne demande de dépenser un montant précis. Aucun n'a d'échéance, aucune série n'est à ne pas casser : un défi non fait n'est jamais raté, il reste là. Pas de crédits ni d'XP à gagner : ${num(withTitle)} défis donnent un titre sous ton pseudo.</p>
     ${!logged ? `<p class="join__status">${icon('info', { size: 18 })}<span><a href="#/connexion?redirect=%2Frecompenses">Connecte-toi</a> pour suivre ta progression.</span></p>` : ''}
     <div class="ideas" data-ideas>
       <h3>${icon('target', { size: 18 })}Idées de la semaine</h3>

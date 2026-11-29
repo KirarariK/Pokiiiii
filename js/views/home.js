@@ -2,11 +2,13 @@
 // les jeux, les plus grosses cartes qu'un pack peut donner (avec leur vraie chance) et les ouvertures simulées.
 
 import { CARDS, bestDropOfCard, outcomeRange, packAvailable, packCardIds, packReturn, stockCards } from '../catalog.js';
-import { giveawayTickets, recentOpenings } from '../data/community.js';
+import { RULES } from '../config.js';
+import { recentOpenings } from '../data/community.js';
 import { returnRange } from '../data/faq.js';
-import { giveawayPool, isActive, listGiveaways } from '../data/giveaways.js';
+import { isActive, listGiveaways } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { ago, esc, eur, eurShort, initials, oneIn, pct, pctFine, plural } from '../format.js';
+import { giveawayContext } from '../giveaway-state.js';
 import { icon } from '../icons.js';
 import { drawableQty } from '../stock.js';
 import { evolutionChance, getState, isLoggedIn } from '../store.js';
@@ -144,15 +146,17 @@ function games(drawable) {
   // « Vise une carte » promet de trouver le pack d'où elle sort : on n'y montre que des cartes que l'on peut tirer.
   const wanted = (drawable.length >= 2 ? drawable : pool).slice(0, 2);
   const g = listGiveaways().find((x) => isActive(x) && x.lots.length);
-  const gPool = g ? giveawayPool(g, giveawayTickets(g)) : null;
+  // Même calcul que la page du giveaway (ventes simulées + packs du joueur) : la somme est celle des lots débloqués.
+  const gCtx = g ? giveawayContext(g, Date.now(), { proof: false }) : null;
+  const evoChance = evolutionChance(stake.value, target.value);
   return `<div class="games">
     <a class="game" href="#/evolution">
       <span class="game__art game__art--evo" aria-hidden="true">
         <span class="game__card">${cardImage(stake)}</span>
-        ${ring(evolutionChance(stake.value, target.value))}
+        ${ring(evoChance)}
         <span class="game__card game__card--big">${cardImage(target)}</span>
       </span>
-      <span class="game__body"><strong>Évolution</strong><small>Mise une carte, vise plus haut</small></span>
+      <span class="game__body"><strong>Évolution</strong><small>Mise une carte, vise plus haut. Exemple ci-contre : ${pct(evoChance * 100)} de réussite, échec = carte perdue.</small></span>
       ${icon('arrow-right', { size: 18 })}
     </a>
     <a class="game" href="#/cartes">
@@ -164,7 +168,7 @@ function games(drawable) {
       g
         ? `<a class="game" href="#/giveaways/${g.id}">
             <span class="game__art game__art--fan" aria-hidden="true">${g.lots.slice(0, 2).map((c) => cardImage(c)).join('')}</span>
-            <span class="game__body"><strong>${esc(g.title)}</strong><small>${gPool.funded ? `${eurShort(gPool.pool)} de lots débloqués (ventes simulées)` : `${eurShort(g.total)} de lots`} · fin ${inWords(g.end)}</small></span>
+            <span class="game__body"><strong>${esc(g.title)}</strong><small>${gCtx.pool.funded ? `${eurShort(gCtx.lotsValue)} de lots débloqués (ventes simulées)` : `${eurShort(gCtx.lotsValue)} de lots`} · fin ${inWords(g.end)}</small></span>
             ${icon('arrow-right', { size: 18 })}
           </a>`
         : `<a class="game" href="#/recompenses">
@@ -207,16 +211,23 @@ function bigNote() {
   return `<p class="sim-note sim-note--plain">${icon('percent', { size: 16 })}<span>Seuls ${range} des tirages (selon le pack) valent au moins deux fois son prix : cet onglet ne montre que ces tirages rares, pas le quotidien. Les autres onglets montrent tous les tirages.</span></p>`;
 }
 
-/** Répartition des lignes affichées : sous le prix, jusqu'à deux fois, au moins deux fois (le « normal » avant l'exceptionnel). */
-function feedSplit(rows) {
+/**
+ * Le rachat immédiat (cote × taux de la garantie, arrondi au centime) rend-il au moins le prix du pack ? C'est la règle
+ * de refundChance (catalog.js) et de perspectiveOf (ui/opening-logic.js) : la cote seule ne dit pas si l'on récupère sa mise.
+ * Exportée, avec feedSplit, pour scripts/smoke-honnetete.mjs.
+ */
+export const refunds = (value, price) => Math.round(value * RULES.buybackRate) >= price;
+
+/** Répartition des lignes : rachat sous le prix payé, rachat couvert jusqu'à une cote de ×2, cote de ×2 et plus (le « normal » avant l'exceptionnel). */
+export function feedSplit(rows) {
   if (rows.length < 3) return '';
-  const low = rows.filter((r) => r.value < r.pack.price).length;
   const high = rows.filter((r) => r.value >= r.pack.price * 2).length;
+  const low = rows.filter((r) => r.value < r.pack.price * 2 && !refunds(r.value, r.pack.price)).length;
   const mid = rows.length - low - high;
   const part = (n, cls) => (n ? `<span class="split__seg ${cls}" style="flex-grow:${n}"></span>` : '');
-  return `<div class="split" role="img" aria-label="Sur ces ${rows.length} ouvertures : ${low} sous le prix du pack, ${mid} entre une et deux fois son prix, ${high} au moins deux fois son prix.">
+  return `<div class="split" role="img" aria-label="Sur ces ${rows.length} ouvertures : ${low} dont le rachat immédiat est sous le prix payé, ${mid} dont le rachat couvre le prix avec une cote jusqu'à deux fois le prix, ${high} dont la cote vaut au moins deux fois le prix.">
     <span class="split__bar">${part(low, 'is-low')}${part(mid, 'is-mid')}${part(high, 'is-high')}</span>
-    <span class="split__legend"><span class="split__k is-low">${low} sous le prix</span><span class="split__k is-mid">${mid} jusqu'à ×2</span><span class="split__k is-high">${high} ×2 et plus</span></span>
+    <span class="split__legend"><span class="split__k is-low">${low} rachat sous le prix payé</span><span class="split__k is-mid">${mid} rachat ≥ prix, cote jusqu'à ×2</span><span class="split__k is-high">${high} cote ×2 et plus</span></span>
   </div>`;
 }
 
@@ -242,7 +253,7 @@ function feed() {
               return `<li class="feed__row">
                 <span class="feed__who"><span class="avatar avatar--sm" aria-hidden="true">${esc(initials(pseudo))}</span><span class="feed__name">${esc(pseudo)}</span></span>
                 <span class="feed__card"><span class="drop__img">${cardImage(card)}</span><span class="feed__what"><strong>${esc(card.name)}</strong><span class="feed__sub"><a href="#/packs/${pack.slug}">${esc(pack.short)}</a>${rarityBadge(rarity)}</span></span></span>
-                <span class="feed__gain"><span class="mult ${mult >= 1 ? 'is-up' : ''}">×${mult.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span><span class="feed__value">${eur(value)}</span></span>
+                <span class="feed__gain"><span class="mult ${refunds(value, pack.price) ? 'is-up' : ''}">×${mult.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span><span class="feed__value">${eur(value)}</span></span>
                 <span class="feed__when muted">${ago(at)}</span>
               </li>`;
             })

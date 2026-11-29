@@ -493,6 +493,8 @@ await (await import('./opening-check.mjs')).run(check);
 (await import('./smoke-accueil.mjs')).default(check);
 await runCollection(check);
 runRetentionChecks(check);
+// Lot « honnêteté » : lots de giveaway, flux de l'accueil, bandeau du registre, bilan d'Évolution, livraison (scripts/smoke-honnetete.mjs).
+await (await import('./smoke-honnetete.mjs')).default(check);
 // Les contrôles de confiance laissent une exclusion en place (elle survit à resetDemo) : ils passent en dernier.
 // === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
 await (await import('./smoke-confiance.mjs')).default(check);

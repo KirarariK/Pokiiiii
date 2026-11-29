@@ -140,15 +140,20 @@ function journalSection() {
   if (!totals.n && !log.length) return '';
   const real = totals.staked > 0 ? totals.gained / totals.staked : null;
   const theo = totals.staked > 0 ? totals.theo / totals.staked : null;
-  const partial = totals.valued < totals.n;
+  // Des tentatives d'avant l'enregistrement des cotes comptent dans les totaux, pas dans le retour réel : on ne mélange pas les deux.
+  const unpriced = Math.max(0, totals.n - totals.valued);
   const shown = log.slice(0, ui.logShown);
   const name = (c) => (c ? esc(c.name) : 'carte inconnue');
+  const outcome = real == null ? '' : `retour réel <strong>${pct(real * 100)}</strong> de la cote misée, pour un retour théorique de <strong>${pct(theo * 100)}</strong>.`;
+  const head = `<strong>${plural(totals.n, 'tentative', 'tentatives')}, ${plural(totals.wins, 'réussie', 'réussies')}</strong>`;
   return `<section class="panel panel--pad">
     <div class="section__head"><h2>${icon('history', { size: 22 })}<span>Mes tentatives</span></h2></div>
-    <p><strong>${plural(totals.n, 'tentative', 'tentatives')}, ${plural(totals.wins, 'réussie', 'réussies')}</strong>${
-      real != null ? ` : retour réel <strong>${pct(real * 100)}</strong> de la cote misée, pour un retour théorique de <strong>${pct(theo * 100)}</strong>.` : '.'
-    }</p>
-    <p class="small muted">${real != null ? `Le retour réel compare ce que tes réussites ont rapporté (en cote) à ce que tu as misé${partial ? `, sur les ${num(totals.valued)} tentatives dont les cotes sont connues` : ''}. ` : ''}Sur peu de tentatives, l'écart avec le théorique est normal : c'est du hasard. Sur la durée, le retour tend vers le théorique, qui est toujours inférieur à 100 %.</p>
+    ${
+      unpriced
+        ? `<p>${head}.</p>${outcome ? `<p>Sur ${plural(totals.valued, 'tentative chiffrée', 'tentatives chiffrées')} (${plural(totals.valuedWins, 'réussie', 'réussies')}) : ${outcome}</p>` : ''}`
+        : `<p>${head}${outcome ? ` : ${outcome}` : '.'}</p>`
+    }
+    <p class="small muted">${real != null ? 'Le retour réel compare ce que tes réussites ont rapporté (en cote) à ce que tu as misé. ' : ''}${unpriced ? `${plural(unpriced, 'tentative sans cotes enregistrées ne figure', 'tentatives sans cotes enregistrées ne figurent')} que dans les totaux. ` : ''}Sur peu de tentatives, l'écart avec le théorique est normal : c'est du hasard. Sur la durée, le retour tend vers le théorique, qui est toujours inférieur à 100 %.</p>
     ${
       shown.length
         ? `<div class="table-wrap"><table class="table table--stack table--evo">
@@ -405,6 +410,6 @@ export default {
 /** Résultats de la recherche de cible. */
 function foundHtml(found) {
   if (!ui.targetQ.trim()) return '';
-  if (!found.length) return `<p class="muted small">Aucune carte du coffre ne correspond avec cette mise (il faut une carte cotée au moins ${RULES.evolution.minRatio} fois ta mise).</p>`;
+  if (!found.length) return `<p class="muted small">Aucune carte du coffre ne correspond avec cette mise (il faut une carte cotée au moins ${RULES.evolution.minRatio.toLocaleString('fr-FR')} fois ta mise).</p>`;
   return `<div class="evo__targets evo__targets--found" aria-label="Résultats de la recherche">${found.map((t) => targetButton(t, false, 'data-target-found-pick', false)).join('')}</div>`;
 }

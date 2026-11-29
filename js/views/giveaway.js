@@ -7,7 +7,7 @@ import { cardRef } from '../catalog.js';
 import { giveawayActivity } from '../data/community.js';
 import { giveawayById } from '../data/giveaways.js';
 import { packBySlug } from '../data/packs.js';
-import { ago, dateFr, esc, eur, eurShort, num, pct } from '../format.js';
+import { ago, dateFr, esc, eur, eurShort, num, pct, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { inclusionPath, PROCEDURE_VERSION, ticketRanges, verifyInclusion, verifyProof } from '../giveaway-draw.js';
 import { giveawayContext } from '../giveaway-state.js';
@@ -187,9 +187,9 @@ export default {
     </header>
 
     <div class="stats">
-      <div class="stat"><span class="stat__label">${icon('circle-dollar-sign', { size: 16 })}${pool.funded ? 'Lots débloqués' : 'Valeur totale'}</span><strong class="stat__value">${eurShort(pool.pool)}</strong>${pool.funded ? `<span class="stat__hint">sur ${eurShort(g.total)} possibles · ventes simulées</span>` : ''}</div>
+      <div class="stat"><span class="stat__label">${icon('circle-dollar-sign', { size: 16 })}${pool.funded ? 'Lots débloqués' : 'Valeur totale'}</span><strong class="stat__value">${eurShort(ctx.lotsValue)}</strong>${pool.funded ? `<span class="stat__hint">sur ${eurShort(g.total)} possibles (${plural(pool.unlocked, 'lot', 'lots')} sur ${g.lots.length}) · ventes simulées</span>` : ''}</div>
       <div class="stat"><span class="stat__label">${icon('users', { size: 16 })}Participants</span><strong class="stat__value">${num(ctx.participants)}</strong><span class="stat__hint">simulés${ctx.entry.tickets ? ' + toi' : ''} · ${num(ctx.sim.participants - ctx.sim.buyers)} sans acheter</span></div>
-      <div class="stat"><span class="stat__label">${icon('ticket', { size: 16 })}Tickets</span><strong class="stat__value">${num(ctx.totalTickets)}</strong><span class="stat__hint">${num(ctx.sim.participants)} gratuits + ${num(ctx.sim.packs)} de packs (simulés)</span></div>
+      <div class="stat"><span class="stat__label">${icon('ticket', { size: 16 })}Tickets</span><strong class="stat__value">${num(ctx.totalTickets)}</strong><span class="stat__hint">${num(ctx.sim.participants)} gratuits + ${num(ctx.sim.packs)} de packs (simulés)${ctx.entry.tickets ? ` + tes ${num(ctx.entry.tickets)}` : ''}</span></div>
     </div>
 
     ${active ? chancePanel(g, ctx) : ''}
