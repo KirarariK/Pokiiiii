@@ -317,7 +317,7 @@ small { font-size: 0.82em; }
 .input { width: 100%; min-height: 44px; padding: 10px 13px; background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: 12px; color: var(--text); transition: border-color 0.15s, box-shadow 0.15s; }
 @media (hover: hover) { .input:hover { border-color: var(--muted); } }
 .input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent); }
-.input--sm { min-height: 38px; padding: 6px 10px; width: auto; font-size: 0.9rem; font-weight: 700; }
+.input--sm { min-height: 38px; padding: 6px 10px; width: auto; max-width: 100%; font-size: 0.9rem; font-weight: 700; }
 textarea.input { resize: vertical; min-height: 120px; }
 select.input { cursor: pointer; }
 
@@ -609,10 +609,11 @@ label.setting { cursor: pointer; }
 
 
 /* Page d'un pack */
-.pack-page { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 26px; align-items: start; }
-.pack-page__left { display: flex; flex-direction: column; gap: 20px; position: sticky; top: calc(var(--topbar-h) + 18px); }
+/* Le DOM suit l'ordre de lecture du téléphone : visuel, panneau d'achat, autres boosters. Sur bureau, la grille met
+   le visuel et les autres boosters dans la colonne de gauche, le panneau d'achat à droite. */
+.pack-page { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); grid-template-rows: auto 1fr; grid-template-areas: 'stage buy' 'others buy'; gap: 20px 26px; align-items: start; }
 .pack-stage {
-  position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3.5; border-radius: 26px; overflow: hidden;
+  grid-area: stage; position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3.5; border-radius: 26px; overflow: hidden;
   background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--glow) 44%, transparent), transparent 62%), linear-gradient(160deg, var(--surface-2), var(--bg-2));
   border: 1px solid var(--border);
 }
@@ -627,7 +628,7 @@ label.setting { cursor: pointer; }
 @keyframes bob { 50% { translate: 0 -10px; } }
 @keyframes pulse { 50% { opacity: 0.6; scale: 1.08; } }
 
-.others { display: flex; flex-direction: column; gap: 12px; }
+.others { grid-area: others; display: flex; flex-direction: column; gap: 12px; }
 .others__title { font-size: 1.05rem; }
 .others__row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
 .other { position: relative; flex: 0 0 86px; scroll-snap-align: start; display: grid; place-items: center; padding: 12px 10px 28px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--glow) 30%, transparent), transparent 70%), var(--surface); border: 1px solid var(--border); transition: transform 0.2s var(--ease), border-color 0.2s; }
@@ -635,7 +636,7 @@ label.setting { cursor: pointer; }
 .other .pack-art { width: 62%; }
 .other__price { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--text); font-size: 0.76rem; font-weight: 800; white-space: nowrap; }
 
-.buy { display: flex; flex-direction: column; gap: 14px; padding: clamp(18px, 2.6vw, 30px); border-radius: 26px; }
+.buy { grid-area: buy; display: flex; flex-direction: column; gap: 14px; padding: clamp(18px, 2.6vw, 30px); border-radius: 26px; }
 .buy h1 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); }
 .buy__desc { color: var(--text-2); }
 .buy__sub { margin-top: 4px; }
@@ -955,8 +956,7 @@ label.setting { cursor: pointer; }
   .is-nav-open .app__backdrop { opacity: 1; pointer-events: auto; }
   .btn.topbar__menu { display: inline-flex; }
   .logo--topbar { display: inline-flex; }
-  .pack-page { grid-template-columns: minmax(0, 1fr); }
-  .pack-page__left { position: static; }
+  .pack-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: 'stage' 'buy' 'others'; gap: 26px; }
   .pack-stage { aspect-ratio: 4 / 2.6; }
   .pack-stage__art { width: 26%; }
 }
@@ -1010,6 +1010,9 @@ label.setting { cursor: pointer; }
   .footer__grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .field-row { flex-direction: column; }
   .toolbar { align-items: stretch; flex-direction: column; }
+  /* Le menu de tri prend le reste de la ligne au lieu de la largeur de sa plus longue option (qui dépasse l'écran à 320-375 px). */
+  .toolbar__filters { width: 100%; }
+  .toolbar__filters select.input { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
   .tabs:not(.tabs--full) { align-self: stretch; }
   .tabs:not(.tabs--full) .tab { flex: 1; padding-inline: 10px; }
   .tabs:not(.tabs--full) .tab > .ico { display: none; }
@@ -1028,9 +1031,13 @@ label.setting { cursor: pointer; }
   .rules { flex-direction: column; }
 }
 
+@media (max-width: 480px) {
+  /* Un libellé long passe à la ligne au lieu de dépasser de l'écran (reflux à 320 px, WCAG 1.4.10). */
+  .btn { max-width: 100%; white-space: normal; text-align: center; }
+}
+
 @media (max-width: 400px) {
   .topbar { padding-inline: 10px; gap: 6px; }
-  .logo--topbar .logo__word { display: none; }
   .hero__trust { flex-direction: column; }
 }
 

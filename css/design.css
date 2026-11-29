@@ -28,6 +28,8 @@ h1[tabindex='-1']:focus, main[tabindex='-1']:focus { outline: none; }
   html { scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
   /* La barre d'onglets grandit avec la zone de sécurité (iPhone) : ce qui flotte au-dessus la suit. */
   .view { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  /* Le pied de page est hors de <main> : il garde lui aussi la place de la barre d'onglets, sinon sa dernière ligne passe dessous. */
+  .footer { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   .toasts { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
   .selbar { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -174,28 +176,37 @@ html { -webkit-tap-highlight-color: transparent; }
   .tabbar__item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .topbar__login .ico { display: none; }
-@media (max-width: 400px) {
-  .topbar { padding-left: max(10px, var(--edge-l)); padding-right: max(10px, var(--edge-r)); }
-  /* Visiteur : « Connexion » se réduit à son icône pour que « Inscription » tienne à côté de la loupe. */
+
+/* Barre du haut sur téléphone (jusqu'à 520 px) : le mot « Coffreo » disparaît (la marque reste), « Connexion » se réduit à son
+   icône (le texte reste lu par les lecteurs d'écran) pour que « Inscription » tienne à côté de la loupe, et le solde perd son
+   pictogramme plutôt que ses centimes. */
+@media (max-width: 520px) {
+  .topbar { gap: 6px; }
+  .logo--topbar .logo__word { display: none; }
   .topbar__login .topbar__login-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .topbar__login { min-width: 44px; padding: 0 10px !important; }
   .topbar__login .ico { display: block; }
-}
-
-/* Très petits écrans (320 px) : le logo du haut cède la place, l'accueil reste dans la barre d'onglets et le menu. */
-@media (max-width: 359px) {
-  .logo--topbar { display: none; }
-}
-/* Téléphone étroit : le solde (loupe et menu à côté) perd son pictogramme plutôt que ses centimes. */
-@media (max-width: 420px) {
   .balance .ico { display: none; }
   .balance { padding: 0 12px; }
 }
+@media (max-width: 400px) {
+  .topbar { padding-left: max(10px, var(--edge-l)); padding-right: max(10px, var(--edge-r)); }
+}
+/* Le solde n'est jamais rogné : en dessous de 400 px la marque cède la place (l'accueil reste dans la barre d'onglets et le menu),
+   puis, à 360 px et moins, la loupe d'un membre (la recherche est sur la page Cartes). Visiteur : seule la marque cède, à 359 px. */
+@media (max-width: 399px) {
+  .topbar:has(.balance) .logo--topbar { display: none; }
+}
+@media (max-width: 359px) {
+  .logo--topbar { display: none; }
+  .topbar:has(.balance) .topbar__search-open { display: none; }
+}
 
-/* Un solde démesuré ne fait jamais déborder la barre du haut. */
-.topbar__account { flex: 0 1 auto; min-width: 0; }
-.balance { min-width: 0; max-width: 100%; }
-.balance strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Le solde garde sa largeur naturelle (aucune ellipse sur un montant courant) ; seul un montant démesuré, au-delà de
+   14 caractères, est écourté pour ne jamais faire déborder la barre. Le montant complet reste dans aria-label et title. */
+.topbar__account { flex: none; }
+.balance { flex: none; }
+.balance strong { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Téléphone en paysage : la scène d'ouverture tient sans défilement, la barre d'onglets se fait discrète. */
 @media (orientation: landscape) and (max-height: 480px) {

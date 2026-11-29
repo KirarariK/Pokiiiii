@@ -494,6 +494,9 @@ await (await import('./opening-check.mjs')).run(check);
 await runCollection(check);
 runRetentionChecks(check);
 (await import('./smoke-coherence.mjs')).default(check);
+// Mise en page sur téléphone, lue dans les sources : ordre de la page pack, barre du haut, pied de page, collisions entre feuilles.
+console.log('\nMobile');
+(await import('./mobile-check.mjs')).run(check);
 // Les contrôles de confiance laissent une exclusion en place (elle survit à resetDemo) : ils passent en dernier.
 // === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
 await (await import('./smoke-confiance.mjs')).default(check);

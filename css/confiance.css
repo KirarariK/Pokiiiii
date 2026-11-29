@@ -8,8 +8,10 @@
 
 /* Les empreintes, graines et racines sont longues : elles passent à la ligne au lieu de faire défiler la page. */
 .receipt__facts code, .vector code, .root, .cmd code, .seeds code, .verify code, .proof__path { overflow-wrap: anywhere; word-break: break-all; }
-.steps { display: flex; flex-direction: column; gap: 8px; padding-left: 22px; margin: 10px 0; list-style: decimal; }
-.steps li::marker { color: var(--muted); font-weight: 800; }
+/* Étapes numérotées dans une fenêtre (vérifier mes tirages, exclusion) : sous `.modal__body`, pour ne pas écraser la grille
+   « Comment ça marche » de l'accueil (css/accueil.css), qui porte aussi la classe `.steps`. */
+.modal__body .steps { display: flex; flex-direction: column; gap: 8px; padding-left: 22px; margin: 10px 0; list-style: decimal; }
+.modal__body .steps li::marker { color: var(--muted); font-weight: 800; }
 
 /* Commande à copier : le texte à gauche, le bouton à droite (sous le texte sur petit écran). */
 .cmd { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }

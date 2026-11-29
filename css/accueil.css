@@ -76,8 +76,9 @@ p, li { text-wrap: pretty; }
   .hero--compact .hero__stage { display: none; }
   .hero__fine--in { display: none; }
   .hero__fine--after { display: block; margin: 12px 4px 0; }
-  .hero--compact .hero__cta { flex-wrap: nowrap; gap: 10px; }
-  .hero--compact .hero__cta .btn { flex: 1 1 0; padding: 0 12px; font-size: 0.95rem; }
+  /* Les deux boutons restent côte à côte tant qu'ils tiennent, sinon ils s'empilent (aucun ne déborde du bandeau). */
+  .hero--compact .hero__cta { flex-wrap: wrap; gap: 10px; }
+  .hero--compact .hero__cta .btn { flex: 1 1 auto; padding: 0 12px; font-size: 0.95rem; }
   .hero--compact h1 { font-size: clamp(1.45rem, 6.2vw, 2rem); }
 }
 @media (max-width: 480px) {
@@ -306,34 +307,24 @@ p, li { text-wrap: pretty; }
 .buybar__count { min-width: 2.4ch; text-align: center; font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 1023px) {
   .buybar { display: flex; }
-  .view:has(.buybar) { padding-bottom: 176px; }
-  /* Le visuel passe après le panneau d'achat, et le sachet est plus grand. */
-  .pack-page__left { display: contents; }
-  .pack-stage { order: 1; aspect-ratio: 4 / 1.9; }
+  .pack-stage { aspect-ratio: 4 / 1.9; }
   .pack-stage__art { width: 30%; }
-  .buy { order: 2; }
-  .others { order: 3; }
+  /* Le pied de page passe au-dessus de la barre d'achat fixe (et, sur téléphone, de la barre d'onglets). */
+  .app__col:has(.buybar) .footer { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-width: 720px) {
   .buybar { bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .view:has(.buybar) { padding-bottom: 190px; }
+  .app__col:has(.buybar) .footer { padding-bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
 }
-/* Sur téléphone, le prix, la barre de répartition et le bouton passent avant le détail des chiffres. */
-@media (max-width: 1023px) {
+/* Dans le panneau d'achat, le DOM suit l'ordre du téléphone : répartition, quantités, bouton, essai, puis les chiffres et leur
+   détail. Sur bureau, les chiffres et la répartition passent avant le choix du nombre de packs. */
+@media (min-width: 1024px) {
   .buy > * { order: 5; }
-  .buy > .eyebrow { order: 0; }
-  .buy > h1 { order: 1; }
-  .buy > .buy__gw { order: 2; }
-  .buy > .buy__rule { order: 3; }
-  .buy > .buy__odds { order: 4; }
-  .buy > .bet__qty { order: 6; }
-  .buy > .buy__cta { order: 7; }
-  .buy > [data-try] { order: 8; }
-  .buy > .bet__facts { order: 9; }
-  .buy > .buy__defs { order: 10; }
-  .buy > .odds { order: 11; }
-  .buy > .buy__honest { order: 12; }
-  .buy > .buy__foot { order: 13; }
+  .buy > .eyebrow, .buy > h1, .buy > .buy__gw, .buy > .buy__rule { order: 0; }
+  .buy > .bet__facts { order: 1; }
+  .buy > .buy__defs { order: 2; }
+  .buy > .buy__odds { order: 3; }
+  .buy > .odds { order: 4; }
 }
 @media (max-width: 720px) {
   .buy > .eyebrow { display: none; }
