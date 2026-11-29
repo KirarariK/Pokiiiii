@@ -82,10 +82,11 @@ function activityPanel() {
   if (!isLoggedIn()) return '';
   const w = activityOver(7);
   const m = activityOver(30);
-  const net = (v) => `<strong class="${v.net >= 0 ? 'pos' : 'neg'}">${v.net >= 0 ? '+' : '−'}${eur(Math.abs(v.net))}</strong>`;
+  const waiting = getState().pending.length;
+  const net =(v) => `<strong class="${v.net >= 0 ? 'pos' : 'neg'}">${v.net >= 0 ? '+' : '−'}${eur(Math.abs(v.net))}</strong>`;
   return `<section class="panel panel--pad" id="activite">
     <div class="section__head"><h2>${icon('activity', { size: 22 })}<span>Mon activité</span></h2></div>
-    <p class="muted">Ce que tu as dépensé, rechargé et reçu en reventes. Le bilan est ce que tu as reçu moins ce que tu as dépensé en packs : il ne compte pas la valeur des cartes que tu gardes.</p>
+    <p class="muted">Ce que tu as dépensé, rechargé et reçu en reventes, comme sur ton solde : un pack compte dès son achat, même si sa carte attend sa révélation (la page Bilan, elle, la compte une fois la carte retournée).${waiting ? ` ${waiting > 1 ? `${waiting} cartes sont à révéler : leurs packs sont` : '1 carte est à révéler : son pack est'} déjà dans ces chiffres.` : ''} Le bilan est ce que tu as reçu moins ce que tu as dépensé en packs : il ne compte pas la valeur des cartes que tu gardes.</p>
     <div class="table-wrap"><table class="table activity">
       <thead><tr><th><span class="sr-only">Mesure</span></th><th class="num">7 derniers jours</th><th class="num">30 derniers jours</th></tr></thead>
       <tbody>

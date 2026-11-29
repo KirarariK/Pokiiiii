@@ -1043,7 +1043,9 @@ export function buyPacks(slug, qty, expectedRoot = null, { strictPending = false
     const drop = resolveTicket(pack, roll.ticket);
     adjustStock(drop.card.id, -1);
     // `ev` : cote moyenne d'une carte de cette table (centimes), gardée pour comparer plus tard le réel à l'attendu (bilan).
-    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, order: orderId, rarity: drop.rarity, value: drop.card.value, ev: Math.round(table.ev), at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
+    // Elle n'est pas arrondie au centime entier : à 8 € le pack, un arrondi de 0,44 c fait passer le retour attendu de
+    // 76,0 % à 76,1 % dans le bilan alors que la page du pack (packReturn) dit 76,0 %. Au millième de centime, l'écart disparaît.
+    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, order: orderId, rarity: drop.rarity, value: drop.card.value, ev: Math.round(table.ev * 1000) / 1000, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
     // Cote et chemin de preuve : avec eux, n'importe qui recalcule la racine de la table de ce tirage (voir js/fair.js).
     logRoll(roll, pack.name, { pv: PROOF_FORMAT, cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
   }

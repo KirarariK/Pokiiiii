@@ -1,7 +1,7 @@
 // Classement des collectionneurs : collection (par défaut), dépense et dotation.
 //
 // Le classement par défaut ne suit pas l'argent : il compte les espèces ou les cartes rares que l'on
-// possède, pas leur cote. Le joueur n'y apparaît que s'il l'a choisi. Les classements de dépense et la
+// possède, chaque carte pour une (la rareté se lit sur la cote, comme dans la collection). Le joueur n'y apparaît que s'il l'a choisi. Les classements de dépense et la
 // dotation, qui récompensent le volume de jeu, ne sont montrés qu'aux joueurs qui ont fait ce choix.
 // La dotation n'est pas un montant fixe : c'est une part de la marge du mois (RULES.leaderboardShare),
 // qui ne peut pas coûter plus que ce que les joueurs classés ont rapporté.
@@ -151,7 +151,7 @@ export default {
     const tabs = [['collection', 'Collection']];
     if (spendTabs) tabs.push(['monthly', 'Dépense du mois'], ['total', 'Dépense totale'], ['rewards', 'Dotation']);
     return `
-    ${pageHead({ icon: 'trophy', title: 'Classement des collectionneurs', lead: "Ce que tu possèdes, pas ce que tu as dépensé : le classement par défaut ne regarde pas la cote des cartes." })}
+    ${pageHead({ icon: 'trophy', title: 'Classement des collectionneurs', lead: "Ce que tu possèdes, pas ce que tu as dépensé : le classement par défaut compte des cartes, pas des euros (seule la rareté se lit sur la cote)." })}
 
     ${visibilityPanel()}
 

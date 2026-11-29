@@ -10,10 +10,10 @@ import { dateTimeFr, esc, num, pctFine } from '../format.js';
 import { icon } from '../icons.js';
 import { getState, isLoggedIn, recordRollCheck, rollByReceipt } from '../store.js';
 import { emptyState, note, pageHead } from '../ui/blocks.js';
-import { cardImage, rarityBadge } from '../ui/card.js';
+import { cardBack, cardImage, rarityBadge } from '../ui/card.js';
 import { copyText, downloadText } from '../ui/clipboard.js';
 import { toast } from '../ui/modal.js';
-import { outcomeText, receiptText, rollOdds, rollState, rollTitle, stateBadge } from '../ui/roll-view.js';
+import { isRollHidden, outcomeText, receiptText, rollOdds, rollState, rollTitle, stateBadge } from '../ui/roll-view.js';
 import { verifyNow } from '../ui/verify-now.js';
 
 /** Texte entre apostrophes pour un shell : une apostrophe dans le texte est fermée, protégée, rouverte. */
@@ -21,12 +21,16 @@ const shellQuote = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
 
 const CHECK_ICON = { true: ['circle-check', 'pos'], false: ['circle-alert', 'neg'], null: ['info', 'muted'] };
 
-/** Liste des contrôles : un par ligne, avec ce qui a été trouvé. */
-function checksList(report) {
+/**
+ * Liste des contrôles : un par ligne, avec ce qui a été trouvé. Tant que la carte est à révéler, le contrôle de la plage
+ * dit son verdict sans citer la plage : elle désigne la carte aussi sûrement que son nom.
+ */
+function checksList(report, hidden = false) {
   return `<ul class="checks">${report.checks
     .map((c) => {
       const [name, cls] = CHECK_ICON[String(c.ok)];
-      return `<li class="checks__item"><span class="${cls}">${icon(name, { size: 18 })}</span><span><strong>${esc(c.title)}</strong><br><span class="muted small">${esc(c.detail)}</span></span></li>`;
+      const detail = hidden && c.id === 'range' ? `la plage s'affichera à la révélation de la carte ; ${c.ok ? 'le ticket y tombe bien' : 'le ticket est hors de la plage'}` : c.detail;
+      return `<li class="checks__item"><span class="${cls}">${icon(name, { size: 18 })}</span><span><strong>${esc(c.title)}</strong><br><span class="muted small">${esc(detail)}</span></span></li>`;
     })
     .join('')}</ul>`;
 }
@@ -55,7 +59,7 @@ function statusPanel(roll, view) {
   return `<section class="panel panel--pad receipt__status receipt__status--${modifier}" aria-labelledby="receipt-status">
     <div class="section__head"><h2 id="receipt-status" tabindex="-1">${icon(ok ? 'circle-check' : noProof ? 'info' : 'circle-alert', { size: 22 })}<span>${title}</span></h2></div>
     <p>${lead}</p>
-    ${checksList(report)}
+    ${checksList(report, isRollHidden(roll))}
     ${saved}
     ${note("« Conforme » prouve que le calcul est cohérent de bout en bout. En démonstration, il n'y a pas de serveur : la graine « serveur » vit dans ton navigateur et rien d'extérieur n'en atteste l'origine. Pour un second calcul qui ne dépend pas du code du site, utilise le vérificateur Node ci-dessous.", 'demo')}
   </section>`;
@@ -71,6 +75,9 @@ function factsPanel(roll, view) {
   const table = pack ? packTable(pack) : null;
   // Un tirage d'avant les preuves a gardé une empreinte à plat de la table, pas une racine : elle ne se compare pas à la racine actuelle.
   const proven = hasInclusionProof(o);
+  // Carte pas encore retournée : sa plage et le chemin de preuve (qui en cite les bornes) la désigneraient, ils attendent la révélation.
+  const hidden = isRollHidden(roll);
+  const later = '<span class="muted">visible à la révélation de la carte</span>';
   let tableNote = '';
   if (o.digest && pack) {
     if (!proven) tableNote = "Comparaison impossible : cette empreinte date d'avant l'arbre de preuve. Elle ne se compare pas à la racine actuelle de la table, et ne prouve pas que la carte tirée en faisait partie.";
@@ -88,15 +95,16 @@ function factsPanel(roll, view) {
       <div><dt>${icon('send', { size: 15 })} Message signé</dt><dd><code>${esc(message)}</code></dd></div>
       <div><dt>${icon('scan-face', { size: 15 })} Condensat HMAC-SHA256</dt><dd>${digest ? `<code>${esc(digest)}</code>` : '<span class="muted">calculable une fois la graine révélée</span>'}</dd></div>
       <div><dt>${icon('ticket', { size: 15 })} Ticket</dt><dd><strong>${num(roll.ticket)}</strong> sur ${num(TICKETS)}</dd></div>
-      ${'from' in o ? `<div><dt>${icon('target', { size: 15 })} Plage de la carte</dt><dd>${num(o.from)} à ${num(o.to - 1)}${odds ? ` <span class="muted">(${pctFine(odds)} des tickets)</span>` : ''}</dd></div>` : ''}
+      ${'from' in o ? `<div><dt>${icon('target', { size: 15 })} Plage de la carte</dt><dd>${hidden ? later : `${num(o.from)} à ${num(o.to - 1)}${odds ? ` <span class="muted">(${pctFine(odds)} des tickets)</span>` : ''}`}</dd></div>` : ''}
       ${o.digest ? `<div><dt>${icon('shield-check', { size: 15 })} ${proven ? 'Racine de la table au moment du tirage' : 'Empreinte de la table (ancien format)'}</dt><dd><code>${esc(o.digest)}</code>${tableNote ? `<br><span class="muted small">${esc(tableNote)}</span>` : ''}</dd></div>` : ''}
-      ${o.proof ? `<div><dt>${icon('history', { size: 15 })} Chemin de preuve (feuille → racine)</dt><dd><details class="proof"><summary>${o.proof.split(',').length} étapes</summary><code class="proof__path">${esc(o.proof.split(',').join('\n'))}</code></details></dd></div>` : ''}
+      ${o.proof ? `<div><dt>${icon('history', { size: 15 })} Chemin de preuve (feuille → racine)</dt><dd>${hidden ? later : `<details class="proof"><summary>${o.proof.split(',').length} étapes</summary><code class="proof__path">${esc(o.proof.split(',').join('\n'))}</code></details>`}</dd></div>` : ''}
     </dl>
   </section>`;
 }
 
 /** Refaire le calcul soi-même : les commandes sont préremplies une fois la graine révélée. */
 function redoPanel(roll, view) {
+  const hidden = isRollHidden(roll);
   const message = rollMessage(roll.clientSeed, roll.nonce, roll.game);
   const cmd = view.seed ? `printf '%s' ${shellQuote(message)} | openssl dgst -sha256 -hmac ${shellQuote(view.seed)}` : '';
   const digest = view.seed ? hmacHex(view.seed, message) : '';
@@ -113,10 +121,10 @@ function redoPanel(roll, view) {
     }
     <div class="receipt__actions">
       <button class="btn btn--secondary" type="button" data-receipt-copy>${icon('file-text', { size: 16 })}Copier le reçu</button>
-      <button class="btn btn--secondary" type="button" data-receipt-json>${icon('download', { size: 16 })}Télécharger ce tirage (JSON)</button>
+      <button class="btn btn--secondary" type="button" data-receipt-json ${hidden ? 'disabled' : ''}>${icon('download', { size: 16 })}Télécharger ce tirage (JSON)</button>
       <a class="btn btn--ghost" href="assets/verify.mjs" download>${icon('download', { size: 16 })}Vérificateur Node (verify.mjs)</a>
     </div>
-    <p class="small muted">Le fichier JSON se contrôle avec <code>node verify.mjs tirage.json</code> : ce script n'utilise que <code>node:crypto</code>, il ne lit aucun code du site.</p>
+    <p class="small muted">Le fichier JSON se contrôle avec <code>node verify.mjs tirage.json</code> : ce script n'utilise que <code>node:crypto</code>, il ne lit aucun code du site.${hidden ? ' Il contient la carte tirée : le téléchargement est disponible une fois la carte retournée.' : ''}</p>
   </section>`;
 }
 
@@ -124,6 +132,17 @@ function cardPanel(roll) {
   const o = roll.outcome || {};
   const card = o.cardId ? cardById(o.cardId) : null;
   if (!card) return '';
+  // Carte pas encore retournée : un dos de carte, sans nom, extension, rareté ni cote. Le reçu se met à jour une fois
+  // la carte révélée (chaque affichage relit l'état).
+  if (isRollHidden(roll)) {
+    return `<div class="receipt__card receipt__card--hidden">
+      ${cardBack()}
+      <div>
+        <p class="receipt__name">À révéler</p>
+        <p class="muted small">La carte s'affichera ici une fois retournée. <a href="#/ouverture">Reprendre l'ouverture</a></p>
+      </div>
+    </div>`;
+  }
   const owned = getState().cards.find((c) => c.roll?.hash === roll.hash && c.roll.nonce === roll.nonce);
   const rarity = owned && rarityOf(owned);
   return `<div class="receipt__card"${rarity ? ` data-rarity="${esc(rarity)}"` : ''}>
@@ -202,6 +221,11 @@ export default {
         return;
       }
       if (e.target.closest('[data-receipt-json]')) {
+        // Le fichier contient la carte et sa plage : il attend que la carte soit retournée (le bouton est déjà inactif).
+        if (isRollHidden(roll)) {
+          toast('Ce fichier contient la carte tirée : il sera disponible une fois la carte retournée.', 'info');
+          return;
+        }
         const journal = buildJournal({ ...getState(), rolls: [roll] });
         journal.seeds = view.seed ? [{ serverSeed: view.seed, serverHash: roll.hash }] : [];
         downloadText(`coffreo-tirage-${roll.nonce}.json`, JSON.stringify(journal, null, 2));

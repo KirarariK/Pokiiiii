@@ -11,7 +11,7 @@ import { ROLL_CAPACITY, getState, isLoggedIn, rotateSeeds } from '../store.js';
 import { note, pageHead } from '../ui/blocks.js';
 import { copyText, downloadText } from '../ui/clipboard.js';
 import { confirmDialog, toast } from '../ui/modal.js';
-import { outcomeText, rollState, rollTitle, stateBadge } from '../ui/roll-view.js';
+import { isRollHidden, outcomeText, rollState, rollTitle, stateBadge } from '../ui/roll-view.js';
 import { verifyNow } from '../ui/verify-now.js';
 
 const short = (hex) => `${hex.slice(0, 10)}…${hex.slice(-6)}`;
@@ -52,7 +52,7 @@ function findRoll(server, client, nonce, game) {
  * Résultat ENREGISTRÉ d'un tirage de l'historique : carte, plage, version et racine de la table sur
  * laquelle il a été fait. Il est comparé à la table actuelle, qui a pu changer depuis.
  */
-function describeRecorded(roll, ticket) {
+export function describeRecorded(roll, ticket) {
   const o = roll.outcome || {};
   const mismatch = roll.ticket === ticket ? '' : `<span class="neg">${icon('circle-alert', { size: 15 })} Écart : le ticket enregistré pour ce tirage est ${num(roll.ticket)}, le calcul donne ${num(ticket)}.</span> `;
   if (!roll.game.startsWith('pack:') || !o.cardId) {
@@ -61,8 +61,10 @@ function describeRecorded(roll, ticket) {
     return `${mismatch}<strong>Résultat enregistré</strong> : ${detail}`;
   }
   const pack = packBySlug(roll.game.slice(5));
-  const name = esc(cardById(o.cardId)?.name || o.cardId);
-  const range = 'from' in o ? `, plage ${num(o.from)} – ${num(o.to - 1)}` : '';
+  // Carte pas encore retournée : ni son nom ni sa plage (qui la désigne) ne s'affichent, comme dans le journal et le reçu.
+  const hidden = isRollHidden(roll);
+  const name = hidden ? outcomeText(roll) : esc(cardById(o.cardId)?.name || o.cardId);
+  const range = 'from' in o && !hidden ? `, plage ${num(o.from)} – ${num(o.to - 1)}` : '';
   const inRange = !('from' in o) || (ticket >= o.from && ticket < o.to);
   const version = o.table ? `version <code>${esc(o.table)}</code>` : 'version inconnue';
   // Un tirage d'avant les preuves a gardé une empreinte à plat de la table, pas une racine d'arbre de preuve.
@@ -386,9 +388,13 @@ export default {
         return;
       }
       if (e.target.closest('[data-export]')) {
-        const journal = buildJournal(getState());
+        // Le fichier cite la carte et sa plage de chaque tirage : ceux dont la carte n'est pas retournée n'y figurent pas encore.
+        const state = getState();
+        const kept = state.rolls.filter((r) => !isRollHidden(r));
+        const left = state.rolls.length - kept.length;
+        const journal = buildJournal({ ...state, rolls: kept });
         downloadText('coffreo-journal.json', JSON.stringify(journal, null, 2));
-        toast(`Journal exporté : ${num(journal.rolls.length)} tirages, ${num(journal.seeds.length)} graines révélées. Contrôle-le avec « node verify.mjs coffreo-journal.json ».`, 'success', 6000);
+        toast(`Journal exporté : ${num(journal.rolls.length)} tirages, ${num(journal.seeds.length)} graines révélées. Contrôle-le avec « node verify.mjs coffreo-journal.json ».${left ? ` ${num(left)} tirage${left > 1 ? 's' : ''} dont la carte est à révéler ${left > 1 ? 'ne sont' : "n'est"} pas dans le fichier : ${left > 1 ? 'ils y seront' : 'il y sera'} une fois la carte retournée.` : ''}`, 'success', left ? 9000 : 6000);
         return;
       }
       const copy = e.target.closest('[data-copy]');

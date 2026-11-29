@@ -1,20 +1,39 @@
-// Ce que la collection d'un joueur contient, mesuré sans tenir compte de la cote des cartes :
-// espèces différentes, types, avancement des albums. Sert au carnet de défis et au classement
-// « Collection » : une carte à 5 € et une carte à 1 000 € comptent pareil, donc ces mesures ne
-// suivent pas l'argent dépensé.
+// Ce que la collection d'un joueur contient : espèces différentes, types, avancement des albums, cartes rares.
+// Sert au carnet de défis et au classement « Collection ». Chaque carte compte pour une : une carte à 30 € et une
+// carte à 1 000 € comptent pareil, donc ces mesures ne suivent pas l'argent dépensé. Seule la rareté se lit sur la
+// cote (une échelle unique, voir rarityByValue) : une carte est « rare » ou mieux à partir d'un seuil de cote, pas
+// d'après le palier du pack d'où elle sort.
 //
 // Un album est une extension. Il ne compte que ce qui peut exister dans la démo : les cartes que
 // le coffre possède encore plus celles que le joueur détient déjà (prendre tout le catalogue
 // rendrait chaque album inachevable). Une extension de moins de ALBUM_MIN cartes n'est pas un album.
 
 import { cardById, stockCards } from './catalog.js';
-import { RARITIES } from './data/packs.js';
+import { RARITIES, rarityByValue } from './data/packs.js';
 import { OWNED } from './store.js';
 
 /** Taille minimale d'un album : en dessous, « compléter » une extension ne voudrait rien dire. */
 export const ALBUM_MIN = 8;
 /** Rang de rareté à partir duquel une carte compte comme « rare » (voir RARITIES). */
 const RARE_RANK = RARITIES.rare.rank;
+
+/** Une carte est « rare » ou mieux selon sa cote, comme partout (rarityOf dans collection-lib.js). */
+const isRare = (cents) => RARITIES[rarityByValue(cents)].rank >= RARE_RANK;
+
+/**
+ * Cote (centimes) à partir de laquelle une carte est « rare » ou mieux, lue sur rarityByValue pour ne pas la copier ici.
+ * Recherche par dichotomie : rarityByValue ne monte qu'avec la cote.
+ */
+export const RARE_FROM = (() => {
+  let lo = 0;
+  let hi = 100_000_00;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (isRare(mid)) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+})();
 
 const SUFFIX = /^(.*?)(-GX|-EX| ex| EX| GX| V-UNION| VMAX| VSTAR| V| BREAK| LV\.X| ★| δ| ◇| E4| GL| FB| G| C| 4| LEGEND| Prime| Star)$/;
 const PREFIX = /^(?:M|Dark|Light|Radiant|Shining|Alolan|Galarian|Hisuian|Paldean|Mega|Crystal) /;
@@ -85,7 +104,7 @@ export function collectionStats(cards, pending = []) {
     completed: albums.filter((a) => a.owned === a.total).length,
     bestAlbum: albums.length ? albums[0].ratio : 0,
     cards: held.length,
-    /** Cartes de rareté « rare » ou mieux (la rareté du palier d'où elles sont sorties). */
-    rares: held.filter((c) => (RARITIES[c.rarity]?.rank ?? 0) >= RARE_RANK).length,
+    /** Cartes de rareté « rare » ou mieux, la rareté se lisant sur la cote de la carte (et non sur le palier de son pack). */
+    rares: held.filter((c) => isRare(c.value)).length,
   };
 }
