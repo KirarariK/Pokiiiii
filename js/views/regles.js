@@ -99,7 +99,7 @@ export default {
 
     <section class="panel panel--pad prose">
       <h2>${icon('truck', { size: 22 })}6. Livraison</h2>
-      <p>Une carte du coffre peut être livrée : forfait de ${eur(fr.base)} en ${fr.label} (${fr.delay}), plus ${eur(fr.perExtraCard)} par carte en plus, et une assurance de ${pct(RULES.shippingInsurance.rate * 100)} de la cote expédiée au-delà de ${eur(RULES.shippingInsurance.from)}. <strong>En démonstration, rien n'est expédié.</strong></p>
+      <p>Une carte du coffre peut être livrée : forfait de ${eur(fr.base)} en ${fr.label} (${fr.delay}), plus ${eur(fr.perExtraCard)} par carte en plus, et ${pct(RULES.shippingInsurance.rate * 100)} de la cote expédiée au-delà de ${eur(RULES.shippingInsurance.from)} au titre de l'envoi en valeur déclarée. Ce n'est pas une assurance vendue au joueur : dans tous les cas, la perte et la casse restent à la charge du vendeur jusqu'à la remise du colis. <strong>En démonstration, rien n'est expédié.</strong></p>
     </section>
 
     <section class="panel panel--pad prose">

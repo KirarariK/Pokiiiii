@@ -13,6 +13,8 @@ const ui = { tab: 'actifs', sort: 'value' };
 
 /** Ligne « ta participation » d'une carte de la liste. */
 function mine(g, ctx) {
+  // Pas de lot au coffre : rien à gagner, le ticket gratuit n'est pas proposé (la page du giveaway l'explique).
+  if (!g.lots.length) return active(g) ? 'Participation suspendue : aucun lot au coffre pour le moment.' : '';
   if (!isLoggedIn()) return active(g) ? 'Participation gratuite : un ticket par compte, sans achat.' : '';
   if (ctx.tooLate) return 'Ton compte a été créé après la clôture.';
   if (!ctx.entry.tickets) return active(g) ? 'Tu peux prendre ton ticket gratuit.' : "Tu n'avais pas de ticket.";
@@ -29,6 +31,7 @@ const active = (g) => isActive(g);
  */
 function lotsLine(g, ctx) {
   const { pool } = ctx;
+  if (!g.lots.length) return 'Aucun lot au coffre pour le moment';
   const sim = (title, label) => `<span class="simulated" title="${title}">${icon('info', { size: 13 })}${label}</span>`;
   if (!pool.funded) return `${eurShort(ctx.lotsValue)} de lots · ${plural(ctx.lots.length, 'lot', 'lots')} ${sim('Participants et ventes générés pour la démonstration', 'Participants simulés')}`;
   const lots = `${ctx.phase === 'drawn' ? plural(pool.unlocked, 'lot tiré', 'lots tirés') : plural(pool.unlocked, 'lot débloqué', 'lots débloqués')} sur ${g.lots.length}`;
@@ -54,12 +57,16 @@ function giveawayCard(g) {
       </div>
       ${phaseBadge}
     </div>
-    <div class="gw-card__lots">
+    ${
+      g.lots.length
+        ? `<div class="gw-card__lots">
       ${g.lots
         .slice(0, 9)
         .map((c) => `<span class="gw-lot">${cardImage(c)}<span class="gw-lot__name">${esc(c.name)}</span></span>`)
         .join('')}
-    </div>
+    </div>`
+        : ''
+    }
     <div class="gw-card__foot">
       <div>
         <span class="muted small">${when}</span>

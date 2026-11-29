@@ -42,7 +42,8 @@ const NAV_ACCOUNT = [
 
 /** Onglets de la barre mobile : les cinq destinations les plus utiles. */
 const TABBAR = ['home', 'packs', 'evolution', 'collection', 'recompenses'];
-const SHORT = { packs: 'Packs', recompenses: 'Bonus' };
+// Libellés courts de la barre mobile : « Récompenses » (80 px) ne tient pas dans un onglet de 69 px, « Cashback » si ; « Bonus » est réservé au crédit à jouer (page Solde).
+const SHORT = { packs: 'Packs', recompenses: 'Cashback' };
 
 const navLink = (item, cls, label = item.label) =>
   `<a class="${cls}" href="${item.href}" data-nav="${item.key}">${icon(item.icon)}<span>${label}</span>${item.dot ? '<i class="nav-dot" data-daily-dot hidden role="img" aria-label="Cashback à encaisser"></i>' : ''}</a>`;

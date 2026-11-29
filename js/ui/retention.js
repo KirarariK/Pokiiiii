@@ -1,13 +1,13 @@
 // Petits utilitaires d'affichage du lot « fidélité » : échéances en mots, chances lisibles,
 // copie dans le presse-papiers. Aucun compte à rebours à la seconde : une échéance se lit, elle ne presse pas.
 
-import { num, pctFine } from '../format.js';
+import { formatDate, num, pctFine } from '../format.js';
 
 const DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 const TIME = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-/** « 4 déc. à 18 h 30 » */
-export const dayTime = (ts) => `${DAY.format(ts)} à ${TIME.format(ts).replace(':', ' h ')}`;
+/** « 4 déc. à 18 h 30 » (« 1er déc. » le premier du mois) */
+export const dayTime = (ts) => `${formatDate(DAY, ts)} à ${TIME.format(ts).replace(':', ' h ')}`;
 
 /**
  * Une échéance en mots, sans secondes ni minutes : « dans 5 jours », « dans 7 heures », « dans moins d'une heure ».

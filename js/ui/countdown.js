@@ -8,6 +8,8 @@
 //     chronomètre à la seconde ne ferait que presser le joueur. Le même minuteur la surveille :
 //     à l'échéance, l'élément envoie « countdown:end » comme un décompte.
 
+import { formatDate } from '../format.js';
+
 const pad = (n) => String(n).padStart(2, '0');
 
 function parts(ms) {
@@ -39,7 +41,7 @@ const dayStart = (ts) => {
 };
 
 /**
- * Heure limite en toutes lettres : « 14:32 », « demain 00:04 » ou « 3 déc., 14:32 ».
+ * Heure limite en toutes lettres : « 14:32 », « demain 00:04 » ou « 3 déc., 14:32 » (« 1er déc., 14:32 » le premier du mois).
  * La minute est arrondie vers le BAS : l'heure affichée n'est jamais plus tardive que la règle
  * (une garantie qui court jusqu'à 14:32:40 s'annonce « jusqu'à 14:32 », jamais « 14:33 »).
  * @param {number} until  horodatage cible (ms)
@@ -51,7 +53,7 @@ export function clockTime(until, now = Date.now()) {
   const days = Math.round((dayStart(floored) - dayStart(now)) / 86_400_000);
   if (days === 0) return CLOCK.format(floored);
   if (days === 1) return `demain ${CLOCK.format(floored)}`;
-  return CLOCK_DAY.format(floored);
+  return formatDate(CLOCK_DAY, floored);
 }
 
 /**
