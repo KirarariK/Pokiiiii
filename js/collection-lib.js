@@ -127,29 +127,41 @@ export function duplicatesToSelect(rows) {
 
 /**
  * Cartes qu'on peut encore trouver ou qu'on a déjà : celles que le joueur possède, plus celles qui sont au coffre et
- * peuvent en sortir. Une carte à révéler (`state.pending`) n'est ni comptée ni placée : la tuile d'un album à son
- * emplacement, ou son absence, désignerait l'extension et la fourchette de numéros avant la révélation.
+ * peuvent en sortir. Une carte à révéler (`state.pending`) EXISTE (elle a quitté le coffre à l'achat, mais elle est dans
+ * le « possible » de son extension, comme avant l'achat) sans être POSSÉDÉE : elle n'ajoute rien à `copies` avant d'avoir
+ * été retournée. Ainsi rien de ce que le site affiche (total d'une extension, progression, album complet, succès) ne
+ * bouge à cause d'elle avant la révélation, y compris quand elle était le dernier exemplaire du coffre : sans cela, le
+ * total de son extension baisserait d'une carte et désignerait l'extension (voire ferait paraître l'album complet).
+ * `hidden` : l'entrée n'existe que par une carte à révéler (aucun exemplaire révélé, plus rien au coffre). Le détail
+ * d'un album ne la montre pas : une tuile « Pas au coffre » à son emplacement désignerait la carte avant la révélation.
  * Une carte que le coffre n'a plus et que personne ne détient (révélé) ne compte pas : elle serait inatteignable.
- * @returns {Map<string, { card: object, copies: number, inVault: number }>}
+ * @returns {Map<string, { card: object, copies: number, inVault: number, hidden: boolean }>}
  */
 export function reachablePool() {
   const { cards, pending } = getState();
-  const hidden = new Set(pending);
+  const waiting = new Set(pending);
   const pool = new Map();
   const add = (id) => {
     if (pool.has(id)) return pool.get(id);
     const card = cardById(id);
     if (!card) return null;
-    const entry = { card, copies: 0, inVault: drawableQty(id) };
+    const entry = { card, copies: 0, inVault: drawableQty(id), hidden: false };
     pool.set(id, entry);
     return entry;
   };
+  const withWaiting = new Set();
   for (const c of cards) {
-    if (!OWNED.includes(c.status) || hidden.has(c.uid)) continue;
+    if (!OWNED.includes(c.status)) continue;
     const entry = add(c.cardId);
-    if (entry) entry.copies += 1;
+    if (!entry) continue;
+    if (waiting.has(c.uid)) withWaiting.add(c.cardId);
+    else entry.copies += 1;
   }
   for (const card of stockCards()) if (drawableQty(card.id) > 0) add(card.id);
+  for (const id of withWaiting) {
+    const entry = pool.get(id);
+    entry.hidden = entry.copies === 0 && entry.inVault === 0;
+  }
   return pool;
 }
 
