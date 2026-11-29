@@ -100,16 +100,25 @@ const LIMIT_ROWS = [
   ['monthly', 'sur 30 jours', 'sur 30 jours'],
 ];
 
-/** Les limites de dépenses fixées (jour, 7 jours, 30 jours) avec ce qui est déjà dépensé ; l'absence de limite n'est dite que s'il n'y en a aucune. */
-function limitsBlock(limits) {
+/**
+ * Les limites de dépenses fixées (jour, 7 jours, 30 jours) avec ce qui est déjà dépensé ; l'absence de limite n'est dite que s'il n'y en a aucune.
+ * `waiting` : cartes à révéler. Une limite compte un pack dès son achat, alors que le reste de la page attend la carte retournée :
+ * quand il y en a, on dit pourquoi ces chiffres peuvent dépasser « Dépensé en packs ».
+ */
+function limitsBlock(limits, waiting = 0) {
+  const why = waiting
+    ? `<p class="small muted">${waiting > 1 ? `${num(waiting)} cartes sont à révéler : leurs packs comptent` : '1 carte est à révéler : son pack compte'} déjà dans les chiffres de « Tes limites », car une limite compte un pack dès son achat, sans attendre la révélation. C'est pourquoi ils peuvent dépasser « Dépensé en packs », plus haut, qui attend la carte retournée.</p>`
+    : '';
   const set = LIMIT_ROWS.filter(([kind]) => limits[kind].limit != null);
   if (!set.length) {
     return `<p class="bilan-big"><strong>${eur(limits.daily.used)}</strong> <span>dépensés aujourd'hui</span></p>
+        ${why}
         <p class="small muted">Aucune limite n'est fixée : c'est la meilleure protection contre un coup de tête. <a href="#/parametres">Limites et pause</a></p>`;
   }
   return `<ul class="bilan-limits">
           ${set.map(([kind, when]) => `<li><strong>${eur(limits[kind].used)}</strong> dépensés ${when} sur ${eur(limits[kind].limit)} <span class="muted">· il reste ${eur(limits[kind].left)}</span></li>`).join('')}
         </ul>
+        ${why}
         <p class="small muted">Tes limites protègent ce que tu as décidé à tête reposée. <a href="#/parametres">Limites et pause</a></p>`;
 }
 
@@ -153,7 +162,7 @@ export default {
         ${statTile({ iconName: 'vault', label: 'Cartes gardées', value: eur(b.heldValue), hint: `${plural(b.heldCount, 'carte', 'cartes')} · cote, pas de l'argent` })}
       </div>
       ${b.sellableCount ? `<p class="muted">Si tu revendais aujourd'hui ${b.sellableCount < b.heldCount ? (b.sellableCount > 1 ? `les ${num(b.sellableCount)} cartes de ton coffre` : 'la carte de ton coffre') : these(b.sellableCount, 'carte', 'cartes')} au tarif de rachat en vigueur, ${b.sellableCount > 1 ? 'elles rendraient' : 'elle rendrait'} <strong>${eur(b.heldBuyback)}</strong> : le net serait alors de <strong class="${tone(b.net + b.heldBuyback)}">${signed(b.net + b.heldBuyback)}</strong>. Une cote n'est pas de l'argent tant que la carte n'est pas revendue.</p>` : ''}
-      ${b.heldCount > b.sellableCount ? `<p class="small muted">${plural(b.heldCount - b.sellableCount, 'carte', 'cartes')} ${b.heldCount - b.sellableCount > 1 ? 'sont' : 'est'} en livraison ou livrée${b.heldCount - b.sellableCount > 1 ? 's' : ''} : ${b.heldCount - b.sellableCount > 1 ? 'elles ne sont' : 'elle n\'est'} plus revendable${b.heldCount - b.sellableCount > 1 ? 's' : ''}, ${b.heldCount - b.sellableCount > 1 ? 'elles comptent' : 'elle compte'} pour leur cote dans « Cartes gardées » mais pas dans le net ci-dessus.</p>` : ''}
+      ${b.heldCount > b.sellableCount ? `<p class="small muted">${plural(b.heldCount - b.sellableCount, 'carte', 'cartes')} ${b.heldCount - b.sellableCount > 1 ? 'sont' : 'est'} en livraison ou livrée${b.heldCount - b.sellableCount > 1 ? 's' : ''} : ${b.heldCount - b.sellableCount > 1 ? 'elles ne sont' : 'elle n\'est'} plus revendable${b.heldCount - b.sellableCount > 1 ? 's' : ''}, ${b.heldCount - b.sellableCount > 1 ? 'elles comptent' : 'elle compte'} pour ${b.heldCount - b.sellableCount > 1 ? 'leur' : 'sa'} cote dans « Cartes gardées » mais pas dans le net ci-dessus.</p>` : ''}
       ${b.shipping ? `<p class="small muted">Frais de livraison payés : ${eur(b.shipping)}. Ils sont dans le relevé de ton solde, mais pas dans le net ci-dessus, qui ne compare que les packs et les reventes.</p>` : ''}
       ${b.deposits || b.cashback ? `<p class="small muted">Sur la période, ${b.deposits ? `${eur(b.deposits)} de recharges (crédits fictifs)` : ''}${b.deposits && b.cashback ? ' et ' : ''}${b.cashback ? `${eur(b.cashback)} de cashback encaissé` : ''}. Ils ne sont pas comptés dans le net.</p>` : ''}
       ${b.evolutions ? `<p class="small muted">Évolutions tentées : ${num(b.evolutions)}, dont ${num(b.evolutionWins)} réussie${b.evolutionWins > 1 ? 's' : ''}. Elles ne sont pas comptées dans les tirages de packs ci-dessous.</p>` : ''}
@@ -164,7 +173,7 @@ export default {
       ${sectionHead('Réel contre attendu', { iconName: 'scan-face' })}
       ${
         b.draws
-          ? `<p class="muted">Chaque pack a un retour théorique : la part de son prix qu'on récupère en moyenne en revendant aussitôt la carte à ${Math.round(RULES.buybackRate * 100)} % de sa cote. Voici ce que la théorie attendait de ${b.draws > 1 ? `tes ${num(b.draws)} tirages` : 'ton tirage'} ${label}, et ce qu'ils ont donné.</p>
+          ? `<p class="muted">Chaque pack a un retour théorique : la part de son prix qu'on récupère en moyenne en revendant aussitôt la carte à ${Math.round(RULES.buybackRate * 100)} % de sa cote. Voici ce que la théorie attendait de ${b.draws > 1 ? `tes ${num(b.draws)} tirages` : 'ton tirage'} ${label}, et ${b.draws > 1 ? "ce qu'ils ont donné" : "ce qu'il a donné"}.</p>
       <div class="bilan-compare">
         <div class="bilan-compare__row"><span>Retour attendu</span><span class="bilan-bar"><i style="width:${Math.min(100, b.expectedReturn * 100).toFixed(1)}%"></i></span><strong>${pctFine(b.expectedReturn)}</strong></div>
         <div class="bilan-compare__row"><span>Retour de tes tirages</span><span class="bilan-bar bilan-bar--mine"><i style="width:${Math.min(100, b.drawnReturn * 100).toFixed(1)}%"></i></span><strong>${pctFine(b.drawnReturn)}</strong></div>
@@ -192,7 +201,7 @@ export default {
       </section>
       <section class="panel panel--pad" data-bilan="limit">
         ${sectionHead('Tes limites', { iconName: 'shield' })}
-        ${limitsBlock(limits)}
+        ${limitsBlock(limits, waitingCount)}
       </section>
     </div>`
     }

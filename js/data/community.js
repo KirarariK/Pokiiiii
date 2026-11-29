@@ -86,7 +86,12 @@ export function recentOpenings(slug, count, now = Date.now()) {
 
 const GSLOT = 11 * 60_000;
 
-/** Activité simulée d'un giveaway : inscriptions (gratuites) et ouvertures de packs. */
+/**
+ * Activité simulée d'un giveaway : inscriptions (gratuites) et ouvertures de packs, de la plus récente à la plus ancienne.
+ * Le ticket gratuit est unique par compte : dans le flux, un pseudo ne le prend qu'une fois (sa première apparition, la
+ * plus ancienne ; ses autres lignes sont des ouvertures de pack). Les tirages du générateur restent les mêmes : seuls les
+ * types changent, jamais les heures ni les pseudos.
+ */
 export function giveawayActivity(giveaway, count, now = Date.now()) {
   const out = [];
   let slot = Math.floor(Math.min(now, giveaway.end) / GSLOT);
@@ -97,6 +102,13 @@ export function giveawayActivity(giveaway, count, now = Date.now()) {
     if (at > now || at < giveaway.start) continue;
     const pseudo = PSEUDOS[Math.floor(next() * PSEUDOS.length)];
     out.push({ at, pseudo, type: next() < 0.6 ? 'join' : 'open' });
+  }
+  // Du plus ancien au plus récent : le premier « ticket gratuit » d'un pseudo reste, les suivants deviennent des ouvertures.
+  const joined = new Set();
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i].type !== 'join') continue;
+    if (joined.has(out[i].pseudo)) out[i].type = 'open';
+    else joined.add(out[i].pseudo);
   }
   return out;
 }

@@ -12,6 +12,9 @@
 // (pas de marque `pv` dans leur résultat) : leur ticket est vérifié, pas l'appartenance de leur carte à la table. Ils sont
 // tolérés, comptés à part, et « Tout est conforme. » n'est écrit que s'il n'en reste aucun. Un tirage marqué `pv` dont
 // la preuve manque est un écart.
+// « Tout est conforme. » n'est jamais écrit sans qu'au moins un tirage ait été contrôlé : un journal sans aucun tirage
+// dit « Aucun tirage à contrôler dans ce fichier : rien n'a été vérifié. ». Le champ `withheld` du journal (nombre de
+// tirages laissés hors du fichier parce que leur carte est à révéler) est repris comme réserve, et retire aussi la phrase.
 // Code de sortie : 0 aucun écart (lire le message final : « Tout est conforme. » ou les réserves), 1 au moins un écart,
 // 2 fichier ou usage invalide.
 
@@ -115,6 +118,8 @@ function main(args) {
   const seeds = new Map(journal.seeds.filter((s) => s && typeof s === 'object').map((s) => [sha(String(s.serverSeed)), String(s.serverSeed)]));
   const table = Array.isArray(journal.wheel) && journal.wheel.length ? journal.wheel : [[1, TICKETS]];
   const seen = new Set();
+  // Champ additif : tirages que l'export a écartés (carte à révéler). Il n'est que déclaratif, mais c'est une réserve à lire.
+  const withheld = Number.isInteger(journal.withheld) && journal.withheld > 0 ? journal.withheld : 0;
   let ok = 0;
   let noProof = 0;
   let pending = 0;
@@ -151,7 +156,12 @@ function main(args) {
   if (noProof) {
     console.log(`Réserve : ${noProof} tirage(s) de pack d'avant l'enregistrement des preuves n'ont pas de preuve d'inclusion. Leur ticket est vérifié, pas l'appartenance de leur carte à la table annoncée : ils ne sont pas comptés « conformes ».`);
   }
-  if (!bad && !pending && !noProof) console.log('Tout est conforme.');
+  if (withheld) {
+    const many = withheld > 1;
+    console.log(`Réserve : ${withheld} tirage${many ? 's' : ''} dont la carte est à révéler ${many ? 'ne sont' : "n'est"} pas dans ce fichier, donc ${many ? "n'ont" : "n'a"} pas été contrôlé${many ? 's' : ''}. Exporte à nouveau le journal une fois ${many ? 'les cartes retournées' : 'la carte retournée'}.`);
+  }
+  if (!journal.rolls.length) console.log("Aucun tirage à contrôler dans ce fichier : rien n'a été vérifié.");
+  else if (!bad && !pending && !noProof && !withheld && ok) console.log('Tout est conforme.');
   return bad ? 1 : 0;
 }
 

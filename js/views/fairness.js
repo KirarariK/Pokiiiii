@@ -5,7 +5,7 @@ import { cardById, packTable, resolveTicket } from '../catalog.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { buildJournal, hasInclusionProof } from '../fair-check.js';
 import { TEST_VECTOR, TICKETS, digestToTicket, isValidClientSeed, receiptPath, sha256Hex, ticketFor } from '../fair.js';
-import { dateTimeFr, esc, eur, num } from '../format.js';
+import { dateTimeFr, esc, eur, num, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { ROLL_CAPACITY, getState, isLoggedIn, rotateSeeds } from '../store.js';
 import { note, pageHead } from '../ui/blocks.js';
@@ -46,6 +46,18 @@ function findRoll(server, client, nonce, game) {
   if (!isLoggedIn()) return null;
   const hash = sha256Hex(server);
   return getState().rolls.find((r) => r.hash === hash && r.clientSeed === client && r.nonce === nonce && r.game === game) || null;
+}
+
+/**
+ * Message affiché après l'export du journal : ce que le fichier contient, comment le contrôler, et ce qui n'y est pas encore
+ * (les tirages dont la carte est à révéler, au nombre de `left`). Accordé au nombre : « 1 tirage », « 1 graine révélée ».
+ * @param {{ rolls: unknown[], seeds: unknown[] }} journal  le journal exporté
+ * @param {number} left  tirages laissés hors du fichier parce que leur carte n'est pas retournée
+ */
+export function exportMessage(journal, left) {
+  const how = journal.rolls.length ? 'Contrôle-le avec « node verify.mjs coffreo-journal.json ».' : "Il ne contient aucun tirage à contrôler pour l'instant.";
+  const rest = left ? ` ${plural(left, 'tirage', 'tirages')} dont la carte est à révéler ${left > 1 ? 'ne sont' : "n'est"} pas dans le fichier : ${left > 1 ? 'ils y seront' : 'il y sera'} une fois la carte retournée.` : '';
+  return `Journal exporté : ${plural(journal.rolls.length, 'tirage', 'tirages')}, ${plural(journal.seeds.length, 'graine révélée', 'graines révélées')}. ${how}${rest}`;
 }
 
 /**
@@ -104,7 +116,7 @@ function journalPanel() {
     <div class="section__head"><h2>${icon('history', { size: 22 })}<span>Mes tirages</span></h2><span class="badge badge--info">${num(rolls.length)}</span></div>
     ${
       rolls.length
-        ? `<p data-journal-summary>${num(rolls.length)} tirage${rolls.length > 1 ? 's' : ''} enregistré${rolls.length > 1 ? 's' : ''} : <strong class="pos">${num(conform)} conforme${conform > 1 ? 's' : ''}</strong>${noProof ? `, <strong>${num(noProof)} conforme${noProof > 1 ? 's' : ''}, sans preuve d'inclusion</strong> (d'avant les preuves de table)` : ''}${bad ? `, <strong class="neg">${num(bad)} écart${bad > 1 ? 's' : ''}</strong>` : ''}, ${num(pending)} en attente de la révélation de leur graine.</p>
+        ? `<p data-journal-summary>${num(rolls.length)} tirage${rolls.length > 1 ? 's' : ''} enregistré${rolls.length > 1 ? 's' : ''} : <strong class="pos">${num(conform)} conforme${conform > 1 ? 's' : ''}</strong>${noProof ? `, <strong>${num(noProof)} conforme${noProof > 1 ? 's' : ''}, sans preuve d'inclusion</strong> (d'avant les preuves de table)` : ''}${bad ? `, <strong class="neg">${num(bad)} écart${bad > 1 ? 's' : ''}</strong>` : ''}, ${num(pending)} en attente de la révélation de ${pending > 1 ? 'leur' : 'sa'} graine.</p>
            ${noProof ? note(`${num(noProof)} tirage${noProof > 1 ? 's datent' : ' date'} d'avant l'enregistrement des preuves de table : leur ticket se vérifie, mais rien ne prouve que leur carte figurait dans la table annoncée. Ils sont comptés à part et ne sont jamais déclarés « conformes » sans réserve.`, 'demo') : ''}
            <div class="journal__actions">
              ${pending ? `<button class="btn btn--primary" type="button" data-verify-now>${icon('scan-face', { size: 16 })}Vérifier mes tirages maintenant</button>` : ''}
@@ -392,9 +404,10 @@ export default {
         const state = getState();
         const kept = state.rolls.filter((r) => !isRollHidden(r));
         const left = state.rolls.length - kept.length;
-        const journal = buildJournal({ ...state, rolls: kept });
+        // Le fichier garde la trace de l'omission (`withheld`), sans dire de quelles cartes il s'agit : le vérificateur la rappelle.
+        const journal = buildJournal({ ...state, rolls: kept }, Date.now(), left);
         downloadText('coffreo-journal.json', JSON.stringify(journal, null, 2));
-        toast(`Journal exporté : ${num(journal.rolls.length)} tirages, ${num(journal.seeds.length)} graines révélées. Contrôle-le avec « node verify.mjs coffreo-journal.json ».${left ? ` ${num(left)} tirage${left > 1 ? 's' : ''} dont la carte est à révéler ${left > 1 ? 'ne sont' : "n'est"} pas dans le fichier : ${left > 1 ? 'ils y seront' : 'il y sera'} une fois la carte retournée.` : ''}`, 'success', left ? 9000 : 6000);
+        toast(exportMessage(journal, left), 'success', left ? 9000 : 6000);
         return;
       }
       const copy = e.target.closest('[data-copy]');

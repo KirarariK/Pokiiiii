@@ -94,7 +94,7 @@ export function faq() {
     },
     {
       q: 'Comment les cartes sont-elles tirées ?',
-      a: `<p>Un pack ne peut donner que des cartes <strong>réellement au coffre</strong>. Sa table de tirage, publiée sur sa page, liste chacune d'elles avec sa probabilité exacte et le nombre d'exemplaires. Le tirage désigne un ticket parmi un million ; la table dit à quelle carte il correspond.</p>
+      a: `<p>Un pack ne peut donner que des cartes <strong>réellement au coffre</strong>. Sa table de tirage, publiée sur sa page, liste chacune d'elles avec sa probabilité exacte et le nombre d'exemplaires tirables. Le tirage désigne un ticket parmi un million ; la table dit à quelle carte il correspond.</p>
           <p>Ce ticket est <strong>vérifiable</strong> : il est calculé à partir d'une graine fixée à l'avance, d'une graine que tu choisis et d'un compteur. Le détail est sur la page <a href="#/equite">Équité prouvable</a>. Pour savoir d'où sort une carte précise, cherche-la dans <a href="#/cartes">Cartes</a>.</p>`,
     },
     {

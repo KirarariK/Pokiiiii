@@ -57,7 +57,7 @@ export default {
       <h2>${icon('package', { size: 22 })}1. Acheter et ouvrir un pack</h2>
       <ul>
         <li>${PACKS.length} packs, de ${eurShort(lowPrice)} à ${eurShort(highPrice)}. Tu peux en ouvrir jusqu'à <strong>${RULES.maxPacksPerOrder}</strong> à la fois.</li>
-        <li>Un pack ne peut donner que des cartes <strong>réellement au coffre</strong>. Sa page publie la table complète : chaque carte, sa cote, le nombre d'exemplaires et sa probabilité exacte.</li>
+        <li>Un pack ne peut donner que des cartes <strong>réellement au coffre</strong>. Sa page publie la table complète : chaque carte, sa cote, le nombre d'exemplaires tirables et sa probabilité exacte.</li>
         <li>Le tirage désigne <strong>un ticket parmi ${num(TICKETS)}</strong> ; la table dit à quelle carte il correspond. Le ticket est calculé à partir d'une graine fixée avant ton achat, de la tienne et d'un compteur : tu peux le recalculer, et chaque tirage a son <a href="#/equite">reçu</a>.</li>
         <li>La carte est tirée <strong>au moment de l'achat</strong>. La roulette qui défile ensuite ne décide de rien : quitter la page ne fait rien perdre.</li>
         <li>Chaque carte gagnée sort du coffre : la table du tirage suivant est recalculée. Si la table de la page a changé avant ton clic, l'achat est refusé et la nouvelle table t'est montrée.</li>
