@@ -158,14 +158,17 @@
 .album { display: flex; flex-direction: column; gap: 6px; min-height: 44px; padding: 13px 15px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text) !important; text-decoration: none !important; transition: border-color 0.15s, transform 0.15s var(--ease); }
 .album:hover { border-color: var(--border-strong); transform: translateY(-2px); }
 .album.is-started { border-color: color-mix(in srgb, var(--primary) 38%, var(--border)); }
-.album__name { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Le nom d'une extension passe à la ligne au lieu d'être coupé : « Destinées Occultes » et « Destinées Occultes · Chromatiques » restent distincts. */
+.album__name { font-weight: 800; overflow-wrap: anywhere; }
 .album__count { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .album__count .ico { color: var(--success); }
 .album-search { max-width: 420px; }
 .album-progress { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .album-progress .meter { flex: 1 1 160px; max-width: 320px; height: 10px; }
-.tile.is-missing { opacity: 0.6; filter: saturate(0.55); }
-.tile.is-missing:hover { opacity: 1; filter: none; }
+/* Carte manquante : seule l'image est atténuée. Le nom, la cote et « Pas au coffre » gardent leur pleine opacité (contraste ≥ 4,5:1
+   dans les neuf thèmes) et l'anneau de focus aussi. Le survol et le focus clavier lèvent l'atténuation. */
+.tile.is-missing .tcg { opacity: 0.6; filter: saturate(0.55); transition: opacity 0.15s, filter 0.15s; }
+.tile.is-missing:hover .tcg, .tile.is-missing:focus-visible .tcg { opacity: 1; filter: none; }
 .album-tile.is-hidden .tile { opacity: 0.8; }
 
 /* Liste de souhaits */
@@ -209,8 +212,9 @@
   .coll-albums > a { flex: none; }
   .coll-albums__all { margin-left: 0; }
   .selbar__info { display: none; }
-  .selbar { left: 0; right: 0; width: calc(100% - 12px); margin-inline: auto; justify-content: space-between; }
-  .selbar__actions { flex-wrap: nowrap; gap: 6px; }
+  .selbar { left: 0; right: 0; width: calc(100% - 12px); max-width: 100%; margin-inline: auto; justify-content: space-between; }
+  /* Les actions passent à la ligne plutôt que de dépasser de la barre (et d'élargir la page) quand le montant est long. */
+  .selbar__actions { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; gap: 6px; }
   .selbar .btn { padding-inline: 11px; }
   .coll-select .btn { flex: 1 1 100%; }
   .coll-select > .muted { display: none; }
@@ -224,4 +228,16 @@
   .sell-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .sell-list__calc { grid-column: 1; grid-row: 2; }
   .sell-list li > strong { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* Téléphone étroit (jusqu'à 400 px) : la barre de sélection tient en deux rangées de deux, quel que soit le montant :
+   « N cartes » avec « Annuler », puis « Livrer » et « Revendre ». Le rachat (« · rachat 4,14 € ») n'est plus répété à côté du
+   nombre de cartes : c'est le même montant que sur « Revendre ». Les actions n'ont pas de boîte (display: contents) : leurs
+   boutons se placent directement dans la grille de la barre, un libellé trop long passe à la ligne dans son bouton. */
+@media (max-width: 400px) {
+  .selbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); align-items: center; gap: 6px 8px; padding: 8px 8px 8px 14px; }
+  .selbar__actions { display: contents; }
+  .selbar__sub { display: none; }
+  .selbar [data-clear] { justify-self: end; }
+  .selbar .btn { min-width: 0; padding-inline: 8px; }
 }
