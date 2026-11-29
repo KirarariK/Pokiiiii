@@ -47,7 +47,7 @@ function giveawayBox(pack) {
       <span>${icon('clock', { size: 16 })}Clôture</span>
       <strong>${inWords(g.end)}</strong>
     </div>
-    <p class="small muted">1 pack = 1 ticket pour le <a href="#/giveaways/${g.id}">${esc(g.title)}</a>.</p>
+    <p class="small muted">${g.lots.length ? `1 pack = 1 ticket pour le <a href="#/giveaways/${g.id}">${esc(g.title)}</a>.` : `Aucun lot du <a href="#/giveaways/${g.id}">${esc(g.title)}</a> n'est au coffre pour le moment : les tickets n'y ouvrent rien tant que le coffre n'en a pas remis un.`}</p>
   </div>`;
 }
 

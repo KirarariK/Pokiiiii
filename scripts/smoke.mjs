@@ -499,6 +499,13 @@ console.log('\nMobile');
 (await import('./mobile-check.mjs')).run(check);
 // Lot « honnêteté » : lots de giveaway, flux de l'accueil, bandeau du registre, bilan d'Évolution, livraison (scripts/smoke-honnetete.mjs).
 await (await import('./smoke-honnetete.mjs')).default(check);
+// Seconde vérification adverse : un contrôle par lot de correctifs (reçu masqué, textes exacts, sémantique, ouverture, CSS, achat et garde-fous).
+await (await import('./c2-revelation-chiffres.mjs')).default(check);
+await (await import('./smoke-textes-promesses.mjs')).default(check);
+await (await import('./c3b-accessibilite-semantique.mjs')).default(check);
+await (await import('./c4-ouverture.mjs')).default(check);
+await (await import('./c5-css-mobile.mjs')).default(check);
+await (await import('./c1-achat-garde-fous.mjs')).default(check);
 // Les contrôles de confiance laissent une exclusion en place (elle survit à resetDemo) : ils passent en dernier.
 // === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
 await (await import('./smoke-confiance.mjs')).default(check);

@@ -221,8 +221,13 @@ retenues, appliquées dans tout le code :
   dit ; le détail d'une carte affiche les deux.
 - **Limites et exclusion** : `suspension()` et `tightestLimit()` (`js/store.js`)
   sont lues par la barre d'état, l'accueil, la page pack, le bilan et les
-  paramètres. Les limites de 7 et de 30 jours comptent comme celle du jour ; la
-  fenêtre du bilan démarre au même instant que celle des limites.
+  paramètres, le Solde et le classement de dépense. Les limites de 7 et de 30 jours
+  comptent comme celle du jour ; à égalité, la fenêtre la plus longue l'emporte ;
+  la fenêtre du bilan démarre au même instant que celle des limites. Un achat que
+  le compte ne peut pas faire (pause, exclusion, limite) est refusé AVANT toute
+  confirmation, avec les mots du store (`purchaseBlock`) : le bouton « Ouvrir »
+  est désactivé et la recharge n'est pas proposée. Une limite choisie au clavier
+  ne s'enregistre qu'au bouton « Enregistrer » (jamais en traversant les options).
 - **Livraison** : pas de date de livraison inventée ; les frais sont comptés et
   signalés au bilan.
 - **Mobile** : actions de la carte révélée toujours à l'écran (zone collante),
