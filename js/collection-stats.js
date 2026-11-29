@@ -7,6 +7,9 @@
 // Un album est une extension. Il ne compte que ce qui peut exister dans la démo : les cartes que
 // le coffre possède encore plus celles que le joueur détient déjà (prendre tout le catalogue
 // rendrait chaque album inachevable). Une extension de moins de ALBUM_MIN cartes n'est pas un album.
+// Une carte à révéler EXISTE (elle reste dans le « possible » de son extension, même si c'était le dernier
+// exemplaire du coffre) sans être POSSÉDÉE : tant qu'elle n'est pas retournée, ni le total d'un album, ni sa
+// progression, ni « album complet » ne bougent à cause d'elle (voir reachablePool dans collection-lib.js).
 
 import { cardById, stockCards } from './catalog.js';
 import { RARITIES, rarityByValue } from './data/packs.js';
@@ -81,14 +84,19 @@ export function collectionStats(cards, pending = []) {
     if (card.type) types.add(card.type);
     ownedIds.add(card.id);
   }
-  // Cartes possibles par extension : le coffre + ce que le joueur possède.
+  // Cartes possibles par extension : le coffre + ce que le joueur possède, cartes à révéler comprises (elles ont quitté
+  // le coffre à l'achat : sans elles, l'extension perdrait une carte possible avant même la révélation).
   const possible = new Map();
   const add = (card) => {
     if (!possible.has(card.setId)) possible.set(card.setId, { name: card.set, ids: new Set() });
     possible.get(card.setId).ids.add(card.id);
   };
   for (const card of stockCards()) add(card);
-  for (const id of ownedIds) add(cardById(id));
+  for (const c of cards) {
+    if (!OWNED.includes(c.status)) continue;
+    const card = cardById(c.cardId);
+    if (card) add(card);
+  }
   const albums = [];
   for (const [setId, { name, ids }] of possible) {
     if (ids.size < ALBUM_MIN) continue;

@@ -2,6 +2,8 @@
 //
 // Un album ne compte que ce qui peut sortir : les cartes que le joueur possède et celles qui sont au coffre en
 // ce moment (voir reachablePool). Prendre tout le catalogue rendrait chaque album inachevable, donc trompeur.
+// Une carte à révéler reste dans le total de son extension (elle existait avant l'achat) sans compter comme possédée :
+// rien de cette page ne change avant la révélation.
 // Aucun bonus n'est attaché à un album complet : c'est un objectif de collectionneur, pas un appât de mise.
 
 import { cardById, stockCard } from '../catalog.js';
@@ -93,7 +95,7 @@ function listPage() {
   const waiting = getState().pending.length;
   return `
     ${pageHead({ icon: 'list-checks', title: 'Albums', lead: `Complète les extensions et les types. Un album ne compte que ce qui peut sortir : les cartes que tu possèdes et celles qui sont au coffre en ce moment (${num(progress.total)} aujourd'hui). Les extensions de moins de ${ALBUM_MIN} cartes possibles s'affichent aussi, mais ne comptent pas dans les défis. Aucun bonus n'est attaché à un album complet.` })}
-    ${waiting ? note(`${plural(waiting, 'carte à révéler n\'est', 'cartes à révéler ne sont')} pas comptée${waiting > 1 ? 's' : ''} dans les albums avant la révélation. <a href="#/ouverture">Reprendre l'ouverture</a>`, 'info') : ''}
+    ${waiting ? note(`${plural(waiting, 'carte à révéler ne change', 'cartes à révéler ne changent')} rien aux albums avant la révélation. <a href="#/ouverture">Reprendre l'ouverture</a>`, 'info') : ''}
     ${wishSection()}
     <section class="panel panel--pad">
       <div class="section__head"><h2>${icon('gem', { size: 22 })}<span>Par type</span></h2><span class="simulated">${progress.owned} / ${progress.total} cartes différentes</span></div>
@@ -113,7 +115,8 @@ function detailPage(setId) {
   if (!album) {
     return `${pageHead({ icon: 'list-checks', title: 'Album introuvable' })}${emptyState({ iconName: 'search', title: "Cette extension n'a aucune carte possible pour l'instant", text: "Le coffre n'en contient plus et tu n'en possèdes pas.", action: '<a class="btn btn--primary" href="#/albums">Tous les albums</a>' })}`;
   }
-  const shown = album.entries.filter((e) => (ui.show === 'missing' ? e.copies === 0 : ui.show === 'owned' ? e.copies > 0 : true));
+  // Une carte à révéler que le coffre n'a plus compte dans le total mais n'a pas de tuile : « Pas au coffre » la désignerait.
+  const shown = album.entries.filter((e) => !e.hidden && (ui.show === 'missing' ? e.copies === 0 : ui.show === 'owned' ? e.copies > 0 : true));
   const missing = album.total - album.owned;
   const tile = (e) => {
     const left = drawableQty(e.card.id);

@@ -1,6 +1,6 @@
 // Contrôles du lot « révélation et chiffres » : une carte à révéler ne se montre nulle part, et un chiffre dit ce qu'il mesure.
 //   - reçu d'un tirage et vérificateur de la page Équité : pas de carte, de rareté, de cote ni de plage avant la révélation ;
-//   - albums : la carte à révéler n'est ni comptée ni placée ;
+//   - albums : la carte à révéler n'est ni possédée ni placée (elle reste dans le possible de son extension : voir d3-albums-reveler.mjs) ;
 //   - profil : « Dépensé en packs » sur la même base que le bilan, message exact quand tout est revendu ;
 //   - classement « Cartes rares » : la rareté se lit sur la cote, comme dans la collection ;
 //   - « Retour attendu » du bilan : le même chiffre que la page du pack.
@@ -108,16 +108,16 @@ export default async function c2Revelation(check) {
     // Page Équité : le journal ne nomme toujours pas la carte.
     check(!plain(text(fairnessView.render())).includes(card.name), 'page Équité : aucune carte nommée tant qu’elle est à révéler');
 
-    // Albums (19) : ni comptée ni placée.
+    // Albums (19) : ni possédée ni placée ; elle reste « existante » (comptée dans le possible de son extension, voir d3-albums-reveler).
     const pool = reachablePool();
     const entry = pool.get(card.id);
-    check(!entry || (entry.copies === 0 && !('hidden' in entry)), 'albums : la carte à révéler n’est ni possédée ni cachée dans le pool');
+    check(Boolean(entry) && entry.copies === 0, 'albums : la carte à révéler existe dans le pool (possible de son extension) sans être possédée');
     const albumHtml = albumsView.render({ params: { set: card.setId } });
     check(!albumHtml.includes('is-hidden') && !/À révéler/.test(albumHtml), 'album de l’extension : aucune tuile « À révéler »');
     const placed = albumProgress().sets.some((s) => s.entries.some((e) => e.copies > 0 && e.card.id === card.id));
-    check(!placed, 'albums : la carte à révéler n’est comptée dans aucune extension ni aucun type');
+    check(!placed, 'albums : la carte à révéler n’est possédée dans aucune extension ni aucun type');
     const list = plain(text(withDocument(() => albumsView.render({ params: {} }))));
-    check(/1 carte à révéler n'est pas comptée dans les albums/.test(list), 'liste des albums : le nombre de cartes à révéler est dit, sans extension');
+    check(/1 carte à révéler ne change rien aux albums avant la révélation/.test(list), 'liste des albums : le nombre de cartes à révéler est dit, sans extension');
 
     // Après la révélation : tout apparaît, au bon endroit.
     store.markRevealed([owned.uid]);
