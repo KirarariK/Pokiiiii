@@ -168,13 +168,7 @@ function buyPanel(pack, qty) {
   const run = seriesStats(pack, 10);
   const factTile = (f) => `<div><small>${f.label}</small><strong>${f.value}</strong>${f.extra ? `<span class="bet__extra">${f.extra}</span>` : ''}</div>`;
   return `
-        <div class="bet__facts">${facts.map(factTile).join('')}</div>
-        <details class="buy__defs">
-          <summary>Que veulent dire ces chiffres ?</summary>
-          <dl>${facts.map((f) => `<div><dt>${f.label}</dt><dd>${f.hint}</dd></div>`).join('')}<div><dt>Cote</dt><dd>Valeur indicative d'une carte, en euros. Le rachat se fait sous la cote : ${pct(rate)} pendant ${RULES.buybackLockMinutes} min après l'achat, ${pct(later)} ensuite.</dd></div></dl>
-        </details>
         <div class="buy__odds">${oddsBar(pack)}</div>
-        ${oddsGrid(pack)}
         <div class="bet__qty" role="radiogroup" aria-label="Nombre de packs">
           ${QUANTITIES.map((n) => `<button class="bet__chip ${n === qty ? 'is-active' : ''}" type="button" role="radio" aria-checked="${n === qty}" data-qty="${n}">×${n}</button>`).join('')}
         </div>
@@ -182,6 +176,12 @@ function buyPanel(pack, qty) {
           ${icon('package-open', { size: 20 })}<span data-buy-label></span>
         </button>
         <button class="btn btn--secondary btn--block" type="button" data-try>${icon('sparkles', { size: 18 })}Essai gratuit · sans solde</button>
+        <div class="bet__facts">${facts.map(factTile).join('')}</div>
+        <details class="buy__defs">
+          <summary>Que veulent dire ces chiffres ?</summary>
+          <dl>${facts.map((f) => `<div><dt>${f.label}</dt><dd>${f.hint}</dd></div>`).join('')}<div><dt>Cote</dt><dd>Valeur indicative d'une carte, en euros. Le rachat se fait sous la cote : ${pct(rate)} pendant ${RULES.buybackLockMinutes} min après l'achat, ${pct(later)} ensuite.</dd></div></dl>
+        </details>
+        ${oddsGrid(pack)}
         <div class="buy__honest">
           <p><strong>${pctFine(1 - o.gain)}</strong> des tirages te font perdre de l'argent, même en revendant la carte aussitôt à ${pct(rate)} de sa cote : seuls <strong>${pctFine(o.gain)}</strong> (${oneIn(o.gain)}) rapportent. Après ${RULES.buybackLockMinutes} min (${pct(later)}), ils ne sont plus que <strong>${pctFine(o.gainLater)}</strong>.</p>
           ${run ? `<p><strong>Sur 10 packs</strong> ouverts et revendus aussitôt : la moitié des séries rend moins de <strong>${pct(run.p50 * 100)}</strong> de la mise, 9 séries sur 10 rendent entre ${pct(run.p05 * 100)} et ${pct(run.p95 * 100)}, et seules <strong>${pctFine(run.gain)}</strong> (${oneIn(run.gain)}) finissent en gain. <span class="muted">Simulation de ${num(run.trials)} séries, graine fixe, sur la table du moment.</span></p>` : ''}
@@ -239,26 +239,11 @@ export default {
     return `
     <a class="back-link" href="#/packs">${icon('arrow-left', { size: 16 })}Tous les packs</a>
     <div class="pack-page" style="--glow:${themeGlow(pack.theme)}">
-      <div class="pack-page__left">
-        <div class="pack-stage">
-          ${open ? `<span class="badge badge--stock">${icon('check', { size: 13 })}En stock</span>` : `<span class="badge badge--out">Rupture</span>`}
-          ${pack.event ? `<span class="badge badge--event">${icon('flame', { size: 13 })}Événement</span>` : ''}
-          <span class="pack-stage__glow"></span>
-          <span class="pack-stage__art" data-tilt>${packArt(pack, { lazy: false })}</span>
-        </div>
-        <div class="others">
-          <h2 class="others__title">Autres boosters</h2>
-          <div class="others__row">
-            ${others
-              .map((p) => {
-                const live = packAvailable(p);
-                return `<a class="other" href="#/packs/${p.slug}" title="${esc(p.name)}" style="--glow:${themeGlow(p.theme)}">
-                  ${packArt(p, { size: 'sm' })}<span class="other__price">${eur(p.price)}</span><span class="other__ret">${live ? `retour ${pct(packReturn(p) * 100)}` : 'rupture'}</span>
-                </a>`;
-              })
-              .join('')}
-          </div>
-        </div>
+      <div class="pack-stage">
+        ${open ? `<span class="badge badge--stock">${icon('check', { size: 13 })}En stock</span>` : `<span class="badge badge--out">Rupture</span>`}
+        ${pack.event ? `<span class="badge badge--event">${icon('flame', { size: 13 })}Événement</span>` : ''}
+        <span class="pack-stage__glow"></span>
+        <span class="pack-stage__art" data-tilt>${packArt(pack, { lazy: false })}</span>
       </div>
 
       <section class="buy panel" aria-labelledby="pack-title">
@@ -269,6 +254,20 @@ export default {
 
         ${open ? buyPanel(pack, qty) : outPanel()}
       </section>
+
+      <div class="others">
+        <h2 class="others__title">Autres boosters</h2>
+        <div class="others__row">
+          ${others
+            .map((p) => {
+              const live = packAvailable(p);
+              return `<a class="other" href="#/packs/${p.slug}" title="${esc(p.name)}" style="--glow:${themeGlow(p.theme)}">
+                ${packArt(p, { size: 'sm' })}<span class="other__price">${eur(p.price)}</span><span class="other__ret">${live ? `retour ${pct(packReturn(p) * 100)}` : 'rupture'}</span>
+              </a>`;
+            })
+            .join('')}
+        </div>
+      </div>
       ${open ? buyBar(pack) : ''}
     </div>
 

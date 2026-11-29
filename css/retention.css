@@ -23,11 +23,12 @@
 .draw__verdict { display: flex; align-items: center; gap: 10px; font-size: 1.1rem; }
 .draw__verdict.is-ok { color: var(--success); }
 .draw__verdict.is-fail { color: var(--danger); }
-.checks { display: flex; flex-direction: column; gap: 6px; }
-.checks li { display: flex; align-items: flex-start; gap: 9px; font-size: 0.92rem; }
-.checks li .ico { margin-top: 3px; }
-.checks li.is-ok .ico { color: var(--success); }
-.checks li.is-fail { color: var(--danger); }
+/* Contrôles de la preuve d'un giveaway : sous `.draw__out`, pour ne pas se mêler à `.checks` de l'équité (css/confiance.css). */
+.draw__out .checks { display: flex; flex-direction: column; gap: 6px; }
+.draw__out .checks li { display: flex; align-items: flex-start; gap: 9px; font-size: 0.92rem; }
+.draw__out .checks li .ico { margin-top: 3px; }
+.draw__out .checks li.is-ok .ico { color: var(--success); }
+.draw__out .checks li.is-fail { color: var(--danger); }
 .kv code, .draw code, .acc__body code { overflow-wrap: anywhere; word-break: break-all; }
 .winners li.is-me { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; padding-inline: 10px; }
 
