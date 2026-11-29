@@ -15,8 +15,8 @@ export const ratePct = (rate) => `${Math.round(rate * 100)} %`;
 /** L'écart de cote est-il assez grand pour être affiché ? (au moins 1 %) */
 export const moved = (change) => Math.round(Math.abs(change) * 100) >= 1;
 
-/** Écart signé : « −52 % », « +8 % ». */
-export const changeFr = (change) => `${change < 0 ? '−' : '+'}${Math.round(Math.abs(change) * 100)} %`;
+/** Écart signé : « −52 % », « +8 % » (espace insécable : le signe % ne reste jamais seul en début de ligne). */
+export const changeFr = (change) => `${change < 0 ? '−' : '+'}${Math.round(Math.abs(change) * 100)}\u00a0%`;
 
 /** Pastille « cote à la baisse » : sobre, ni rouge ni alerte. Vide quand la cote n'a pas baissé. */
 export function dropBadge(info) {

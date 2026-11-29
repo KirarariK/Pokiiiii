@@ -5,6 +5,7 @@ import { TX_FILTERS, monthSummary, monthsOf, transactionsCsv, withBalances } fro
 import { dateTimeFr, esc, eur, monthYearFr, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { LIMIT_LABELS, TX_LIMIT, bonusStatus, getState, monthKey, spentToday, subscribe, tightestLimit, withdrawable } from '../store.js';
+import { focusAdded } from '../ui/announce.js';
 import { emptyState, note, pageHead, statTile } from '../ui/blocks.js';
 import { openModal, toast } from '../ui/modal.js';
 
@@ -186,8 +187,12 @@ export default {
         return;
       }
       if (e.target.closest('[data-more-tx]')) {
+        const rows = () => root.querySelectorAll('[data-tx] tbody tr');
+        const before = rows().length;
         ui.shown += PAGE;
         paintTx();
+        // Le tableau est redessiné : le focus passe à la première ligne ajoutée, et le nombre ajouté est annoncé.
+        focusAdded(rows()[before], { fallback: root.querySelector('[data-more-tx]'), message: `${plural(rows().length - before, 'mouvement ajouté', 'mouvements ajoutés')}, ${rows().length} affichés.`, row: true });
         return;
       }
       if (e.target.closest('[data-export-csv]')) exportCsv();

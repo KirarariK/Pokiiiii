@@ -130,11 +130,19 @@ export default {
         describe(el, false);
       });
       const fail = (message, field = form.elements.pseudo) => {
+        // Le message se pose sous le champ fautif, là où le regard est (sur téléphone, sa place d'origine, juste avant le bouton collant,
+        // restait sous ce bouton et sous la barre d'onglets). C'est le même nœud : role="alert" et aria-describedby sont conservés.
+        // Ordre : masquer, déplacer, écrire, afficher : l'annonce du lecteur d'écran n'est pas perdue par le déplacement.
+        error.hidden = true;
+        (field.closest('.field, .check') || field).after(error);
         error.textContent = message;
         error.hidden = false;
         field.setAttribute('aria-invalid', 'true');
         describe(field, true);
         field.focus();
+        // Le champ prend le focus (et défile jusqu'à lui) ; le message juste dessous l'est ensuite, au-dessus du bouton collant
+        // (marge de défilement de html:has(.auth), voir css/design.css).
+        error.scrollIntoView({ block: 'nearest' });
       };
       if (form.elements.pseudo.value.trim().length < 3) return fail('Choisis un pseudo de 3 à 16 caractères.');
       if (signupMode) {
