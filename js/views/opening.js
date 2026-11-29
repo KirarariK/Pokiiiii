@@ -40,6 +40,7 @@ import { railHtml, slotAttrs, slotInner } from '../ui/opening-rail.js';
 import { lockLine, summaryHtml } from '../ui/opening-summary.js';
 import { packArt, packArtInfo, themeGlow } from '../ui/pack-art.js';
 import { openShipping } from '../ui/collection-flows.js';
+import { orderCards } from '../ui/opening-order.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,9 +65,6 @@ function startOfSession() {
   return now;
 }
 const sessionStart = startOfSession();
-
-/** Carte possédée dont la fiche existe toujours au catalogue. */
-const known = (owned) => Boolean(owned && cardById(owned.cardId));
 
 /** Charge une image ; se résout quand elle est prête, ou après `timeout` ms. */
 function preload(src, timeout = 3000) {
@@ -108,26 +106,6 @@ function stripHtml(info) {
     out += `<span class="opening__slice" style="clip-path:polygon(0 0, 100% 0, 100% ${yr}%, 0 ${yl}%)"><img src="${info.src}" alt="" draggable="false"><i class="opening__sheen"></i></span>`;
   }
   return out;
-}
-
-/** Cartes de la commande (ordre du tirage) et celles qui restent à révéler. */
-function orderCards() {
-  const { pending, lastOrder } = getState();
-  const raw = lastOrder && typeof lastOrder === 'object' ? lastOrder : null;
-  const pack = raw ? packBySlug(raw.pack) : null;
-  const session = raw && Array.isArray(raw.uids) ? raw.uids.map(ownedByUid).filter(known) : [];
-  const queue = pending.map(ownedByUid).filter(known);
-  // Commande relue du stockage : chaque nombre est vérifié avant d'atteindre l'affichage.
-  const order = raw
-    ? {
-        pack: raw.pack,
-        uids: session.map((o) => o.uid),
-        qty: Number.isInteger(raw.qty) && raw.qty > 0 ? raw.qty : session.length,
-        total: Number.isFinite(raw.total) && raw.total >= 0 ? raw.total : 0,
-        at: Number.isFinite(raw.at) ? raw.at : 0,
-      }
-    : null;
-  return { order, pack, session, queue };
 }
 
 function sceneHtml(pack, session, queue) {

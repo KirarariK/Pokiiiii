@@ -7,7 +7,7 @@ import { giveawayById, isActive } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { esc, eur, imgUrl, num, oneIn, pct, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { buyPacks, getState, giveawayEntry, isLoggedIn, setSetting, suspension } from '../store.js';
+import { buyPacks, getState, giveawayEntry, isLoggedIn, pendingMessage, purchaseBlock, setSetting, subscribe, suspension } from '../store.js';
 import { emptyState, note, oddsBar, oddsGrid, openingItem, packFacts, packRange, sectionHead, simulatedNote } from '../ui/blocks.js';
 import { cardBack, cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { drawFromPack } from '../draw.js';
@@ -27,7 +27,7 @@ function dropRow(d) {
     <td><span class="drop"><span class="drop__img">${cardImage(d.card)}</span><span><strong>${esc(d.card.name)}</strong><small>${esc(cardRef(d.card))} · ${esc(d.card.set)}</small></span></span></td>
     <td data-label="Palier">${rarityBadge(d.rarity)}</td>
     <td class="num" data-label="Cote">${eur(d.card.value)}</td>
-    <td class="num" data-label="Au coffre">${d.copies === 1 ? '<span class="tag tag--last">dernier</span>' : `×${d.copies}`}</td>
+    <td class="num" data-label="Tirables">×${d.copies}</td>
     <td class="num" data-label="Probabilité"><strong>${pctFine(d.p)}</strong><small class="drop__one">${oneIn(d.p)}</small></td>
     <td class="num muted" data-label="Tickets">${num(d.from)} – ${num(d.to - 1)}</td>
   </tr>`;
@@ -159,8 +159,13 @@ function openTrial(pack, { onBuy } = {}) {
   });
 }
 
+/** Compte en pause ou exclu : les boutons d'achat se désactivent (la note juste au-dessus dit pourquoi). */
+const isHeld = () => isLoggedIn() && Boolean(suspension());
+const holdAttrs = () => (isHeld() ? ' disabled aria-describedby="pack-hold"' : '');
+
 /** Panneau de jeu d'un pack en vente : ce qu'il rend, combien on en ouvre, un bouton. */
 function buyPanel(pack, qty) {
+  const hold = holdAttrs();
   const o = outcomeStats(pack);
   const facts = packFacts(pack);
   const rate = Math.round(RULES.buybackRate * 100);
@@ -172,7 +177,7 @@ function buyPanel(pack, qty) {
         <div class="bet__qty" role="radiogroup" aria-label="Nombre de packs">
           ${QUANTITIES.map((n) => `<button class="bet__chip ${n === qty ? 'is-active' : ''}" type="button" role="radio" aria-checked="${n === qty}" data-qty="${n}">×${n}</button>`).join('')}
         </div>
-        <button class="btn btn--primary btn--lg btn--block buy__cta" type="button" data-buy>
+        <button class="btn btn--primary btn--lg btn--block buy__cta" type="button"${hold} data-buy>
           ${icon('package-open', { size: 20 })}<span data-buy-label></span>
         </button>
         <button class="btn btn--secondary btn--block" type="button" data-try>${icon('sparkles', { size: 18 })}Essai gratuit · sans solde</button>
@@ -204,6 +209,7 @@ function outPanel() {
  * ni compte à rebours, ni argument de rareté ou d'urgence.
  */
 function buyBar(pack) {
+  const hold = holdAttrs();
   return `<div class="buybar" data-buybar hidden role="region" aria-label="Ouvrir ${esc(pack.name)}">
     <p class="buybar__line"><span>Retour moyen <strong>${pctFine(packReturn(pack))}</strong> · rachat ${Math.round(RULES.buybackRate * 100)}\u00a0%</span><button class="buybar__link" type="button" data-scroll="drops" aria-label="Voir les probabilités de chaque carte">Probabilités</button></p>
     <div class="buybar__row">
@@ -212,7 +218,7 @@ function buyBar(pack) {
         <output class="buybar__count" data-bar-qty aria-live="polite">×1</output>
         <button class="btn btn--secondary btn--icon" type="button" data-step="1" aria-label="Un pack de plus">${icon('plus', { size: 18 })}</button>
       </div>
-      <button class="btn btn--primary btn--lg" type="button" data-buy-bar><span data-bar-label></span></button>
+      <button class="btn btn--primary btn--lg" type="button"${hold} data-buy-bar><span data-bar-label></span></button>
     </div>
   </div>`;
 }
@@ -226,7 +232,8 @@ function holdNotice() {
   const sus = suspension();
   if (sus) {
     const why = sus.kind === 'pause' ? 'Ton compte est en pause' : sus.state === 'active' ? 'Ton exclusion volontaire est en cours' : 'Ton compte reste suspendu après ton exclusion';
-    return note(`<strong>${why} :</strong> les achats sont suspendus. <a href="#/parametres">Voir mes réglages</a>`, 'warn');
+    // L'identifiant sert au bouton d'achat désactivé (aria-describedby) : la raison est lue avec lui.
+    return note(`<strong>${why} :</strong> les achats sont suspendus. <a href="#/parametres">Voir mes réglages</a>`, 'warn').replace('<p ', '<p id="pack-hold" ');
   }
   const waiting = getState().pending.length;
   if (waiting > 0) return note(`<strong>${plural(waiting, 'carte', 'cartes')} à révéler.</strong> Termine d'abord ton ouverture : <a href="#/ouverture">reprendre l'ouverture</a>.`, 'info');
@@ -267,7 +274,7 @@ export default {
         <h1 id="pack-title">${esc(pack.name)}</h1>
         ${giveawayBox(pack)}
         ${holdNotice()}
-        <p class="buy__rule"><strong>1 pack = 1 carte</strong>, tirée dans la table ci-dessous. Cartes de ${packRange(pack)}${open ? ` · ${num(drops.length)} cartes différentes au coffre (${num(copies)} exemplaires)` : ''}</p>
+        <p class="buy__rule"><strong>1 pack = 1 carte</strong>, tirée dans la table ci-dessous. Cartes de ${packRange(pack)}${open ? ` · ${num(drops.length)} cartes différentes tirables (${num(copies)} exemplaires tirables)` : ''}</p>
 
         ${open ? buyPanel(pack, qty) : outPanel()}
       </section>
@@ -299,7 +306,7 @@ export default {
       ${sectionHead(`Contenu du pack · ${num(drops.length)} cartes différentes`, { iconName: 'list' })}
       ${tableRootNote(pack)}
       <div class="table-wrap"><table class="table table--drops table--stack">
-        <thead><tr><th>Carte</th><th>Palier</th><th class="num">Cote</th><th class="num">Au coffre</th><th class="num">Probabilité</th><th class="num">Tickets</th></tr></thead>
+        <thead><tr><th>Carte</th><th>Palier</th><th class="num">Cote</th><th class="num" title="Exemplaires qui peuvent encore sortir de ce pack. Ceux mis de côté pour un giveaway en cours ne comptent pas : la page Cartes, elle, compte tout le coffre.">Tirables</th><th class="num">Probabilité</th><th class="num">Tickets</th></tr></thead>
         <tbody data-drops>${drops.slice(0, rows).map(dropRow).join('')}</tbody>
       </table></div>
       ${drops.length > rows ? `<button class="btn btn--secondary" type="button" data-drops-more>${icon('chevron-down', { size: 16 })}Afficher les ${num(drops.length)} cartes différentes</button>` : ''}
@@ -338,18 +345,33 @@ export default {
     };
     paint();
 
+    /**
+     * Ce qui s'oppose à l'achat maintenant, dit par un toast : compte en pause ou exclu, limite de dépenses dépassée
+     * (mêmes mots que le refus du store, voir purchaseBlock), puis cartes encore à révéler (on y retourne d'abord, pour
+     * que leur révélation ne soit jamais sautée). Même ordre que buyPacks. Vrai si l'achat doit s'arrêter là.
+     */
+    const stopped = () => {
+      const blocked = purchaseBlock(pack.price * qty);
+      if (blocked) {
+        toast(blocked.message, 'error');
+        return true;
+      }
+      const waiting = getState().pending.length;
+      if (waiting > 0) {
+        toast(pendingMessage(waiting), 'info');
+        navigate('/ouverture');
+        return true;
+      }
+      return false;
+    };
+
     const buy = async () => {
       if (!isLoggedIn()) {
         navigate(`/connexion?mode=inscription&redirect=${encodeURIComponent(`/packs/${pack.slug}?qty=${qty}`)}`);
         return;
       }
-      // Des cartes attendent d'être révélées : on y retourne d'abord, pour que leur révélation ne soit jamais sautée.
-      const waiting = getState().pending.length;
-      if (waiting > 0) {
-        toast(`Tu as encore ${plural(waiting, 'carte', 'cartes')} à révéler : termine d'abord ton ouverture.`, 'info');
-        navigate('/ouverture');
-        return;
-      }
+      // Rien de ce qui suit ne doit promettre un achat que le store refuserait : refus avant la recharge et avant la confirmation.
+      if (stopped()) return;
       const total = pack.price * qty;
       const balance = getState().balance;
       if (balance < total) {
@@ -366,7 +388,8 @@ export default {
       // Premier achat : on rappelle que la carte est tirée dès la confirmation. Ensuite, un clic suffit,
       // sauf pour un gros achat (100 € ou 5 packs et plus) : la confirmation reste proportionnée à la mise.
       const first = !getState().settings.instant;
-      if (first || total >= 10_000 || qty >= 5) {
+      const confirmed = first || total >= 10_000 || qty >= 5;
+      if (confirmed) {
         const ok = await confirmDialog({
           title: "Confirmer l'ouverture",
           confirm: 'Ouvrir',
@@ -374,15 +397,20 @@ export default {
                  <p class="muted small">Démonstration : rien n'est vendu. La carte est tirée dès que tu confirmes${first ? " ; ce rappel ne s'affichera plus pour les petits achats" : ''}.</p>`,
         });
         if (!ok) return;
-        setSetting('instant', true);
+        // La fenêtre est restée ouverte un moment (autre onglet, pause posée entre-temps) : on refait les contrôles.
+        if (stopped()) return;
       }
       // Verrou de table : l'achat porte la racine affichée sur la page ; si la table a changé depuis, il est refusé.
-      const res = buyPacks(pack.slug, qty, root.querySelector('[data-table-root]')?.dataset.root);
+      // `strictPending` : le store refuse aussi, même si des cartes sont apparues à révéler depuis le dernier contrôle.
+      const res = buyPacks(pack.slug, qty, root.querySelector('[data-table-root]')?.dataset.root, { strictPending: true });
       if (!res.ok) {
-        toast(res.message, 'error');
+        toast(res.message, res.code === 'pending' ? 'info' : 'error');
+        if (res.code === 'pending') navigate('/ouverture');
         if (res.code === 'table') rerender();
         return;
       }
+      // Le rappel du premier achat n'est consommé que par un achat qui a eu lieu.
+      if (confirmed) setSetting('instant', true);
       sfx.tap();
       if (res.short) toast(`Le coffre n'a permis d'ouvrir que ${plural(res.pulls.length, 'pack', 'packs')} : tu n'as payé que ceux-là.`, 'info');
       navigate('/ouverture');
@@ -459,10 +487,19 @@ export default {
       history.replaceState(null, '', `#/packs/${pack.slug}${query.qty ? `?qty=${encodeURIComponent(query.qty)}` : ''}`);
       openTrial(pack, { onBuy: startBuy });
     }
+    // Pause ou exclusion qui commence ou se termine pendant que la page est ouverte : bouton et note se redessinent.
+    const wasHeld = Boolean(root.querySelector('[data-buy]')?.disabled);
+    const syncHold = () => {
+      if (isHeld() !== wasHeld) rerender();
+    };
+    const unsubscribe = subscribe(syncHold);
+    const holdTimer = setInterval(syncHold, 15_000);
     const untilt = attachTilt(root.querySelector('[data-tilt]'), 16);
     return () => {
       root.removeEventListener('click', onClick);
       watcher?.disconnect();
+      unsubscribe();
+      clearInterval(holdTimer);
       untilt();
     };
   },

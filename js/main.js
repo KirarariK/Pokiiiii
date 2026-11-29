@@ -10,6 +10,7 @@ import { refreshCountdowns, startCountdowns } from './ui/countdown.js';
 import { startChangelogNotice } from './ui/changelog-view.js';
 import { enhanceTabs, initEnhancements } from './ui/enhance.js';
 import { afterPops, isHistoryTraversal } from './ui/history-layer.js';
+import { ignoreHeldEnter } from './ui/confirm-tap.js';
 import { closeModal, confirmDialog, toast } from './ui/modal.js';
 import { closeNav, initNavDrawer, openNav } from './ui/nav-drawer.js';
 import { startRealityCheck } from './ui/reality-check.js';
@@ -377,6 +378,8 @@ function boot() {
     document.getElementById('main')?.focus();
   });
   document.addEventListener('keydown', onArrowKeys);
+  // Entrée maintenue : un bouton ne se clique qu'une fois par appui (les actions à double validation ne partent pas d'un geste prolongé).
+  document.addEventListener('keydown', ignoreHeldEnter, true);
   new MutationObserver(labelTables).observe(document.body, { childList: true, subtree: true });
   const account = document.getElementById('topbar-account');
   let lastBalance = null;
