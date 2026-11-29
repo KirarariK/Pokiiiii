@@ -25,7 +25,7 @@ export function verifyNow({ pending = 0 } = {}) {
       body: `
         <p>Pour recalculer un tirage, il faut connaître la graine serveur qui l'a produit. Elle est gardée secrète tant qu'elle est en cours ; la <strong>révéler</strong> la fait passer à la suivante.</p>
         <ol class="steps">
-          <li>La graine serveur en cours (empreinte <code>${esc(short(fair.serverHash))}</code>) est <strong>révélée</strong> : ${pending ? `${pending} tirage${pending > 1 ? 's' : ''} deviennent vérifiables` : 'tous les tirages faits avec elle deviennent vérifiables'}.</li>
+          <li>La graine serveur en cours (empreinte <code>${esc(short(fair.serverHash))}</code>) est <strong>révélée</strong> : ${pending ? (pending > 1 ? `${pending} tirages deviennent vérifiables` : '1 tirage devient vérifiable') : 'tous les tirages faits avec elle deviennent vérifiables'}.</li>
           <li>La graine suivante, dont l'empreinte <code>${esc(short(fair.next.serverHash))}</code> était <strong>déjà affichée</strong>, prend le relais : elle n'est pas choisie après coup.</li>
           <li>Ta graine client est renouvelée. Les prochains tirages repartent du numéro 0.</li>
         </ol>

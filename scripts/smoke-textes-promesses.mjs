@@ -1,11 +1,13 @@
 // Contrôles du lot « textes et promesses » : ce que le site écrit est vrai là où il l'écrit.
 //   - rareté : une seule règle (la cote), la même sur Transparence, sur la page d'un pack et en collection ;
 //   - engagement « aucune pression » : il cite tous les délais réels (rachat, relèvement de limite, giveaways) ;
-//   - pondération dans un palier : exemplaires au coffre et cote, avec la pente du moment (y compris sans pente) ;
+//   - pondération dans un palier : exemplaires tirables (colonne « Tirables » de la page d'un pack) et cote, avec la pente du moment (y compris sans pente) ;
 //   - cagnotte d'un giveaway : plafonnée à la valeur des lots, aucun report promis ;
 //   - « assurance » : le frais de 1 % s'appelle partout envoi en valeur déclarée ;
 //   - FAQ : la formule de l'Évolution se lit comme sur la page Règles, les libellés cités existent à l'endroit indiqué ;
-//   - français : « cette carte », « ton tirage », « 1er juillet » (jamais « ces 1 carte » ni « le 1 juillet ») ;
+//   - français : « cette carte », « ton tirage », « 1er juillet » (jamais « ces 1 carte » ni « le 1 juillet »), et les accords au singulier
+//     du Bilan, de l'export du journal, de « Vérifier maintenant » et du résumé de l'Équité (« 1 tirage devient vérifiable », « sa cote ») ;
+//   - Bilan : le panneau « Tes limites » dit qu'une limite compte un pack dès son achat quand une carte est à révéler ;
 //   - Bilan : le nombre de cartes sous « Mes données » est celui du fichier exporté ;
 //   - giveaway sans lot au coffre : la liste et la page le disent, aucune page d'erreur ;
 //   - onglet du bas : un libellé qui n'est pas « Bonus » et qui tient dans l'onglet.
@@ -88,12 +90,18 @@ export default async function smokeTextesPromesses(check) {
 
   // Pondération dans un palier (défaut 40) : exemplaires et cote, y compris sans pente.
   {
-    check(/proportionnelle au nombre d’exemplaires au coffre/.test(transparency) && /inversement proportionnelle à sa cote/.test(transparency) && /à exemplaires égaux/.test(transparency), 'Transparence : la probabilité est proportionnelle aux exemplaires et inversement proportionnelle à la cote, à exemplaires égaux');
+    check(/proportionnelle au nombre d’exemplaires tirables \(colonne « Tirables » de la table du pack/.test(transparency) && /inversement proportionnelle à sa cote/.test(transparency) && /à exemplaires égaux/.test(transparency), 'Transparence : la probabilité est proportionnelle aux exemplaires tirables (colonne « Tirables ») et inversement proportionnelle à la cote, à exemplaires égaux');
+    // Le renvoi pointe une colonne qui existe : la table d'un pack s'appelle « Tirables » (pas « Au coffre »), sur ordinateur comme sur téléphone.
+    const packPage = fs.readFileSync(new URL('js/views/pack.js', ROOT), 'utf8');
+    const phoneCss = fs.readFileSync(new URL('css/accueil.css', ROOT), 'utf8');
+    check(/>Tirables<\/th>/.test(packPage) && !/colonne « Au coffre »/.test(transparency) && !/<th[^>]*>Au coffre<\/th>/.test(packPage), 'Transparence : la colonne citée existe sur la page d’un pack (« Tirables »), plus de renvoi à « Au coffre »');
+    check(/exemplaires mis de côté pour un giveaway en cours n’y comptent pas/.test(transparency), 'Transparence : les exemplaires mis de côté pour un giveaway ne comptent pas dans la pondération');
+    check(/td:nth-child\(4\)::before \{[^}]*content: 'Tirables'/.test(phoneCss) && !/content: 'Au coffre'/.test(phoneCss), 'vue téléphone de la table d’un pack : la 4e cellule s’appelle « Tirables » comme l’en-tête de bureau');
     const slope = RULES.tierSkew;
     try {
       RULES.tierSkew = 0;
       const flat = text(transparencyView.render());
-      check(/proportionnelle au nombre d’exemplaires au coffre/.test(flat) && !/inversement proportionnelle/.test(flat) && !/toutes les cartes ont la même probabilité/.test(flat), 'Transparence : sans pente, seuls les exemplaires comptent (plus de « toutes les cartes ont la même probabilité »)');
+      check(/proportionnelle au nombre d’exemplaires tirables \(colonne « Tirables »/.test(flat) && !/inversement proportionnelle/.test(flat) && !/toutes les cartes ont la même probabilité/.test(flat), 'Transparence : sans pente, seuls les exemplaires comptent (plus de « toutes les cartes ont la même probabilité »)');
     } finally {
       RULES.tierSkew = slope;
     }
@@ -191,7 +199,11 @@ export default async function smokeTextesPromesses(check) {
     check(rows() === 0 && claimed(n) === rows(), `bilan « Mes données » : une carte à révéler, ${claimed(n)} carte annoncée pour ${rows()} ligne exportée`);
     check(/1 carte à révéler est absente du fichier des tirages tant qu'elle n'est pas retournée/.test(n), 'bilan « Mes données » : la carte à révéler est dite absente du fichier');
     check(/ni son prix ni sa cote/.test(text(bilanView.render())), 'bilan : « 1 carte à révéler n’est pas comptée : ni son prix ni sa cote »');
+    // « Tes limites » compte un pack dès son achat : avec une carte à révéler, le panneau le dit (sinon 24 € « aujourd'hui » contre 16 € « dépensés en packs » sans explication).
+    const limitsPanel = (html) => text(/data-bilan="limit">([\s\S]*?)<\/section>/.exec(html)?.[1] || '');
+    check(/1 carte est à révéler : son pack compte déjà dans les chiffres de « Tes limites », car une limite compte un pack dès son achat/.test(limitsPanel(bilanView.render())), 'bilan « Tes limites » : une carte à révéler, le panneau dit qu’une limite compte un pack dès son achat');
     store.markRevealed(store.getState().pending.slice());
+    check(!/à révéler/.test(limitsPanel(bilanView.render())) && /dépensés aujourd'hui/.test(limitsPanel(bilanView.render())), 'bilan « Tes limites » : plus de carte à révéler, plus de mention');
     n = note(bilanView.render());
     check(rows() === 1 && claimed(n) === 1 && !/à révéler/.test(n), 'bilan « Mes données » : une fois révélée, 1 carte annoncée, 1 ligne exportée');
 
@@ -200,10 +212,22 @@ export default async function smokeTextesPromesses(check) {
     check(b1.draws === 1 && b1.sellableCount === 1, 'bilan : un seul tirage, une seule carte revendable');
     check(/revendais aujourd'hui cette carte au tarif/.test(page) && /elle rendrait/.test(page) && !/ces 1 carte/.test(page), 'bilan : « cette carte … elle rendrait » (pas « ces 1 carte »)');
     check(/attendait de ton tirage /.test(page) && !/tes 1 tirage/.test(page), 'bilan : « ton tirage » (pas « tes 1 tirage »)');
+    check(/de ton tirage des 7 derniers jours, et ce qu'il a donné\./.test(page) && !/ce qu'ils ont donné/.test(page), 'bilan, un tirage : « ton tirage … et ce qu’il a donné » (le pronom suit le nom)');
     store.buyPacks(pack.slug, 2);
     store.markRevealed(store.getState().pending.slice());
     page = text(bilanView.render());
     check(/revendais aujourd'hui ces 3 cartes au tarif/.test(page) && /elles rendraient/.test(page) && /attendait de tes 3 tirages/.test(page), 'bilan : au pluriel, « ces 3 cartes » et « tes 3 tirages »');
+    check(/de tes 3 tirages des 7 derniers jours, et ce qu'ils ont donné\./.test(page), 'bilan, trois tirages : « ce qu’ils ont donné »');
+
+    // Cartes expédiées : « elle compte pour sa cote » au singulier, « elles comptent pour leur cote » au pluriel.
+    const zone = Object.keys(RULES.shipping)[0];
+    const ship = (n) => store.requestShipment({ uids: store.getState().cards.filter((c) => c.status === 'coffre').slice(0, n).map((c) => c.uid), zone, address: { name: 'Test', line1: '1 rue du Test', zip: '75001', city: 'Paris' } });
+    const sent = ship(1);
+    page = text(bilanView.render());
+    check(sent.ok && /1 carte est en livraison ou livrée : elle n'est plus revendable, elle compte pour sa cote dans « Cartes gardées »/.test(page), `bilan, une carte expédiée : « elle compte pour sa cote » (${sent.ok ? 'ok' : sent.message})`);
+    const sent2 = ship(2);
+    page = text(bilanView.render());
+    check(sent2.ok && /3 cartes sont en livraison ou livrées : elles ne sont plus revendables, elles comptent pour leur cote/.test(page), `bilan, trois cartes expédiées : « elles comptent pour leur cote » (${sent2.ok ? 'ok' : sent2.message})`);
     store.resetDemo();
   }
 

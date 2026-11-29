@@ -66,16 +66,22 @@ function limitBlock(def, status, logged) {
  * Ce que ferait « Enregistrer » pour le choix en cours, ou '' s'il ne changerait rien. Un choix de limite n'est jamais
  * appliqué par la seule sélection (les flèches du clavier traversent les options) : il attend ce bouton, au clavier
  * comme à la souris. Même règle que le store : une baisse est immédiate, un relèvement ou un retrait attend.
+ * Le choix ne vaut que s'il est enregistré : sans le bouton il est perdu (on le dit). S'il est déjà celui qui attend son
+ * délai, « Enregistrer » ne ferait que repousser l'échéance : on dit qu'il est déjà enregistré, et le bouton se désactive.
  * @param {number|null} current  limite en vigueur
- * @param {unknown} pending      changement déjà en attente, ou null
+ * @param {{ value: number|null, from: number }|null} pending  changement déjà en attente, ou null
  * @param {number|null} chosen   valeur cochée
  */
 export function limitDraftText(current, pending, chosen) {
   if (chosen === current) return pending ? 'Enregistrer garde ta limite actuelle et annule le changement prévu.' : '';
+  if (pending && chosen === pending.value) return `Déjà enregistré : ce changement prendra effet le ${dateTimeFr(pending.from)}.`;
   const what = chosen == null ? 'Aucune limite' : eur(chosen);
   const effect = isLooserLimit(current, chosen) ? `prendra effet ${RULES.limitRaiseDelayHours} heures après l'enregistrement` : "s'appliquera tout de suite";
-  return `${what} : choix pas encore enregistré, il ${effect}.`;
+  return `${what} : choix pas encore enregistré. Avec « Enregistrer », il ${effect} ; sans, il sera perdu.`;
 }
+
+/** Le choix coché est-il déjà le changement en attente (hors limite en vigueur) ? « Enregistrer » ne ferait que repousser son échéance. */
+const isAlreadyPending = (current, pending, chosen) => Boolean(pending) && chosen !== current && chosen === pending.value;
 
 /** Dépensé, rechargé, reçu en reventes et bilan sur 7 et 30 jours : des chiffres, sans commentaire. */
 function activityPanel() {
@@ -239,8 +245,25 @@ export default {
       const chosen = chosenOf(def);
       const button = root.querySelector(`[data-apply-limit="${def.kind}"]`);
       const hint = root.querySelector(`[data-limit-draft="${def.kind}"]`);
-      if (button) button.disabled = chosen === undefined || (chosen === limit && !pending);
+      if (button) button.disabled = chosen === undefined || (chosen === limit && !pending) || isAlreadyPending(limit, pending, chosen);
       if (hint) hint.textContent = chosen === undefined ? '' : limitDraftText(limit, pending, chosen);
+    };
+    LIMITS.forEach(paintDraft);
+
+    /**
+     * Redessine la page en gardant les choix de limite pas encore enregistrés : rerender() refait tout le HTML, donc
+     * décocherait les groupes qu'on n'a pas enregistrés. `saved` : le groupe qu'on vient d'enregistrer, qui repart de
+     * la limite en vigueur.
+     */
+    const rerenderKeepingDrafts = (saved) => {
+      const drafts = LIMITS.filter((def) => def !== saved).map((def) => [def, chosenOf(def)]);
+      rerender();
+      for (const [def, value] of drafts) {
+        if (value === undefined) continue;
+        const radio = root.querySelector(`input[name="${def.name}"][value="${value ?? ''}"]`);
+        if (radio) radio.checked = true;
+        paintDraft(def);
+      }
     };
 
     const onChange = (e) => {
@@ -267,11 +290,15 @@ export default {
         const def = LIMITS.find((l) => l.kind === apply.dataset.applyLimit);
         const value = def ? chosenOf(def) : undefined;
         if (value === undefined) return;
+        // Déjà en attente : un nouvel enregistrement ne ferait que repousser l'échéance (le bouton est alors inactif).
+        const { limit, pending } = limitsStatus()[def.kind];
+        if (isAlreadyPending(limit, pending, value)) return;
         const res = setLimit(def.kind, value);
         if (!res.ok) toast(res.message, 'error');
         else if (res.from) toast(`C'est noté : le changement prendra effet le ${dateTimeFr(res.from)}. D'ici là, ta limite actuelle reste en place.`, 'info', 6000);
         else toast(value == null ? `${def.title} : aucune.` : `${def.title} fixée à ${eur(value)}.`, 'success');
-        rerender();
+        // Seul ce groupe est enregistré : les choix pas encore enregistrés des autres groupes restent cochés.
+        rerenderKeepingDrafts(def);
         // Le focus reste dans le groupe : sur le bouton s'il reste actif, sinon sur le choix coché.
         const again = root.querySelector(`[data-apply-limit="${def.kind}"]`);
         const target = again && !again.disabled ? again : root.querySelector(`input[name="${def.name}"]:checked`);
@@ -290,7 +317,7 @@ export default {
         if (!ok) return;
         setPause(hours);
         toast('Ton compte est en pause.', 'info');
-        rerender();
+        rerenderKeepingDrafts();
         return;
       }
       const exclude = e.target.closest('[data-exclude]');
@@ -305,7 +332,7 @@ export default {
           return;
         }
         toast(`Exclusion enregistrée jusqu'au ${dateTimeFr(res.until)}.`, 'info', 6000);
-        rerender();
+        rerenderKeepingDrafts();
         return;
       }
       if (e.target.closest('[data-resume]')) {
@@ -318,7 +345,7 @@ export default {
         const res = resumeAfterExclusion();
         if (res.ok) toast(`Reprise demandée : le jeu redevient possible le ${dateTimeFr(res.from)}.`, 'info', 6000);
         else toast(res.message, 'error');
-        rerender();
+        rerenderKeepingDrafts();
         return;
       }
       if (e.target.closest('[data-reset]')) {

@@ -347,7 +347,7 @@ p, li { text-wrap: pretty; }
   .table--drops.table--stack td:nth-child(2) { grid-column: 1; grid-row: 2; }
   .table--drops.table--stack td:nth-child(3) { grid-column: 2; grid-row: 2; font-weight: 700; }
   .table--drops.table--stack td:nth-child(4) { grid-column: 4; grid-row: 2; justify-self: end; font-size: 0.84rem; }
-  .table--drops.table--stack td:nth-child(4)::before { display: inline; content: 'Au coffre'; font-size: 0.74rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .table--drops.table--stack td:nth-child(4)::before { display: inline; content: 'Tirables'; font-size: 0.74rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); }
   .table--drops.table--stack td:nth-child(6) { grid-column: 1 / -1; grid-row: 3; justify-content: flex-start; font-size: 0.76rem; white-space: nowrap; }
   .table--drops.table--stack td:nth-child(6)::before { display: inline; content: 'Tickets'; font-size: 0.74rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); }
   .table--drops.table--stack td .drop { gap: 9px; }

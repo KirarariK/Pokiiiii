@@ -117,7 +117,7 @@ acf4bfa3698db62de0446350b5b27ae62a35abdf5db20ee3eefaa1afe7164d91
 
 ## 5. Vérifier un journal
 
-La page `#/equite` exporte le journal des tirages (JSON : tirages, graines révélées, barème de la roue). Puis :
+La page `#/equite` exporte le journal des tirages (JSON : tirages, graines révélées, barème de la roue, et `withheld`, voir plus bas). Puis :
 
 ```bash
 node assets/verify.mjs journal.json
@@ -138,9 +138,21 @@ Il n'utilise que `node:crypto` : il ne lit aucun fichier du site.
 | `ÉCART` | Un calcul diffère, un résultat manque, ou un tirage au format avec preuve n'a pas sa preuve. | « écart(s) » |
 | `en cours` | La graine serveur n'est pas encore révélée : rien à contrôler. | « en attente » |
 
-`Tout est conforme.` n'est écrit que s'il n'y a **ni écart, ni tirage en attente, ni tirage sans preuve d'inclusion**.
-S'il en reste, le script le dit (« Réserve : … ») au lieu de conclure. Code de sortie : `0` si aucun écart, `1` au moindre
-écart, `2` si le fichier est illisible ou étranger ; lis le message final pour savoir si des tirages restent à part.
+`Tout est conforme.` n'est écrit que s'il y a **au moins un tirage contrôlé**, et **ni écart, ni tirage en attente, ni tirage
+sans preuve d'inclusion, ni tirage écarté de l'export** (`withheld`, ci-dessous). S'il en reste, le script le dit
+(« Réserve : … ») au lieu de conclure. Un journal sans aucun tirage n'est jamais « conforme » : le script écrit « Aucun tirage
+à contrôler dans ce fichier : rien n'a été vérifié. ». Code de sortie : `0` si aucun écart, `1` au moindre écart, `2` si le
+fichier est illisible ou étranger ; lis le message final pour savoir si des tirages restent à part, ou si rien n'a été vérifié.
+
+### Tirages écartés de l'export : le champ `withheld`
+
+Un tirage dont la carte n'est pas encore retournée n'est pas exporté : le fichier citerait sa carte et sa plage, ce qui la
+dévoilerait avant que le joueur l'ait vue. Pour que cette omission ne passe pas inaperçue, le journal porte un champ
+**additif** `withheld` (entier, `0` s'il ne manque rien) : le nombre de tirages laissés de côté pour cette raison. Il ne dit ni
+lesquels ni quelles cartes, et la `version` du format ne change pas : un lecteur qui l'ignore reste correct. Le script l'affiche
+comme une réserve (« Réserve : N tirage(s) dont la carte est à révéler … ») et n'écrit pas « Tout est conforme. » tant qu'il est
+positif. Le champ est déclaratif : sans serveur, rien n'empêche de le retirer du fichier. Il évite l'oubli involontaire, il ne
+prouve pas l'exhaustivité. Une fois les cartes retournées, un nouvel export contient ces tirages et `withheld` retombe à `0`.
 
 ### Format du résultat d'un tirage de pack, et marque `pv`
 

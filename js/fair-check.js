@@ -96,9 +96,14 @@ const exportedRoll = ({ check, ...roll }) => roll;
 /**
  * Journal exportable d'un état : les tirages, les graines serveur déjà révélées et le barème de la roue.
  * La graine en cours n'y figure pas : ses tirages se vérifieront après le prochain renouvellement.
+ * `withheld` (champ additif, la version ne change pas) : nombre de tirages que l'appelant a laissés hors du fichier parce
+ * que leur carte n'est pas encore retournée. Le fichier ne dit ni lesquels ni quelles cartes : seulement qu'il en manque,
+ * pour que le vérificateur ne conclue pas « Tout est conforme. » sur un journal volontairement incomplet.
  * @param {{ rolls: object[], fair: { archive: Array<{ serverSeed: string, serverHash: string }> } }} state
+ * @param {number} [now]
+ * @param {number} [withheld]  tirages écartés de `state.rolls` (cartes à révéler)
  */
-export function buildJournal(state, now = Date.now()) {
+export function buildJournal(state, now = Date.now(), withheld = 0) {
   return {
     format: JOURNAL_FORMAT,
     version: JOURNAL_VERSION,
@@ -107,5 +112,6 @@ export function buildJournal(state, now = Date.now()) {
     wheel: RULES.cashback.wheel,
     seeds: state.fair.archive.map((a) => ({ serverSeed: a.serverSeed, serverHash: a.serverHash })),
     rolls: state.rolls.map(exportedRoll),
+    withheld: Number.isInteger(withheld) && withheld > 0 ? withheld : 0,
   };
 }

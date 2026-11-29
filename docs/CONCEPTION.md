@@ -41,8 +41,9 @@ Comment c'est obtenu, à chaque mouvement du coffre (`packTable()` dans `js/cata
 - des probabilités en progression géométrique d'un palier au suivant, dont la
   raison est réglée pour que le retour tombe sur la cible du pack (`target`
   dans `js/data/packs.js`) ;
-- à l'intérieur d'un palier, un poids proportionnel au nombre d'exemplaires et
-  inversement proportionnel à la cote.
+- à l'intérieur d'un palier, un poids proportionnel au nombre d'exemplaires
+  tirables (colonne « Tirables » de la table du pack : le coffre, moins ce qui est
+  mis de côté pour un giveaway en cours) et inversement proportionnel à la cote.
 
 Un pack dont le coffre ne garnit pas trois paliers, ou qui ne peut pas
 atteindre sa cible à un point près, passe en rupture. `npm run smoke` vérifie

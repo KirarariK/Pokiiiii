@@ -47,12 +47,13 @@ const PLEDGES = [
 ];
 
 /**
- * Pondération des cartes à l'intérieur d'un palier, telle que catalog.js la calcule : poids = exemplaires au coffre
+ * Pondération des cartes à l'intérieur d'un palier, telle que catalog.js la calcule : poids = exemplaires tirables
+ * (colonne « Tirables » de la table du pack : le coffre moins ce qui est mis de côté pour un giveaway en cours)
  * × (cote plancher / cote)^pente. Sans pente, seuls les exemplaires comptent ; avec la pente par défaut (1), la
  * probabilité est aussi inversement proportionnelle à la cote, à exemplaires égaux.
  */
 function withinTier() {
-  const copies = 'proportionnelle au nombre d’exemplaires au coffre (colonne « Au coffre » de la table du pack)';
+  const copies = 'proportionnelle au nombre d’exemplaires tirables (colonne « Tirables » de la table du pack ; les exemplaires mis de côté pour un giveaway en cours n’y comptent pas)';
   if (!RULES.tierSkew) return `la probabilité d’une carte est ${copies} : à exemplaires égaux, deux cartes ont la même probabilité, quelle que soit leur cote.`;
   const byValue = RULES.tierSkew === 1 ? 'inversement proportionnelle à sa cote' : 'd’autant plus faible que sa cote est élevée';
   return `la probabilité d’une carte est ${copies} et ${byValue} : à exemplaires égaux, les moins chères sortent plus souvent, comme dans un stock réel.`;
