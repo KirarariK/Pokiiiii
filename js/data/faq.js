@@ -126,7 +126,7 @@ export function faq() {
     },
     {
       q: 'À quel prix puis-je revendre ma carte ?',
-      a: `<p><strong>${rate} % de sa cote</strong> pendant les ${RULES.buybackLockMinutes} minutes qui suivent l'achat (le compte à rebours part de l'achat, pas de la révélation de la carte). Passé ce délai, le rachat se fait à <strong>${later} %</strong>. La cote retenue est celle du tirage pendant la garantie ; ensuite, c'est la plus basse des deux, celle du tirage ou celle du jour.</p>
+      a: `<p><strong>${rate} % de sa cote</strong> pendant les ${RULES.buybackLockMinutes} minutes qui suivent l'achat (l'heure limite part de l'achat, pas de la révélation de la carte ; elle s'affiche à la minute près sur la carte révélée). Passé ce délai, le rachat se fait à <strong>${later} %</strong>. La cote retenue est celle du tirage pendant la garantie ; ensuite, c'est la plus basse des deux, celle du tirage ou celle du jour.</p>
           <p>Le montant est crédité sur ton solde fictif. Tu peux aussi garder ta carte dans ta collection.</p>`,
     },
     {

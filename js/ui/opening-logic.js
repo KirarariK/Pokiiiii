@@ -7,6 +7,8 @@
 // le temps qu'on passe sur chaque carte, plus court quand elle ne rembourse pas son pack,
 // plus long quand le gain est réel.
 
+import { receiptPath } from '../fair.js';
+
 /** À partir de ce nombre de cartes, l'ouverture en chaîne est proposée (et active d'office). */
 export const CHAIN_MIN = 5;
 
@@ -114,3 +116,29 @@ export function bestBefore(cards, before) {
  * @param {{ value: number, previousBest: number, wins: boolean }} p
  */
 export const isRecord = ({ value, previousBest, wins }) => wins && previousBest > 0 && value > previousBest;
+
+/* ----------------------------------------------------------------- bilan */
+
+/**
+ * Début du bilan « depuis ton arrivée » d'un récapitulatif : celui de la session, ramené à l'heure de la commande
+ * quand celle-ci est plus ancienne. Le bilan compte ainsi toujours la commande affichée juste au-dessus, même après
+ * un rechargement (début de session plus récent que l'achat). Une heure de commande illisible (0) est ignorée.
+ * @param {number} sessionStart  début de la session (ms)
+ * @param {number} orderAt       heure de la commande (ms)
+ */
+export const bilanStart = (sessionStart, orderAt) => (Number.isFinite(orderAt) && orderAt > 0 && orderAt < sessionStart ? orderAt : sessionStart);
+
+/* ----------------------------------------------------------------- preuve */
+
+/**
+ * Lien « Vérifier ce tirage » d'une carte : le reçu de SON tirage (`?h=` désigne la graine serveur par le début de son
+ * empreinte : après un renouvellement des graines, un même numéro existe dans plusieurs cycles). Sans numéro lisible,
+ * la page d'équité ; sans empreinte lisible, le numéro seul (le reçu le plus récent de ce numéro).
+ * @param {{ nonce?: unknown, hash?: unknown } | undefined | null} roll  tirage enregistré avec la carte
+ */
+export function proofHref(roll) {
+  const nonce = roll?.nonce;
+  if (!Number.isInteger(nonce) || nonce < 0) return '#/equite';
+  if (typeof roll.hash === 'string' && /^[0-9a-f]{12,}$/i.test(roll.hash)) return `#${receiptPath({ nonce, hash: roll.hash })}`;
+  return `#/equite/tirage/${nonce}`;
+}

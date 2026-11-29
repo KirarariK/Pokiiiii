@@ -24,17 +24,17 @@ import { RULES } from '../config.js';
 import { cardById, cardRef, packAvailable } from '../catalog.js';
 import { RARITIES, packBySlug } from '../data/packs.js';
 import { drawFromPack } from '../draw.js';
-import { esc, eur, imgUrl, num } from '../format.js';
+import { esc, eur, imgUrl, num, pct } from '../format.js';
 import { icon } from '../icons.js';
 import { intFrom, seeded } from '../rng.js';
 import { buybackOf, buybackRate, canShip, getState, markRevealed, ownedByUid, sellCards, setSetting } from '../store.js';
 import { emptyState } from '../ui/blocks.js';
 import { cardBack, cardImage, rarityBadge } from '../ui/card.js';
-import { disarmAll, tapTwice } from '../ui/confirm-tap.js';
+import { disarmAll, isArmed, tapTwice } from '../ui/confirm-tap.js';
 import { refreshCountdowns } from '../ui/countdown.js';
 import { HAPTIC_REVEAL, attachTilt, burst, countUp, haptic, motionOk, sfx, shake } from '../ui/effects.js';
 import { openModal, toast } from '../ui/modal.js';
-import { CHAIN_MIN, bestBefore, chainApplies, isRecord, perspectiveOf, ratioLabel, reelPlan, spinEase, stakesOf, timingFor } from '../ui/opening-logic.js';
+import { CHAIN_MIN, bestBefore, chainApplies, isRecord, perspectiveOf, proofHref, ratioLabel, reelPlan, spinEase, stakesOf, timingFor } from '../ui/opening-logic.js';
 import { railHtml, slotAttrs, slotInner } from '../ui/opening-rail.js';
 import { lockLine, summaryHtml } from '../ui/opening-summary.js';
 import { packArt, packArtInfo, themeGlow } from '../ui/pack-art.js';
@@ -42,8 +42,27 @@ import { openShipping } from '../ui/collection-flows.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Début de la session (chargement du site) : sert au bilan « depuis ton arrivée » du récapitulatif. */
-const sessionStart = Date.now();
+/** Au-delà, un début de session gardé dans l'onglet est considéré comme périmé (onglet resté ouvert des jours). */
+const SESSION_MAX_MS = 12 * 3_600_000;
+const SESSION_KEY = 'coffreo.session.v1';
+
+/**
+ * Début de la session : sert au bilan « depuis ton arrivée » du récapitulatif. Il est gardé dans l'onglet
+ * (sessionStorage) : un rechargement en pleine ouverture ne remet pas le bilan à zéro. Sans stockage
+ * (navigation privée, accès refusé), c'est le chargement de la page.
+ */
+function startOfSession() {
+  const now = Date.now();
+  try {
+    const saved = Number(sessionStorage.getItem(SESSION_KEY));
+    if (Number.isFinite(saved) && saved > 0 && saved <= now && now - saved < SESSION_MAX_MS) return saved;
+    sessionStorage.setItem(SESSION_KEY, String(now));
+  } catch {
+    // Stockage indisponible : le repli est l'instant du chargement.
+  }
+  return now;
+}
+const sessionStart = startOfSession();
 
 /** Carte possédée dont la fiche existe toujours au catalogue. */
 const known = (owned) => Boolean(owned && cardById(owned.cardId));
@@ -632,8 +651,7 @@ export default {
       const single = total === 1;
       const last = index === queue.length - 1;
       const locked = Date.now() < lockUntil;
-      const nonce = owned.roll?.nonce;
-      const proof = Number.isInteger(nonce) && nonce >= 0 ? `#/equite/tirage/${nonce}` : '#/equite';
+      const proof = proofHref(owned.roll);
       const keep = single
         ? `<a class="btn btn--primary btn--lg" href="#/collection">${icon('archive', { size: 18 })}Garder au coffre</a>`
         : `<button class="btn btn--primary btn--lg" type="button" data-next>${icon('archive', { size: 18 })}${last ? 'Garder · voir le récapitulatif' : 'Garder · carte suivante'}${icon('arrow-right', { size: 18 })}</button>`;
@@ -646,15 +664,17 @@ export default {
           <h2 class="opening__name" tabindex="-1" data-focus>${esc(card.name)}</h2>
           <p class="opening__meta">${esc(card.set)} · ${esc(cardRef(card))}</p>
           <p class="opening__value"><span data-value aria-hidden="true">${eur(0)}</span><span class="sr-only">${eur(owned.value)}</span><small>cote indicative</small></p>
-          ${perspectiveHtml(owned, slot)}
+          <div class="opening__persp" data-persp>${perspectiveHtml(owned, slot)}</div>
         </div>
-        <div class="opening__actions" role="group" aria-label="Que faire de cette carte ?">
-          <button class="btn btn--secondary btn--lg" type="button" data-sell-one>${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(owned))}</button>
-          ${ship}
-          ${keep}
+        <div class="opening__dock">
+          <div class="opening__actions" role="group" aria-label="Que faire de cette carte ?">
+            <button class="btn btn--secondary btn--lg" type="button" data-sell-one>${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(owned))}</button>
+            ${ship}
+            ${keep}
+          </div>
+          <p class="opening__arm" data-arm-note role="status"></p>
         </div>
         ${canShip(owned) ? '' : `<p class="opening__why" id="ship-why">${icon('truck', { size: 14 })}Livraison possible une fois le bonus joué : tu peux garder la carte au coffre ou la revendre.</p>`}
-        <p class="opening__arm" data-arm-note role="status"></p>
         ${locked ? lockLine(lockUntil) : ''}
         <p class="opening__kept">${icon('shield-check', { size: 14 })}Ticket n° ${num(owned.roll?.ticket ?? 0)} · <a href="${proof}">Vérifier ce tirage</a></p>`;
     }
@@ -1007,6 +1027,24 @@ export default {
       refreshCountdowns(root);
     }
 
+    /** Sélecteur de la commande qui a le focus dans le récapitulatif, pour la retrouver après un nouveau dessin. */
+    function focusedKey() {
+      const el = document.activeElement;
+      if (!el || el === document.body || !root.contains(el)) return null;
+      if (el.dataset.sell) return `[data-sell="${CSS.escape(el.dataset.sell)}"]`;
+      if (el.hasAttribute('data-sell-all')) return '[data-sell-all]';
+      if (el.hasAttribute('data-focus')) return '[data-focus]';
+      const href = el.getAttribute('href');
+      return href ? `a[href="${CSS.escape(href)}"]` : null;
+    }
+
+    /** Redessine le récapitulatif sans geste de vente (fin de la garantie, montant périmé) : le focus reste sur la même commande. */
+    function repaintSummary() {
+      const key = focusedKey();
+      paintSummary();
+      if (key) focusEl(root.querySelector(key));
+    }
+
     /* ---------------------------------------------------------------- ventes */
 
     function sell(uids) {
@@ -1080,23 +1118,32 @@ export default {
           root.querySelector('[data-sell-one]')?.setAttribute('disabled', '');
           root.querySelector('.opening .lock')?.remove();
           if (total > 1) focusEl(root.querySelector('[data-next]'));
+          else focusEl(root.querySelector('.opening__actions a'));
         } else next();
       });
     }
+
+    /** Focus sur le bouton d'une case du rail, après qu'une vente ou une livraison l'a redessinée (celui d'avant n'existe plus). */
+    const focusSlot = (slot) => focusEl(railEl.children[slot]?.querySelector('button'));
 
     /** Carte du rail, rouverte dans une fenêtre : cote, rachat, revente en deux temps, livraison. */
     function openRailCard(slot) {
       const { owned, card } = rowOf(slot);
       if (!card) return;
       const kept = owned.status === 'coffre';
-      const buyback = buybackOf(owned);
-      const p = perspectiveOf({ value: owned.value, price: pack.price, buyback });
-      const line =
-        p.kind === 'win'
-          ? `${ratioLabel(p.ratio)} le prix du pack · +${eur(p.gain)} au rachat immédiat`
-          : p.gain < 0
-            ? `${eur(p.value)} de cote pour ${eur(p.price)} payés · rachat ${eur(p.buyback)} (−${eur(-p.gain)})`
-            : `${eur(p.value)} de cote pour ${eur(p.price)} payés`;
+      /** Ce que la fenêtre montre du rachat, au tarif du moment (il change quand la garantie de prix s'achève). */
+      const factsOf = () => {
+        const buyback = buybackOf(owned);
+        const p = perspectiveOf({ value: owned.value, price: pack.price, buyback });
+        const line =
+          p.kind === 'win'
+            ? `${ratioLabel(p.ratio)} le prix du pack · +${eur(p.gain)} au rachat immédiat`
+            : p.gain < 0
+              ? `${eur(p.value)} de cote pour ${eur(p.price)} payés · rachat ${eur(p.buyback)} (−${eur(-p.gain)})`
+              : `${eur(p.value)} de cote pour ${eur(p.price)} payés`;
+        return { buyback, p, line };
+      };
+      const first = factsOf();
       openModal({
         title: card.name,
         size: 'sm',
@@ -1108,38 +1155,66 @@ export default {
               <div><dt>Carte</dt><dd>${slot + 1} sur ${total}</dd></div>
               <div><dt>Extension</dt><dd>${esc(card.set)} · ${esc(cardRef(card))}</dd></div>
               <div><dt>Cote indicative</dt><dd><strong>${eur(owned.value)}</strong></dd></div>
-              <div><dt>Rachat</dt><dd>${kept ? `<strong>${eur(buyback)}</strong>` : owned.status === 'vendue' ? `revendue ${eur(owned.soldFor)}` : 'en livraison'}</dd></div>
+              <div><dt>Rachat</dt><dd data-rail-buyback>${kept ? `<strong>${eur(first.buyback)}</strong>` : owned.status === 'vendue' ? `revendue ${eur(owned.soldFor)}` : 'en livraison'}</dd></div>
             </dl>
-            <p class="opening__gap ${p.kind === 'win' ? 'pos' : ''}">${line}</p>
+            <p class="opening__gap ${first.p.kind === 'win' ? 'pos' : ''}" data-rail-gap>${first.line}</p>
             <p class="opening__arm opening__arm--modal" data-arm-note role="status"></p>
+            ${kept && Date.now() < lockUntil ? lockLine(lockUntil) : ''}
           </div>
         </div>`,
         footer: kept
           ? `${canShip(owned) ? `<button class="btn btn--secondary" type="button" data-modal-ship>${icon('truck', { size: 16 })}Faire livrer</button>` : ''}
-             <button class="btn btn--primary" type="button" data-modal-sell>${icon('hand-coins', { size: 16 })}Revendre ${eur(buyback)}</button>`
+             <button class="btn btn--primary" type="button" data-modal-sell>${icon('hand-coins', { size: 16 })}Revendre ${eur(first.buyback)}</button>`
           : `<button class="btn btn--secondary" type="button" data-close>Fermer</button>`,
         onMount(el, close) {
-          el.querySelector('[data-modal-sell]')?.addEventListener('click', (e) => {
-            const btn = e.currentTarget;
-            tapTwice(btn, {
-              value: buyback,
-              armedHtml: `${icon('check', { size: 16 })}Confirmer : +${eur(buyback)}`,
+          const sellBtn = el.querySelector('[data-modal-sell]');
+          /** Repeint tout ce que la fenêtre montre du rachat au tarif du moment : ligne « Rachat », écart au prix payé, bouton. */
+          const repaint = () => {
+            if (!sellBtn || owned.status !== 'coffre') return;
+            disarmAll();
+            const f = factsOf();
+            const dd = el.querySelector('[data-rail-buyback]');
+            if (dd) dd.innerHTML = `<strong>${eur(f.buyback)}</strong>`;
+            const gap = el.querySelector('[data-rail-gap]');
+            if (gap) {
+              gap.textContent = f.line;
+              gap.classList.toggle('pos', f.p.kind === 'win');
+            }
+            if (Date.now() >= lockUntil) el.querySelector('.lock')?.remove();
+            sellBtn.innerHTML = `${icon('hand-coins', { size: 16 })}Revendre ${eur(f.buyback)}`;
+          };
+          // La garantie s'achève fenêtre ouverte : les montants affichés passent au tarif différé, et le joueur en est prévenu.
+          el.addEventListener('countdown:end', () => {
+            repaint();
+            tellLockEnd();
+          });
+          sellBtn?.addEventListener('click', () => {
+            // Premier toucher : ce qui est montré est le rachat d'AUJOURD'HUI, jamais celui du moment où la fenêtre s'est ouverte.
+            if (!isArmed(sellBtn)) repaint();
+            const amount = buybackOf(owned);
+            tapTwice(sellBtn, {
+              value: amount,
+              armedHtml: `${icon('check', { size: 16 })}Confirmer : +${eur(amount)}`,
               note: el.querySelector('[data-arm-note]'),
-              noteText: `Touche encore pour revendre pour ${eur(buyback)}. Sans second toucher, rien n'est vendu.`,
+              noteText: `Touche encore pour revendre pour ${eur(amount)}. Sans second toucher, rien n'est vendu.`,
               onConfirm(shown) {
                 if (amountChanged(shown, buybackOf(owned))) {
-                  btn.innerHTML = `${icon('hand-coins', { size: 16 })}Revendre ${eur(buybackOf(owned))}`;
+                  repaint();
                   return;
                 }
                 if (!sell([owned.uid])) return;
                 close();
                 paintSlot(slot);
+                focusSlot(slot);
               },
             });
           });
           el.querySelector('[data-modal-ship]')?.addEventListener('click', () => {
             close();
-            openShipping([owned.uid], () => paintSlot(slot));
+            openShipping([owned.uid], () => {
+              paintSlot(slot);
+              focusSlot(slot);
+            });
           });
         },
         onClose: () => disarmAll(),
@@ -1213,7 +1288,7 @@ export default {
           note: root.querySelector('[data-arm-note]'),
           noteText: `Touche encore pour revendre pour ${eur(amount)}. Sans second toucher, rien n'est vendu.`,
           onConfirm(shown) {
-            if (amountChanged(shown, buybackOf(owned))) onLockEnd();
+            if (amountChanged(shown, buybackOf(owned))) refreshRates();
             else sellCurrent();
           },
         });
@@ -1233,7 +1308,7 @@ export default {
           note: root.querySelector('[data-arm-note]'),
           noteText: `Touche encore pour revendre pour ${eur(amount)}. Sans second toucher, rien n’est vendu.`,
           onConfirm(shown) {
-            if (amountChanged(shown, buybackOf(ownedByUid(one.dataset.sell)))) paintSummary();
+            if (amountChanged(shown, buybackOf(ownedByUid(one.dataset.sell)))) repaintSummary();
             else if (sell([one.dataset.sell])) afterSummarySale(position);
           },
         });
@@ -1251,7 +1326,7 @@ export default {
           noteText: `Touche encore pour revendre ${uids.length} cartes pour ${eur(amount)}. Sans second toucher, rien n’est vendu.`,
           onConfirm(shown) {
             const now = uids.reduce((sum, id) => sum + buybackOf(ownedByUid(id)), 0);
-            if (amountChanged(shown, now)) paintSummary();
+            if (amountChanged(shown, now)) repaintSummary();
             else if (sell(uids)) afterSummarySale(0);
           },
         });
@@ -1266,16 +1341,41 @@ export default {
       skipSpin?.();
     };
 
-    // Fin de la garantie de prix : les montants de rachat affichés passent au tarif différé.
-    const onLockEnd = () => {
+    /**
+     * Les montants de rachat affichés passent au tarif du moment : la carte en cours (bouton, écart au prix payé,
+     * mini-bilan) ou le récapitulatif, sans perdre le focus.
+     */
+    function refreshRates() {
       disarmAll();
       if (root.querySelector('.summary')) {
-        paintSummary();
+        repaintSummary();
         return;
       }
       root.querySelector('.opening .lock')?.remove();
+      const owned = queue[index];
+      if (!owned || owned.status !== 'coffre') return;
       const btn = root.querySelector('[data-sell-one]');
-      if (btn && queue[index]?.status === 'coffre') btn.innerHTML = `${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(queue[index]))}`;
+      if (btn) btn.innerHTML = `${icon('hand-coins', { size: 18 })}Revendre ${eur(buybackOf(owned))}`;
+      const persp = root.querySelector('[data-persp]');
+      if (persp) persp.innerHTML = perspectiveHtml(owned, slotOf(owned));
+    }
+
+    /**
+     * Prévient, une seule fois, que la garantie de prix est terminée. La zone d'annonces globale lit le texte (celle
+     * de la scène n'existe plus une fois le récapitulatif affiché) ; la page et une fenêtre ouverte peuvent toutes
+     * deux voir l'échéance au même instant.
+     */
+    let lockEndTold = false;
+    function tellLockEnd() {
+      if (lockEndTold) return;
+      lockEndTold = true;
+      toast(`La garantie de prix est terminée : le rachat passe à ${pct(RULES.buybackLaterRate * 100)} de la cote.`, 'info');
+    }
+
+    // Fin de la garantie de prix : tout ce qui est affiché passe au tarif différé, et le joueur en est prévenu.
+    const onLockEnd = () => {
+      refreshRates();
+      tellLockEnd();
     };
 
     // Geste de déchirure : on glisse de gauche à droite le long du haut du pack.

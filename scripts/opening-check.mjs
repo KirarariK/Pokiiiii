@@ -6,7 +6,9 @@
 import './shim-storage.mjs';
 import { STORAGE_KEY } from '../js/config.js';
 import { clockTime, countdownInline, deadlineInline } from '../js/ui/countdown.js';
-import { CHAIN_MIN, bestBefore, chainApplies, isRecord, perspectiveOf, ratioLabel, reelPlan, spinEase, stakesOf, timingFor, touchToReveal } from '../js/ui/opening-logic.js';
+import { CHAIN_MIN, bestBefore, bilanStart, chainApplies, isRecord, perspectiveOf, proofHref, ratioLabel, reelPlan, spinEase, stakesOf, timingFor, touchToReveal } from '../js/ui/opening-logic.js';
+import { faq } from '../js/data/faq.js';
+import fs from 'node:fs';
 import * as store from '../js/store.js';
 
 /** @param {(ok: boolean, message: string) => void} check */
@@ -50,6 +52,27 @@ export async function run(check) {
   check(clockTime(new Date(2026, 10, 28, 14, 32, 40).getTime(), now) === '14:32', "heure limite arrondie vers le bas : jamais plus tardive que la règle");
   check(clockTime(new Date(2026, 10, 29, 0, 4).getTime(), new Date(2026, 10, 28, 23, 55).getTime()) === 'demain 00:04', 'une échéance après minuit le dit');
   check(!deadlineInline(now, '').includes('role="timer"') && countdownInline(now, 'clock') === deadlineInline(now), 'l\'heure fixe n\'est pas un minuteur (le format « clock » y mène)');
+
+  /* Lien « Vérifier ce tirage » : le reçu du tirage de la carte, pas celui d'un autre cycle de graines. */
+  const hash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9';
+  check(proofHref({ nonce: 7, hash }) === '#/equite/tirage/7?h=a1b2c3d4e5f6', 'lien de vérification : numéro du tirage et début de l\'empreinte de la graine');
+  check(proofHref({ nonce: 7 }) === '#/equite/tirage/7' && proofHref({ nonce: 7, hash: '"><x' }) === '#/equite/tirage/7', 'empreinte absente ou illisible : numéro seul, rien d\'injecté dans le lien');
+  check(proofHref({ nonce: -1, hash }) === '#/equite' && proofHref({ nonce: '7', hash }) === '#/equite' && proofHref(undefined) === '#/equite', 'numéro illisible : page d\'équité');
+
+  /* Bilan « depuis ton arrivée » : il compte toujours la commande affichée au-dessus. */
+  check(bilanStart(5000, 4000) === 4000, 'début de session plus récent que la commande (rechargement) : le bilan part de la commande');
+  check(bilanStart(3000, 4000) === 3000 && bilanStart(3000, 0) === 3000 && bilanStart(3000, Number.NaN) === 3000, 'session plus ancienne, ou heure de commande illisible : le début de session');
+
+  /* Garantie de rachat : une heure fixe, jamais un compte à rebours, dans la FAQ comme à l'écran. */
+  const resale = faq().find((item) => /revendre ma carte/.test(item.q));
+  check(Boolean(resale) && !/compte à rebours/i.test(resale.a) && /heure limite/.test(resale.a), 'la FAQ parle d\'une heure limite, pas d\'un compte à rebours');
+
+  /* Téléphone : les actions de la carte restent collées au bas de l'écran (sticky), cibles de 44 px dans la barre. */
+  const css = fs.readFileSync(new URL('../css/opening-plus.css', import.meta.url), 'utf8');
+  const view = fs.readFileSync(new URL('../js/views/opening.js', import.meta.url), 'utf8');
+  const dock = css.match(/\.opening\[data-phase='revealed'\] \.opening__dock \{[^}]*\}/);
+  check(Boolean(dock) && /position:\s*sticky/.test(dock[0]) && /bottom:\s*0/.test(dock[0]) && /\.opening \{[^}]*overflow:\s*clip/.test(css), 'téléphone : la zone d\'actions se colle au bas de l\'écran (overflow clip sur la scène)');
+  check(view.includes('class="opening__dock"') && /\.opening__tool:not\(\.opening__tool--skip\) \{ width: 44px; min-width: 44px/.test(css), 'téléphone : la zone d\'actions existe dans la scène, boutons de la barre à 44 px');
 
   /* Réglages d'ouverture relus du stockage : un état illisible reprend le défaut. */
   const saved = globalThis.localStorage.getItem(STORAGE_KEY);
