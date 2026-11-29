@@ -71,7 +71,10 @@ function budgetNote() {
     if (balance < cheapest.price) return note(`Ton solde (${eur(balance)}) ne permet pas encore d'ouvrir un pack. L'essai gratuit tire dans la même table, sans rien dépenser.`, 'info');
     const affordable = open.filter((p) => p.price <= balance);
     const dearest = affordable[affordable.length - 1];
-    return note(`Avec ton solde de <strong>${eur(balance)}</strong>, tu peux ouvrir jusqu'à ${plural(Math.min(RULES.maxPacksPerOrder, Math.floor(balance / cheapest.price)), 'pack', 'packs')} ${esc(cheapest.short)}, ou un seul ${esc(dearest.name)} (${eur(dearest.price)}) au plus cher.`, 'info');
+    const count = (pack) => Math.min(RULES.maxPacksPerOrder, Math.floor(balance / pack.price));
+    // Le pack le plus cher que le solde permet : combien on peut en ouvrir (jamais « un seul » si le solde en permet deux).
+    const dearOnly = dearest.slug === cheapest.slug ? '' : count(dearest) > 1 ? `, ou jusqu'à ${count(dearest)} ${esc(dearest.name)} (${eur(dearest.price)} l'un)` : `, ou un seul ${esc(dearest.name)} (${eur(dearest.price)})`;
+    return note(`Avec ton solde de <strong>${eur(balance)}</strong>, tu peux ouvrir jusqu'à ${plural(count(cheapest), 'pack', 'packs')} ${esc(cheapest.short)}${dearOnly}.`, 'info');
   }
   return note(
     `<strong>Compte démo :</strong> ${eur(RULES.welcomeCredit)} de crédits fictifs, à jouer ${RULES.bonus.wagering} fois en packs avant d'être retirables. Avec eux, un ${esc(cheapest.name)} (${eur(cheapest.price)}) rend en moyenne ${pct(packReturn(cheapest) * 100)}. <a href="#/connexion?mode=inscription">Voir les conditions et créer un compte</a> · <a href="#/packs/${cheapest.slug}?essai=1">Essayer d'abord sans compte</a>`,

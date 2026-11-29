@@ -40,8 +40,11 @@ export function guardrails(now = Date.now()) {
 const line = (cls, iconName, html, { role = '', action = '' } = {}) =>
   `<div class="statusbar__item ${cls}"${role ? ` role="${role}"` : ''}>${icon(iconName, { size: 17 })}<p>${html}</p>${action}</div>`;
 
-/** Texte du bandeau de suspension : pause courte, ou exclusion volontaire (en cours, terminée, reprise demandée). */
-function suspensionLine(sus) {
+/**
+ * Texte du bandeau de suspension : pause courte, ou exclusion volontaire (en cours, terminée, reprise demandée).
+ * Aussi la phrase de la fenêtre de recharge d'un compte suspendu : même motif, mêmes dates.
+ */
+export function suspensionLine(sus) {
   if (sus.kind === 'pause') {
     return `<strong>Ton compte est en pause</strong> jusqu'au ${esc(dateTimeFr(sus.until))} : achats, recharges, évolutions, roue et participations sont suspendus. <a href="#/parametres">Voir mes réglages</a>`;
   }

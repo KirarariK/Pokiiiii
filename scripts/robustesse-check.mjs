@@ -129,6 +129,16 @@ export async function run(check) {
     await pass('solde géant : ramené à 0', (s) => { s.balance = 1e300; }, (st) => st.balance === 0);
     await pass('compte : date de création illisible ou géante remplacée, pseudo illisible = compte absent', (s) => { s.user.since = 1e300; }, (st) => Number.isFinite(st.user.since) && st.user.since < Date.now() + 1000);
     await pass('compte : pseudo qui n\'est pas un texte', (s) => { s.user = { pseudo: { a: 1 }, since: 'q' }; }, (st) => st.user === null);
+    // « À révéler » : un identifiant sans carte possédée et connue (stockage abîmé, fiche ou pack retirés) bloquerait les achats
+    // pour de bon (la page pack renvoie vers une ouverture vide). Il est écarté au chargement, les vraies cartes sont gardées.
+    const real = s0.cards.filter((c) => c.status === 'coffre');
+    await pass('à révéler : un identifiant fantôme ou la carte d\'un autre état (vendue, inconnue) est écarté au chargement, la vraie carte reste', (s) => {
+      const sold = s.cards.find((c) => c.status === 'vendue');
+      s.pending = ['abc123', 'zzzzzz', sold.uid, real[0].uid];
+      s.cards.find((c) => c.uid === real[1].uid).pack = 'pack-disparu';
+      s.pending.push(real[1].uid);
+    }, (st) => st.pending.length === 1 && st.pending[0] === real[0].uid);
+    await pass('à révéler : un même identifiant n\'est compté qu\'une fois', (s) => { s.pending = [real[0].uid, real[0].uid]; }, (st) => st.pending.length === 1);
     await pass('dernière commande illisible : abandonnée', (s) => { s.lastOrder = { pack: '__proto__', qty: 'x', total: {}, at: 'q', uids: 5 }; }, (st) => st.lastOrder === null);
     await pass('réglages illisibles : valeurs par défaut', (s) => { s.settings = { sound: 'x', motion: null, fast: {}, realityCheck: 'q', instant: 5, chain: 'oui', haptics: [] }; }, (st) => Object.entries(st.settings).every(([k, v]) => (k === 'realityCheck' ? Number.isFinite(v) && v > 0 : typeof v === 'boolean')));
 
@@ -246,6 +256,27 @@ export async function run(check) {
         }
       }
       check(legalOk, 'page Documents légaux : « __proto__ », « constructor » et autres noms hérités donnent « Document introuvable », sans exception');
+
+      // Ouverture : la file « à révéler » fait foi. Sans dernière commande, ou avec une commande qui n'est pas la sienne, la
+      // commande est reconstruite depuis les cartes à révéler (sinon : « Rien à ouvrir » et des achats bloqués sans issue).
+      const { orderCards } = await import('../js/ui/opening-order.js');
+      // Trois cartes d'une même commande (même numéro), toutes à révéler : fabriquées à partir d'une vraie carte du coffre.
+      const lead = { ...s0.cards.find((c) => c.status === 'coffre' && c.order && PACKS.some((p) => p.slug === c.pack)), order: 'oRobuste1' };
+      const mates = [0, 1, 2].map((i) => ({ ...lead, uid: `cRobuste${i}`, at: lead.at + i }));
+      for (const [label, mutate] of [
+        ['sans dernière commande', (s) => { s.lastOrder = null; }],
+        ['commande qui ne couvre pas la file', (s) => { s.lastOrder.uids = s.lastOrder.uids.slice(0, 1); }],
+      ]) {
+        swap(await reload((s) => { s.cards.push(...mates.map((c) => ({ ...c }))); s.pending = mates.map((c) => c.uid); mutate(s); }));
+        let found = null;
+        try {
+          found = orderCards();
+        } catch (e) {
+          check(false, `ouverture : orderCards lève « ${e.message} » (${label})`);
+        }
+        swap(saved);
+        check(Boolean(found) && found.pack?.slug === lead.pack && found.queue.length === mates.length && found.queue.every((q) => found.session.some((o) => o.uid === q.uid)) && found.order.qty === found.session.length && found.order.total > 0, `ouverture : ${label}, la commande est reconstruite depuis les ${mates.length} cartes à révéler (jamais « Rien à ouvrir »)`);
+      }
     }
 
     // Reçus : le numéro est un entier décimal sans fantaisie, et le lien d'un reçu illisible renvoie au journal.

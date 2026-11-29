@@ -5,6 +5,21 @@
 // Utilisé pour la revente à l'ouverture : pas de fenêtre modale qui casserait la scène,
 // mais une action irréversible qui ne part jamais d'un toucher par mégarde.
 
+/**
+ * Une touche Entrée maintenue enfoncée répète son « keydown », et chaque répétition clique de nouveau le bouton qui a le
+ * focus : un premier appui arme ou ouvre, la répétition confirme aussitôt, sans second geste. Ce garde-fou, branché une
+ * fois en capture sur le document (voir js/main.js), neutralise la répétition d'Entrée sur un bouton : toute action à
+ * double validation (revente, pause, exclusion, premier achat, Évolution) demande deux appuis distincts.
+ * @param {{ key?: string, repeat?: boolean, target?: { closest?: (selector: string) => unknown }, preventDefault: () => void }} e
+ * @returns {boolean} vrai si la répétition a été neutralisée
+ */
+export function ignoreHeldEnter(e) {
+  if (e.key !== 'Enter' || !e.repeat) return false;
+  if (!e.target?.closest?.('button, [role="button"]')) return false;
+  e.preventDefault();
+  return true;
+}
+
 /** @type {Map<HTMLElement, { restore: string, timer: number, note: HTMLElement | null, value: unknown }>} */
 const armed = new Map();
 let listening = false;
