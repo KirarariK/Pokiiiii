@@ -54,9 +54,9 @@ export function cardSearch({ aside = '' } = {}) {
     <div class="search-band__main">
       <div class="search-band__copy">
         <h2 id="search-title">${icon('search', { size: 22 })}<span>Quelle carte veux-tu ?</span></h2>
-        <p class="muted">Cherche une carte : on te dit de quels packs elle sort, et à quelle chance. ${drawable ? `${num(drawable)} cartes sont tirables en ce moment.` : 'Aucune carte n\'est tirable en ce moment (le coffre est vide).'}</p>
+        <p class="muted">Cherche une carte : on te dit de quels packs elle sort, et à quelle chance. ${drawable ? `${drawable > 1 ? `${num(drawable)} cartes sont tirables` : 'Une seule carte est tirable'} en ce moment.` : 'Aucune carte n\'est tirable en ce moment (le coffre est vide).'}</p>
       </div>
-      <form class="combo" role="search" data-card-search novalidate>
+      <form class="combo" role="search" aria-label="Recherche d'une carte et de ses packs" data-card-search novalidate>
         <div class="combo__field">
           <span class="combo__ico" aria-hidden="true">${icon('search', { size: 18 })}</span>
           <input class="combo__input" type="search" name="q" id="home-q" role="combobox" aria-expanded="false" aria-controls="home-q-list" aria-autocomplete="list" aria-label="Nom d'une carte" placeholder="Nom d'une carte, d'une extension…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">

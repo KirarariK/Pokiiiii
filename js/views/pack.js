@@ -290,7 +290,7 @@ export default {
 
     ${open ? `<section class="section panel panel--pad">
       ${sectionHead('Les plus gros hits', { iconName: 'star' })}
-      <div class="tile-grid tile-grid--5 hits" tabindex="0" role="region" aria-label="Les ${hits.length} cartes les plus chères de ce pack, avec leur chance">
+      <div class="tile-grid tile-grid--5 hits" tabindex="0" role="region" aria-label="${hits.length === 1 ? 'La carte la plus chère de ce pack, avec sa chance' : `Les ${hits.length} cartes les plus chères de ce pack, avec leur chance`}">
         ${hits.map(({ card, rarity, p }) => cardTile(card, { rarity, extra: `<span class="tile__odds"><span>${oneIn(p)}</span><small>${pctFine(p)}</small></span>` })).join('')}
       </div>
     </section>

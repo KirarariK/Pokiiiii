@@ -88,14 +88,14 @@ export function signatureCard(theme) {
 export function themeCard(theme, { selected = false, suggested = false } = {}) {
   return `<button class="theme-card" type="button" role="radio" aria-checked="${selected}" tabindex="${selected ? 0 : -1}" data-theme="${theme.id}" data-theme-pick="${theme.id}">
     <span class="theme-card__scene">
-      <span class="theme-card__img">${cardImage(signatureCard(theme))}</span>
+      <span class="theme-card__img" aria-hidden="true">${cardImage(signatureCard(theme))}</span>
       <span class="theme-card__ui" aria-hidden="true"><i></i><i></i><b></b></span>
-      ${suggested ? '<span class="theme-card__tag">Suggéré</span>' : ''}
+      ${suggested ? '<span class="theme-card__tag" aria-hidden="true">Suggéré</span>' : ''}
       <span class="theme-card__check" aria-hidden="true">${icon('check', { size: 16 })}</span>
     </span>
     <span class="theme-card__label">
       <span class="theme-card__ico">${icon(theme.icon, { size: 20 })}</span>
-      <span><strong>${esc(theme.name)}</strong><small>${esc(theme.mood)} · ${esc(theme.line)}</small></span>
+      <span><strong>${esc(theme.name)}</strong><small>${esc(theme.mood)} · ${esc(theme.line)}${suggested ? '<span class="sr-only"> (suggéré)</span>' : ''}</small></span>
     </span>
   </button>`;
 }
