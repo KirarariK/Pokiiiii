@@ -16,7 +16,7 @@ import { PACKS, RARITIES } from '../data/packs.js';
 import { dateTimeFr, esc, eur, eurShort, imgUrl, num, pct, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { clearStock, exportStock, importStock, priceOverride, qtyOf, resetStock, setPrice, setStock, setStockMany, usingDemoStock } from '../stock.js';
-import { getState, holdBackOwnedCards, houseLedger, ownedByUid, updateShipment } from '../store.js';
+import { getState, holdBackOwnedCards, houseLedger, ownedByUid, shipmentNumber, updateShipment } from '../store.js';
 import { emptyState, note, pageHead, statTile } from '../ui/blocks.js';
 import { confirmDialog, toast } from '../ui/modal.js';
 import pilotage from './pilotage.js';
@@ -241,17 +241,18 @@ function shipmentsTab() {
             const cards = s.uids.map(ownedByUid).filter(Boolean).map((o) => cardById(o.cardId)).filter(Boolean);
             const a = s.address;
             return `<tr data-ship="${esc(s.id)}">
-              <td class="nowrap muted">${dateTimeFr(s.at)}</td>
+              <td class="nowrap muted">${dateTimeFr(s.at)}<br><span class="small">${esc(shipmentNumber(s))}</span></td>
               <td>${cards.map((c) => `${esc(c.name)} <span class="muted small">${esc(cardRef(c))}</span>`).join('<br>')}</td>
               <td class="small">${esc(a.name)}<br><span class="muted">${esc(a.line1)}${a.line2 ? `, ${esc(a.line2)}` : ''}, ${esc(a.zip)} ${esc(a.city)}</span></td>
               <td class="num">${eur(s.fee)}</td>
-              <td><select class="input input--sm" data-ship-status aria-label="État de la livraison">${Object.entries(SHIP_STATUS).map(([k, label]) => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
+              <td><select class="input input--sm" data-ship-status aria-label="État de la livraison">${Object.entries(SHIP_STATUS).map(([k, label]) => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${label}</option>`).join('')}</select><br><span class="small muted" data-ship-when>${(s.events || []).length > 1 ? `dernier changement : ${dateTimeFr(s.events.at(-1).at)}` : 'aucun changement'}</span></td>
               <td><input class="input input--sm" data-ship-tracking placeholder="N° de suivi" value="${esc(s.tracking || '')}" aria-label="Numéro de suivi"></td>
             </tr>`;
           })
           .join('')}
       </tbody>
     </table></div>
+    <p class="small muted">Chaque changement d'état est daté. Quand une demande passe à « Livrée », ses cartes quittent l'onglet « Livraisons » de la collection du joueur ; si tu corriges, elles y reviennent.</p>
   </section>`;
 }
 
@@ -347,7 +348,11 @@ export default {
         const row = e.target.closest('[data-ship]');
         if (!row) return;
         updateShipment(row.dataset.ship, { status: row.querySelector('[data-ship-status]').value, tracking: row.querySelector('[data-ship-tracking]').value });
-        toast('Livraison mise à jour.', 'success');
+        // Chaque changement d'état est daté et repris côté joueur (frise, cartes « livrées »).
+        const sh = getState().shipments.find((x) => x.id === row.dataset.ship);
+        const when = row.querySelector('[data-ship-when]');
+        if (when && sh?.events?.length) when.textContent = `dernier changement : ${dateTimeFr(sh.events.at(-1).at)}`;
+        toast('Livraison mise à jour : le joueur la voit aussitôt.', 'success');
       });
     }
 

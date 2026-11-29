@@ -9,6 +9,13 @@
 // entier entre 0 et 999 999. Quand le joueur renouvelle ses graines, l'ancienne
 // graine serveur est révélée : il peut recalculer tous ses tirages passés.
 //
+// La table de tirage de chaque pack est engagée par une RACINE : l'arbre de
+// Merkle de ses cartes (voir plus bas). Chaque tirage garde la preuve que sa
+// carte et sa plage de tickets figuraient dans la table de cette racine.
+//
+// La spécification exacte (formats, arithmétique, vecteurs de test) est dans
+// docs/EQUITE_SPEC.md ; assets/verify.mjs la refait sans aucun code du site.
+//
 // DÉMO : la graine serveur est créée et stockée dans le navigateur, donc lisible.
 // En production elle ne quitte jamais le serveur tant qu'elle est active.
 //
@@ -26,9 +33,11 @@ const K = new Uint32Array([
 
 const rotr = (x, n) => (x >>> n) | (x << (32 - n));
 
+/** Tableau de travail du SHA-256, réutilisé d'un appel à l'autre (le calcul est synchrone, jamais réentrant). */
+const W = new Uint32Array(64);
+
 /** SHA-256 d'un tableau d'octets. @returns {Uint8Array} 32 octets */
 export function sha256(bytes) {
-  const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
   const bitLen = bytes.length * 8;
   const padded = new Uint8Array((((bytes.length + 8) >> 6) + 1) << 6);
   padded.set(bytes);
@@ -36,7 +45,9 @@ export function sha256(bytes) {
   const view = new DataView(padded.buffer);
   view.setUint32(padded.length - 8, Math.floor(bitLen / 0x100000000));
   view.setUint32(padded.length - 4, bitLen >>> 0);
-  const w = new Uint32Array(64);
+  // Variables locales plutôt qu'un tableau déstructuré : l'arbre de Merkle des tables fait des milliers de hachages.
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a, h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = W;
   for (let off = 0; off < padded.length; off += 64) {
     for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
     for (let i = 16; i < 64; i++) {
@@ -44,7 +55,7 @@ export function sha256(bytes) {
       const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
       w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
     }
-    let [a, b, c, d, e, f, g, hh] = h;
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, hh = h7;
     for (let i = 0; i < 64; i++) {
       const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
       const ch = (e & f) ^ (~e & g);
@@ -61,23 +72,29 @@ export function sha256(bytes) {
       b = a;
       a = (t1 + t2) >>> 0;
     }
-    h[0] = (h[0] + a) >>> 0;
-    h[1] = (h[1] + b) >>> 0;
-    h[2] = (h[2] + c) >>> 0;
-    h[3] = (h[3] + d) >>> 0;
-    h[4] = (h[4] + e) >>> 0;
-    h[5] = (h[5] + f) >>> 0;
-    h[6] = (h[6] + g) >>> 0;
-    h[7] = (h[7] + hh) >>> 0;
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + hh) >>> 0;
   }
   const out = new Uint8Array(32);
   const outView = new DataView(out.buffer);
-  h.forEach((v, i) => outView.setUint32(i * 4, v));
+  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((v, i) => outView.setUint32(i * 4, v));
   return out;
 }
 
-const utf8 = (str) => new TextEncoder().encode(str);
-const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const encoder = new TextEncoder();
+const utf8 = (str) => encoder.encode(str);
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const toHex = (bytes) => {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) out += HEX[bytes[i]];
+  return out;
+};
 
 /** Empreinte SHA-256 d'une chaîne, en hexadécimal. */
 export const sha256Hex = (str) => toHex(sha256(utf8(str)));
@@ -103,15 +120,45 @@ export function hmacHex(key, message) {
   return toHex(sha256(outer));
 }
 
+/** 2^26 : on coupe les 52 bits du condensat en deux moitiés pour que tout le calcul reste exact en virgule flottante. */
+const HALF = 67_108_864;
+
 /**
- * Ticket d'un tirage : entier dans [0, TICKETS).
- * Les 13 premiers chiffres hexadécimaux du HMAC (52 bits) donnent un nombre
- * dans [0, 1), multiplié par le nombre de tickets.
+ * Condensat HMAC (hexadécimal) -> ticket, en arithmétique entière exacte :
+ * ticket = ⌊ n × 1 000 000 / 2^52 ⌋ où n est l'entier des 13 premiers chiffres hexadécimaux.
+ * (Équivalent à `(BigInt('0x' + digest.slice(0, 13)) * 1000000n) >> 52n`, que scripts/smoke.mjs compare.)
  */
-export function ticketFor(serverSeed, clientSeed, nonce, game) {
-  const digest = hmacHex(serverSeed, `${clientSeed}:${nonce}:${game}`);
-  return Math.floor((Number.parseInt(digest.slice(0, 13), 16) / 2 ** 52) * TICKETS);
+export function digestToTicket(digest) {
+  const n = Number.parseInt(digest.slice(0, 13), 16); // < 2^52 : exact
+  const hi = Math.floor(n / HALF);
+  const lo = n - hi * HALF;
+  return Math.floor((hi * TICKETS + Math.floor((lo * TICKETS) / HALF)) / HALF);
 }
+
+/** Message signé pour un tirage : « graine client:numéro:jeu ». */
+export const rollMessage = (clientSeed, nonce, game) => `${clientSeed}:${nonce}:${game}`;
+
+/** Ticket d'un tirage : entier dans [0, TICKETS). La clé du HMAC est la graine serveur lue comme TEXTE (ses 64 caractères), non décodée. */
+export function ticketFor(serverSeed, clientSeed, nonce, game) {
+  return digestToTicket(hmacHex(serverSeed, rollMessage(clientSeed, nonce, game)));
+}
+
+/**
+ * Vecteur de test public (docs/EQUITE_SPEC.md) : n'importe quel outil HMAC-SHA256 doit retrouver ces valeurs.
+ * La graine est le SHA-256 de « coffreo-vecteur-de-test » ; `wrongTicket` est ce que donne l'erreur la plus
+ * courante (clé décodée en octets au lieu d'être lue comme texte).
+ */
+export const TEST_VECTOR = {
+  serverSeed: '5607a5489a70a04b4e7b36e6bbced2c045774baaf53de4fc6e9c007dfa9142ac',
+  serverHash: '3fbfe9c36868c7ccc3eeae0d2b1b214c35f3b3b211b01800ba847cc619514f85',
+  clientSeed: 'vecteur-1',
+  nonce: 7,
+  game: 'pack:rosee',
+  message: 'vecteur-1:7:pack:rosee',
+  digest: '26e2a9f1ce2694c028e46c22c6cd9c61e7b375187286a3996ed40d71b566635a',
+  ticket: 151_896,
+  wrongTicket: 212_696,
+};
 
 function randomHex(bytes) {
   const buf = new Uint8Array(bytes);
@@ -124,3 +171,145 @@ export const newClientSeed = () => randomHex(8);
 
 /** Une graine client acceptable : 4 à 64 caractères imprimables sans deux-points. */
 export const isValidClientSeed = (seed) => typeof seed === 'string' && /^[\x21-\x39\x3b-\x7e]{4,64}$/.test(seed);
+
+/* ------------------------------------------------------- table de tirage prouvée */
+//
+// La table d'un pack (cartes, cotes, plages de tickets) est engagée par une racine : l'empreinte de tête
+// d'un arbre de Merkle « à plages ». Chaque tirage garde la preuve que sa carte et sa plage en font partie,
+// et n'importe qui peut refaire le calcul avec assets/verify.mjs.
+//
+//   feuille  = SHA-256( "L|" id "|" cote "|" de "|" à )                       une par carte, dans l'ordre des tickets
+//   nœud     = SHA-256( "N|" feuille_gauche "|" feuille_droite "|" de "|" à )   « de » = début de la gauche, « à » = fin de la droite
+//
+// À chaque niveau, les nœuds sont appariés deux par deux, de gauche à droite ; un dernier nœud sans voisin
+// passe tel quel au niveau suivant. Comme les plages sont dans les nœuds, la preuve d'une carte montre aussi que
+// sa plage touche celle de ses voisines et que l'ensemble couvre exactement [0, 1 000 000[ sans trou.
+
+/** Une carte de la table, telle qu'elle entre dans l'arbre. @typedef {{ id: string, value: number, from: number, to: number }} TableEntry */
+
+const leafHash = (e) => sha256Hex(`L|${e.id}|${e.value}|${e.from}|${e.to}`);
+const nodeHash = (left, right, from, to) => sha256Hex(`N|${left}|${right}|${from}|${to}`);
+
+/** Plage [de, à[ du nœud d'indice `i` au niveau `k` : les feuilles i·2^k à (i+1)·2^k − 1. */
+const nodeSpan = (entries, k, i) => [entries[i * 2 ** k].from, entries[Math.min((i + 1) * 2 ** k, entries.length) - 1].to];
+
+/**
+ * Arbre de Merkle d'une table.
+ * @param {TableEntry[]} entries  cartes dans l'ordre des tickets
+ * @returns {{ root: string, levels: string[][], entries: TableEntry[] }}  racine vide si la table est vide
+ */
+export function merkleTree(entries) {
+  const levels = [entries.map(leafHash)];
+  for (let k = 0; levels[k].length > 1; k++) {
+    const prev = levels[k];
+    const next = [];
+    for (let i = 0; i < prev.length; i += 2) {
+      if (i + 1 >= prev.length) next.push(prev[i]);
+      else next.push(nodeHash(prev[i], prev[i + 1], nodeSpan(entries, k, i)[0], nodeSpan(entries, k, i + 1)[1]));
+    }
+    levels.push(next);
+  }
+  return { root: levels[levels.length - 1][0] || '', levels, entries };
+}
+
+/** Chemin de preuve d'une carte : les frères rencontrés de la feuille à la racine. */
+export function merkleProof(tree, index) {
+  const steps = [];
+  for (let k = 0; k < tree.levels.length - 1; k++) {
+    const i = Math.floor(index / 2 ** k);
+    const j = i ^ 1;
+    if (j >= tree.levels[k].length) continue; // nœud sans voisin : il remonte tel quel
+    const [from, to] = nodeSpan(tree.entries, k, j);
+    steps.push(j < i ? { side: 'g', hash: tree.levels[k][j], bound: from } : { side: 'd', hash: tree.levels[k][j], bound: to });
+  }
+  return steps;
+}
+
+/** Forme enregistrée d'un chemin : « g:empreinte:borne,d:empreinte:borne » (g = frère à gauche, d = à droite). */
+export const formatProof = (steps) => steps.map((s) => `${s.side}:${s.hash}:${s.bound}`).join(',');
+
+/** Chemin enregistré -> liste d'étapes, ou null s'il est mal formé. Le chemin vide (table d'une seule carte) est valable. */
+export function parseProof(text) {
+  if (text === '') return [];
+  if (typeof text !== 'string' || !/^[gd]:[0-9a-f]{64}:\d{1,7}(,[gd]:[0-9a-f]{64}:\d{1,7})*$/.test(text)) return null;
+  return text.split(',').map((part) => {
+    const [side, hash, bound] = part.split(':');
+    return { side, hash, bound: Number(bound) };
+  });
+}
+
+/**
+ * Recalcule la racine à partir d'une carte et de son chemin, et contrôle que la plage obtenue est toute la table.
+ * @param {TableEntry} leaf
+ * @param {string} proof  chemin enregistré
+ * @param {string} root   racine annoncée
+ * @returns {{ ok: boolean, reason: string, root: string }}
+ */
+export function merkleVerify(leaf, proof, root) {
+  const steps = parseProof(proof);
+  if (!steps) return { ok: false, reason: 'chemin de preuve illisible', root: '' };
+  let { from, to } = leaf;
+  if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to > from && to <= TICKETS)) return { ok: false, reason: 'plage de la carte impossible', root: '' };
+  let hash = leafHash(leaf);
+  for (const s of steps) {
+    if (s.side === 'g') {
+      if (!(s.bound < from)) return { ok: false, reason: 'la plage du voisin de gauche chevauche celle de la carte', root: '' };
+      hash = nodeHash(s.hash, hash, s.bound, to);
+      from = s.bound;
+    } else {
+      if (!(s.bound > to && s.bound <= TICKETS)) return { ok: false, reason: 'la plage du voisin de droite chevauche celle de la carte', root: '' };
+      hash = nodeHash(hash, s.hash, from, s.bound);
+      to = s.bound;
+    }
+  }
+  if (from !== 0 || to !== TICKETS) return { ok: false, reason: `les plages du chemin ne couvrent pas toute la table (${from} à ${to})`, root: hash };
+  if (hash !== root) return { ok: false, reason: 'la racine recalculée diffère de la racine annoncée', root: hash };
+  return { ok: true, reason: '', root: hash };
+}
+
+/** Arbres déjà construits, par liste de lots : une table est recalculée à chaque mouvement du coffre, l'arbre ne se refait que si on le demande. */
+const trees = new WeakMap();
+const entriesOf = (drops) => drops.map((d) => ({ id: d.card.id, value: d.card.value, from: d.from, to: d.to }));
+function treeOf(drops) {
+  let tree = trees.get(drops);
+  if (!tree) {
+    tree = merkleTree(entriesOf(drops));
+    trees.set(drops, tree);
+  }
+  return tree;
+}
+
+/**
+ * Donne à une table de tirage sa racine : `digest` (64 caractères) et `version` (les 12 premiers). Calculées
+ * à la demande, la première fois qu'on les lit : une table que personne n'affiche ne coûte aucun hachage.
+ * @template {{ drops: any[] }} T
+ * @param {T} table
+ * @returns {T}
+ */
+export function attachTableRoot(table) {
+  Object.defineProperties(table, {
+    digest: { get: () => treeOf(table.drops).root, enumerable: false },
+    version: { get: () => treeOf(table.drops).root.slice(0, 12), enumerable: false },
+  });
+  return table;
+}
+
+/** Preuve enregistrée pour un lot de la table (chemin de la feuille à la racine), ou null si le lot n'en fait pas partie. */
+export function tableProof(table, drop) {
+  const index = table.drops.indexOf(drop);
+  return index < 0 ? null : formatProof(merkleProof(treeOf(table.drops), index));
+}
+
+/**
+ * Format d'un tirage de pack : `outcome.pv` vaut 1 sur tous les tirages enregistrés depuis que la preuve d'inclusion est
+ * obligatoire. Un tirage marqué qui n'a pas sa preuve est un écart ; un tirage sans marque est d'avant (ancien format),
+ * toléré mais signalé « sans preuve d'inclusion » (docs/EQUITE_SPEC.md, § 5).
+ */
+export const PROOF_FORMAT = 1;
+
+/**
+ * Adresse du reçu d'un tirage (page « #/equite/tirage/<numéro>?h=<12 caractères> ») : la graine est désignée par le début
+ * de son empreinte. Un tirage dont le numéro ou l'empreinte sont illisibles n'a pas de reçu : on renvoie alors la page du journal.
+ */
+export const receiptPath = (roll) =>
+  Number.isInteger(roll?.nonce) && roll.nonce >= 0 && typeof roll.hash === 'string' && /^[0-9a-f]{12,}$/.test(roll.hash) ? `/equite/tirage/${roll.nonce}?h=${roll.hash.slice(0, 12)}` : '/equite';

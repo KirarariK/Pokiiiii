@@ -90,19 +90,34 @@ Ce ticket est calculé de façon vérifiable (`js/fair.js`) :
 3. un compteur qui avance de 1 à chaque tirage ;
 4. `ticket = HMAC-SHA256(graine serveur, « graine client:compteur:jeu »)`, ramené entre 0 et 999 999.
 
-Quand le joueur renouvelle ses graines, l'ancienne graine serveur est révélée.
-La page **Équité** recalcule alors chaque tirage du journal et affiche
-« Conforme », et propose un vérificateur manuel. Pour un tirage de l'historique,
-le résultat qui fait foi est celui **enregistré** au moment du tirage (carte,
-plage de tickets, version et empreinte de la table) : la table a pu changer
-depuis, et le vérificateur le dit au lieu de présenter la table du moment comme
-celle du tirage.
+Quand le joueur renouvelle ses graines (ou clique sur « Vérifier maintenant »
+dans le reçu d'un tirage), l'ancienne graine serveur est révélée. La page
+**Équité** recalcule alors chaque tirage du journal (empreinte de la graine,
+ticket, plage de la carte, preuve d'inclusion dans la table) et propose un
+vérificateur manuel qui calcule le ticket deux fois, par le code du site et par
+le navigateur (Web Crypto). Chaque tirage a son **reçu** (`#/equite/tirage/<n>`),
+et le journal s'exporte pour être contrôlé par `assets/verify.mjs`, qui n'utilise
+aucun code du site.
+
+La **table** de chaque pack est engagée par une racine : l'arbre de Merkle de
+ses cartes, cotes et plages de tickets (`js/fair.js`). Chaque tirage garde la
+racine de sa table et le chemin de preuve de sa carte : on prouve que la carte
+et sa plage en faisaient partie, et que les plages couvrent tous les tickets
+sans trou. L'achat porte la racine affichée sur la page du pack et est refusé si
+la table a changé entre l'affichage et le clic. Comme chaque carte gagnée sort du
+coffre, chaque tirage d'une commande se fait sur sa propre table.
+
+Le détail exact (formats, arithmétique, vecteurs de test) est dans
+`EQUITE_SPEC.md`.
 
 Limites de la démonstration : la graine « serveur » vit dans le navigateur, donc
 elle est lisible, et les anciennes tables ne sont pas archivées (seules leur
-version et leur empreinte sont conservées avec chaque tirage). En production la
-graine reste côté serveur, les tables sont figées, archivées et datées, et le
-générateur est audité par un laboratoire agréé.
+racine et la preuve de la carte tirée sont conservées avec chaque tirage). Un
+journal fabriqué à la main passerait donc tous les contrôles : la spécification
+et le vérificateur sont ceux d'un vrai service, l'engagement n'est opposable que
+tenu par un serveur. En production la graine reste côté serveur, les racines sont
+publiées et datées avant le tirage, les tables sont archivées, et le générateur
+est audité par un laboratoire agréé.
 
 ## 3. Une roulette, mais honnête
 
@@ -183,6 +198,34 @@ et **refuse d'écrire** si un couple texte/fond tombe sous le seuil de lisibilit
 - contenus simulés signalés comme tels (classement et sa dotation, rang du
   profil, dernières ouvertures, ventes et participants des giveaways, donc leurs
   lots débloqués).
+
+## 7 bis. Les mêmes chiffres sur toutes les pages
+
+Une vérification adverse du site fusionné (35 défauts confirmés) a montré qu'un
+site fait de lots corrects peut se contredire d'une page à l'autre. Les règles
+retenues, appliquées dans tout le code :
+
+- **« Possédée »** : une seule définition, `OWNED = ['coffre', 'livraison', 'livree']`
+  (`js/store.js`). Les cartes vendues n'en font pas partie ; une carte livrée si.
+- **Cartes à révéler** (`state.pending`) : absentes de tout ce qui se compte ou se
+  montre (accueil, bilan, profil, rang, succès, vitrine, flux, journal, reçu,
+  export CSV d'affichage). Tant qu'il en reste, un nouvel achat renvoie vers
+  l'ouverture : deux achats ne s'écrasent plus.
+- **Rareté d'une carte** : sa cote, sur une échelle unique (`rarityOf`). Les six
+  paliers d'un pack restent propres à ce pack (page pack, tables) et la page le
+  dit ; le détail d'une carte affiche les deux.
+- **Limites et exclusion** : `suspension()` et `tightestLimit()` (`js/store.js`)
+  sont lues par la barre d'état, l'accueil, la page pack, le bilan et les
+  paramètres. Les limites de 7 et de 30 jours comptent comme celle du jour ; la
+  fenêtre du bilan démarre au même instant que celle des limites.
+- **Livraison** : pas de date de livraison inventée ; les frais sont comptés et
+  signalés au bilan.
+- **Mobile** : actions de la carte révélée toujours à l'écran (zone collante),
+  barre du haut sans chevauchement de 320 à 1023 px, aucun défilement horizontal
+  à 320 px (contrôlé sur les 45 pages).
+- **États altérés** : tout ce qui est lu dans le stockage est validé (durées,
+  montants, cartes, tirages) ; une valeur hors norme retombe sur une valeur sûre
+  sans perdre les garde-fous (`scripts/robustesse-check.mjs`).
 
 ## 8. Pistes suivantes
 

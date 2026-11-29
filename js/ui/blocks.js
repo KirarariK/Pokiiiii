@@ -1,7 +1,10 @@
 // Blocs réutilisés par plusieurs pages.
 
-import { CARDS, cardRef, packAvailable, packTiers, tierPool, topHits } from '../catalog.js';
-import { ago, esc, eur, eurShort, pctFine } from '../format.js';
+import { RULES } from '../config.js';
+import { CARDS, cardRef, outcomeRange, outcomeStats, packAvailable, packReturn, packTiers, tierPool, topHits } from '../catalog.js';
+import { SIMULATED_NOTE } from '../data/community.js';
+import { returnRange } from '../data/faq.js';
+import { ago, esc, eur, eurShort, oneIn, pct, pctFine } from '../format.js';
 import { icon } from '../icons.js';
 import { PACKS, RARITIES } from '../data/packs.js';
 import { stockVersion } from '../stock.js';
@@ -24,9 +27,17 @@ export function pageHead({ icon: name, title, lead = '', actions = '' }) {
 export function sectionHead(title, { iconName = '', link = '', note = '' } = {}) {
   return `<div class="section__head">
     <h2>${iconName ? icon(iconName, { size: 22 }) : ''}<span>${esc(title)}</span></h2>
-    ${note ? `<span class="simulated" title="Contenu généré pour la démonstration">${icon('radio', { size: 14 })}${esc(note)}</span>` : ''}
+    ${note ? `<span class="simulated">${icon('radio', { size: 14 })}${esc(note)}</span>` : ''}
     ${link}
   </div>`;
+}
+
+/**
+ * Mention « simulé » lisible (14 px, visible sans survol : un attribut title ne s'affiche pas au toucher).
+ * Les ouvertures montrées sur le site sont de vrais tirages de la table, attribués à des pseudos fictifs.
+ */
+export function simulatedNote(text = SIMULATED_NOTE) {
+  return `<p class="sim-note">${icon('info', { size: 16 })}<span>${esc(text)}</span></p>`;
 }
 
 /**
@@ -63,17 +74,50 @@ function peekCard(pack) {
   return peeks.get(pack.slug) || topHits(pack, 1)[0]?.card || CARDS[0];
 }
 
-export function packTile(pack) {
+/** Pourcentage arrondi à l'unité, sans décimale (« 76 % »), pour les chiffres de comparaison. */
+const pctRound = (p) => pct(Math.round(p * 100));
+
+/**
+ * Chiffres de comparaison d'un pack en vente : retour, chance de gain après rachat, carte médiane,
+ * plus grosse carte possible. Tout vient de la table du moment (catalog.js) ; null si le pack est en rupture.
+ * `hint` dit en une phrase ce que le chiffre mesure (« retour » et « cote » ne sont définis nulle part ailleurs).
+ */
+export function packFacts(pack) {
+  const o = outcomeStats(pack);
+  if (!o) return null;
+  const rate = Math.round(RULES.buybackRate * 100);
+  return [
+    { key: 'return', label: 'Retour moyen', value: pctFine(packReturn(pack)), hint: `Part du prix que rend, en moyenne, la revente immédiate (${pct(rate)} de la cote).` },
+    { key: 'gain', label: 'En gain après rachat', value: pctFine(o.gain), extra: oneIn(o.gain), hint: `Part des tirages où le rachat à ${pct(rate)} rend plus que le prix payé.` },
+    { key: 'median', label: 'Carte médiane', value: eur(o.median), extra: `${pctRound(o.medianPct)} du prix`, hint: 'Une carte sur deux vaut moins que cette cote.' },
+    { key: 'top', label: 'Plus grosse carte', value: eurShort(o.top.card.value), extra: oneIn(o.top.p), hint: `${esc(o.top.card.name)} : la plus chère que ce pack peut donner, et sa chance.` },
+  ];
+}
+
+/**
+ * Vignette d'un pack (liste des packs) : visuel, prix, barre de répartition et chiffres de comparaison.
+ * @param {object} pack
+ * @param {{ extra?: string, cls?: string }} [opts]  extra : ligne ajoutée avant le prix ; cls : classe de variante
+ */
+export function packTile(pack, { extra = '', cls = '' } = {}) {
   const open = packAvailable(pack);
-  return `<a class="pack-tile ${open ? '' : 'is-out'}" href="#/packs/${pack.slug}" style="--glow:${themeGlow(pack.theme)}">
+  const facts = open ? packFacts(pack) : null;
+  return `<a class="pack-tile ${cls} ${open ? '' : 'is-out'}" href="#/packs/${pack.slug}" style="--glow:${themeGlow(pack.theme)}">
     ${!open ? `<span class="badge badge--out">Rupture</span>` : pack.event ? `<span class="badge badge--event">${icon('flame', { size: 13 })}Événement</span>` : ''}
     <span class="pack-tile__stage">
       <span class="pack-tile__peek" aria-hidden="true">${cardImage(peekCard(pack))}</span>
-      ${packArt(pack)}
+      ${packArt(pack, { size: 'sm' })}
     </span>
     <span class="pack-tile__body">
       <span class="pack-tile__name">${esc(pack.name)}</span>
       <span class="pack-tile__tag">Cartes de ${packRange(pack)}</span>
+      ${open ? oddsBar(pack, { mini: true }) : ''}
+      ${
+        facts
+          ? `<span class="pack-tile__facts">${facts.map((f) => `<span class="pack-tile__fact"><span>${f.label}</span><strong>${f.value}</strong>${f.extra ? `<small>${f.extra}</small>` : ''}</span>`).join('')}</span>`
+          : `<span class="pack-tile__tag">Le coffre ne permet pas de le composer pour l'instant.</span>`
+      }
+      ${extra}
       <span class="pack-tile__foot"><strong>${eur(pack.price)}</strong><span class="pack-tile__go"><span>Voir</span>${icon('arrow-right', { size: 15 })}</span></span>
     </span>
   </a>`;
@@ -142,4 +186,92 @@ export function statTile({ iconName, label, value, hint = '' }) {
 export function note(html, type = 'info') {
   const names = { demo: 'info', info: 'info', warn: 'triangle-alert' };
   return `<p class="note note--${type}">${icon(names[type] || 'info', { size: 16 })}<span>${html}</span></p>`;
+}
+
+/* ------------------------------------------------- répartition des chances */
+
+/**
+ * Barre de répartition d'un pack : un segment par palier de cote, de la largeur exacte de sa probabilité
+ * (couleur de rareté du thème). Une ligne marque l'endroit où le rachat immédiat rembourse le prix du pack :
+ * tout ce qui est à sa gauche rend moins que la mise. Les chiffres restent affichés à côté (grille des
+ * répartitions) : rien n'est caché ni déformé, seul un palier de moins de 4 px garde 4 px pour rester visible.
+ * @param {object} pack
+ * @param {{ mini?: boolean }} [opts]  mini : version de 6 px pour les vignettes (décorative, sans légende)
+ */
+export function oddsBar(pack, { mini = false } = {}) {
+  const o = outcomeStats(pack);
+  const tiers = packTiers(pack)
+    .map((t, i) => ({ ...t, index: i }))
+    .filter((t) => t.count && t.p > 0);
+  if (!o || !tiers.length) return '';
+  const rate = Math.round(RULES.buybackRate * 100);
+  const below = 1 - o.refund;
+  const label = `Répartition des tirages du ${pack.name} par palier de cote : ${tiers.map((t) => `${tierSpan(pack, t.index, t)}, ${pctFine(t.p)}`).join(' ; ')}. Le rachat à ${pct(rate)} rend moins que le prix payé pour ${pctFine(below)} des tirages.`;
+  const segments = tiers.map((t) => `<span class="oddsbar__seg" data-rarity="${t.rarity}" style="flex-grow:${(t.p * 100).toFixed(4)}"></span>`).join('');
+  const cut = `<span class="oddsbar__cut" style="left:${(below * 100).toFixed(3)}%"></span>`;
+  if (mini) return `<span class="oddsbar oddsbar--mini" aria-hidden="true"><span class="oddsbar__track">${segments}${cut}</span></span>`;
+  return `<div class="oddsbar">
+    <div class="oddsbar__track" role="img" aria-label="${esc(label)}">${segments}${cut}</div>
+    <p class="oddsbar__legend">
+      <span class="oddsbar__loss">${icon('chevron-left', { size: 14 })}Rend moins que le prix payé : <strong>${pctFine(below)}</strong></span>
+      <span class="oddsbar__win">Au moins le prix payé : <strong>${pctFine(o.refund)}</strong>${icon('chevron-right', { size: 14 })}</span>
+    </p>
+  </div>`;
+}
+
+/* ------------------------------------------------------- comment ça marche */
+
+/**
+ * Liste d'étapes numérotées. Chaque étape : { icon, title, text } (text est du HTML déjà échappé).
+ * Sur mobile : une colonne, sans carrousel.
+ */
+export function steps(items, { label = 'Étapes' } = {}) {
+  return `<ol class="steps" aria-label="${esc(label)}">
+    ${items
+      .map(
+        (s, i) => `<li class="step">
+          <span class="step__n" aria-hidden="true">${i + 1}</span>
+          <span class="step__ico" aria-hidden="true">${icon(s.icon, { size: 22 })}</span>
+          <div class="step__body"><h3>${esc(s.title)}</h3><p>${s.text}</p></div>
+        </li>`,
+      )
+      .join('')}
+  </ol>`;
+}
+
+/**
+ * Les trois étapes du parcours, avec la règle « 1 pack = 1 carte » : tous les chiffres viennent de RULES et des
+ * packs en vente (aucun texte figé). Utilisé sur l'accueil ; réutilisable (FAQ, page d'un pack).
+ */
+export function howItWorks() {
+  const rate = Math.round(RULES.buybackRate * 100);
+  const later = Math.round(RULES.buybackLaterRate * 100);
+  const open = PACKS.filter(packAvailable);
+  const prices = open.map((p) => p.price);
+  const priceText = prices.length ? `de ${eurShort(Math.min(...prices))} à ${eurShort(Math.max(...prices))}` : 'affiché sur chaque pack';
+  return steps(
+    [
+      { icon: 'package', title: 'Choisis un pack', text: `Le prix est fixe (${priceText}) et la chance de chaque carte est affichée <strong>avant</strong> de payer.` },
+      {
+        icon: 'package-open',
+        title: 'Ouvre-le : 1 pack = 1 carte',
+        text: `Une seule carte est tirée dans la table publique du pack. Elle ne contient que des cartes réellement <strong>au coffre</strong>, le stock du site. Le tirage est <a href="#/equite">vérifiable</a>.`,
+      },
+      { icon: 'archive', title: 'Garde-la, fais-la évoluer ou revends-la', text: `Le site te la rachète à <strong>${pct(rate)}</strong> de sa cote pendant ${RULES.buybackLockMinutes} minutes après l'achat, ${pct(later)} ensuite.` },
+    ],
+    { label: 'Comment ça marche' },
+  );
+}
+
+/**
+ * Franchise sur le retour, calculée sur les packs en vente : ce que rendent 100 € de packs, la part des tirages
+ * qui rapportent de l'argent après rachat. Sans urgence ni mise en scène : le chiffre qui dérange est dit en clair.
+ */
+export function frankness() {
+  const ret = returnRange();
+  const gain = outcomeRange((o) => o.gain);
+  if (!ret || !gain) return '';
+  const range = (a, b, fmt) => (fmt(a) === fmt(b) ? fmt(a) : `${fmt(a)} à ${fmt(b)}`);
+  const euros = (x) => `${Math.round(x * 100)} €`;
+  return `<p class="franchise">${icon('scale', { size: 18 })}<span><strong>En moyenne, 100 € de packs rendent ${range(ret.low, ret.high, euros)} de cartes</strong> (revente immédiate) : le site garde le reste. Après rachat, ${range(gain.low, gain.high, (x) => pct(x * 100))} des tirages seulement rapportent de l'argent ; tous les autres rendent moins que le prix payé. <a href="#/transparence">Tous les chiffres</a></span></p>`;
 }

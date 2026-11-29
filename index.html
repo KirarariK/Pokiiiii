@@ -11,20 +11,49 @@
   <title>Coffreo — Packs mystère (démo)</title>
   <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/brand/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Coffreo">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preload" href="assets/fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/themes.css?v=1795892176">
-  <link rel="stylesheet" href="css/app.css?v=1795892176">
-  <script src="js/theme-init.js?v=1795892176"></script>
+  <link rel="stylesheet" href="css/themes.css?v=1795921747">
+  <link rel="stylesheet" href="css/app.css?v=1795921747">
+  <link rel="stylesheet" href="css/design.css?v=1795921747">
+  <link rel="stylesheet" href="css/opening-plus.css?v=1795921747">
+  <link rel="stylesheet" href="css/accueil.css?v=1795921747">
+  <link rel="stylesheet" href="css/confiance.css?v=1795921747">
+  <link rel="stylesheet" href="css/collection.css?v=1795921747">
+  <link rel="stylesheet" href="css/retention.css?v=1795921747">
+  <script src="js/theme-init.js?v=1795921747"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Aller au contenu</a>
   <div id="app">
+    <!-- Écran d'attente : dessiné par le HTML et le CSS seuls, remplacé par js/main.js dès que l'application est chargée. -->
+    <div class="boot" role="status">
+      <span class="sr-only">Chargement de Coffreo…</span>
+      <svg class="boot__sprite" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="boot-mark" viewBox="30 76 386 360"><path fill-rule="evenodd" d="M367.1 128.2A172 172 0 1 0 367.1 383.8A32 32 0 0 0 324.3 336.3A108 108 0 1 1 324.3 175.7A32 32 0 0 0 367.1 128.2ZM42 128H54A12 12 0 0 1 66 140V208A12 12 0 0 1 54 220H42A12 12 0 0 1 30 208V140A12 12 0 0 1 42 128ZM42 292H54A12 12 0 0 1 66 304V372A12 12 0 0 1 54 384H42A12 12 0 0 1 30 372V304A12 12 0 0 1 42 292ZM252 102H252A6 6 0 0 1 258 108V130A6 6 0 0 1 252 136H252A6 6 0 0 1 246 130V108A6 6 0 0 1 252 102ZM252 376H252A6 6 0 0 1 258 382V404A6 6 0 0 1 252 410H252A6 6 0 0 1 246 404V382A6 6 0 0 1 252 376ZM331.5 185.9L391.6 207.7A13 13 0 0 1 399.4 224.4L365.2 318.4A13 13 0 0 1 348.5 326.1L288.4 304.3A13 13 0 0 1 280.6 287.6L314.8 193.6A13 13 0 0 1 331.5 185.9ZM349.9 228.7L348.2 252.2L367.3 265.9L343.8 264.2L330.1 283.3L331.8 259.8L312.7 246.1L336.2 247.8Z"/></symbol></svg>
+      <div class="boot__side" aria-hidden="true">
+        <span class="boot__logo"><svg width="32" height="30" aria-hidden="true"><use href="#boot-mark" width="32" height="30"/></svg><b>Coffreo</b></span>
+        <i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="boot__col" aria-hidden="true">
+        <div class="boot__top"><i class="boot__burger"></i><span class="boot__logo boot__logo--top"><svg width="32" height="30" aria-hidden="true"><use href="#boot-mark" width="32" height="30"/></svg></span><i class="boot__pill"></i></div>
+        <div class="boot__view">
+          <i class="boot__title"></i>
+          <i class="boot__hero"></i>
+          <div class="boot__row"><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div class="boot__tabs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
     <noscript>
       <p style="padding:2rem;font-family:sans-serif">Ce site a besoin de JavaScript pour fonctionner.</p>
     </noscript>
   </div>
   <div id="overlays"></div>
-  <script type="module" src="js/main.js?v=1795892176"></script>
+  <script type="module" src="js/main.js?v=1795921747"></script>
 </body>
 </html>

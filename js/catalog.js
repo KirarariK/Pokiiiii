@@ -12,7 +12,9 @@
 import { RULES } from './config.js';
 import { CARDS as RAW, SETS } from './data/cards.js';
 import { nameFr } from './data/names-fr.js';
-import { TICKETS, sha256Hex } from './fair.js';
+import { PACKS } from './data/packs.js';
+import { TICKETS, attachTableRoot } from './fair.js';
+import { seeded } from './rng.js';
 import { drawableQty, extraCards, priceOverride, qtyOf, stockVersion } from './stock.js';
 
 const IMG = 'https://images.pokemontcg.io';
@@ -239,9 +241,9 @@ function buildTable(pack) {
     const message = ret > pack.target ? 'Les cartes au coffre sont trop cotées pour le prix de ce pack : ajoute des cartes dans les petits paliers.' : 'Il manque de grosses cartes au coffre pour atteindre le retour annoncé.';
     return fail('calibrage', message);
   }
-  // Empreinte de la table : cartes, cotes et plages de tickets. La version affichée en est le début.
-  const digest = sha256Hex(drops.map((d) => `${d.card.id}:${d.card.value}:${d.from}-${d.to}`).join('|'));
-  return { ok: true, reason: '', message: '', tiers: view(), drops, ev: mean, version: digest.slice(0, 12), digest };
+  // Racine de la table (arbre de Merkle des cartes, cotes et plages de tickets, voir js/fair.js) : `digest` en
+  // entier, `version` en début. Calculée à la première lecture, pas à chaque recalcul de la table.
+  return attachTableRoot({ ok: true, reason: '', message: '', tiers: view(), drops, ev: mean });
 }
 
 const tables = new Map();
@@ -301,7 +303,11 @@ export const packEdge = (pack) => 1 - packReturn(pack);
  */
 export const tableVersion = (pack) => packTable(pack).version;
 
-/** Probabilité d'obtenir une carte dont la cote atteint au moins le prix du pack (la cote n'est pas ce que rend la revente : voir refundChance). */
+/**
+ * Probabilité d'obtenir une carte dont la COTE atteint au moins le prix du pack. Le nom est trompeur : ce n'est pas la
+ * chance de gagner de l'argent (le rachat est sous la cote). Pour cela : outcomeStats(pack).gain. Nom gardé pour les
+ * pages qui l'importent ; outcomeStats(pack).valueAtLeastPrice donne la même valeur.
+ */
 export const profitChance = (pack) => dropTable(pack).reduce((sum, d) => sum + (d.card.value >= pack.price ? d.p : 0), 0);
 
 /**
@@ -338,4 +344,133 @@ export function dropsOfCard(cardId, packs) {
     if (drop) out.push({ pack, p: drop.p, rarity: drop.rarity });
   }
   return out;
+}
+
+/** Meilleure chance d'une carte parmi tous les packs : { pack, p, rarity } ou null si aucun pack ne la propose. */
+let bestIndex = { v: -1, map: new Map() };
+export function bestDropOfCard(cardId) {
+  const v = stockVersion();
+  if (bestIndex.v !== v) {
+    const map = new Map();
+    for (const pack of PACKS) {
+      for (const d of dropTable(pack)) {
+        const prev = map.get(d.card.id);
+        if (!prev || d.p > prev.p) map.set(d.card.id, { pack, p: d.p, rarity: d.rarity, others: prev ? prev.others + 1 : 0 });
+        else prev.others += 1;
+      }
+    }
+    bestIndex = { v, map };
+  }
+  return bestIndex.map.get(cardId) || null;
+}
+
+/* ------------------------------------------------- ce qu'un pack rend vraiment */
+
+/**
+ * Chiffres de résultat d'un pack, calculés sur sa table du moment (rien n'est écrit en dur) :
+ *   - gain : part des tirages où le rachat immédiat RAPPORTE de l'argent (rachat > prix du pack) ;
+ *   - refund : part où il rend au moins la mise (rachat ≥ prix) ;
+ *   - gainLater / refundLater : les mêmes, au tarif d'après la garantie ;
+ *   - valueAtLeastPrice : part où la COTE de la carte atteint le prix (la cote n'est pas ce que rend le rachat) ;
+ *   - median : cote de la carte médiane (une carte sur deux vaut moins), en centimes, et sa part du prix ;
+ *   - top : la plus grosse carte possible et sa chance ;
+ *   - big2x : part des tirages dont la cote vaut au moins deux fois le prix.
+ * Exact, sans simulation. Un pack en rupture n'a pas de chiffres : null.
+ */
+const stats = new Map();
+
+export function outcomeStats(pack) {
+  const v = stockVersion();
+  const hit = stats.get(pack.slug);
+  if (hit && hit.v === v) return hit.value;
+  const drops = dropTable(pack);
+  let value = null;
+  if (drops.length) {
+    const back = (d, rate) => Math.round(d.card.value * rate);
+    const share = (test) => drops.reduce((sum, d) => sum + (test(d) ? d.p : 0), 0);
+    const rate = RULES.buybackRate;
+    const later = RULES.buybackLaterRate;
+    // Carte médiane : la plus petite cote dont la probabilité cumulée atteint la moitié des tirages.
+    const byValue = [...drops].sort((a, b) => a.card.value - b.card.value);
+    let acc = 0;
+    let median = byValue[byValue.length - 1];
+    for (const d of byValue) {
+      acc += d.p;
+      if (acc >= 0.5) {
+        median = d;
+        break;
+      }
+    }
+    const top = drops.reduce((best, d) => (d.card.value > best.card.value ? d : best), drops[0]);
+    value = {
+      gain: share((d) => back(d, rate) > pack.price),
+      refund: share((d) => back(d, rate) >= pack.price),
+      gainLater: share((d) => back(d, later) > pack.price),
+      refundLater: share((d) => back(d, later) >= pack.price),
+      valueAtLeastPrice: share((d) => d.card.value >= pack.price),
+      big2x: share((d) => d.card.value >= 2 * pack.price),
+      median: median.card.value,
+      medianPct: median.card.value / pack.price,
+      top: { card: top.card, p: top.p },
+    };
+  }
+  stats.set(pack.slug, { v, value });
+  return value;
+}
+
+/** Plus petite et plus grande valeur d'un chiffre de résultat sur les packs en vente : { low, high } ou null. */
+export function outcomeRange(pick) {
+  const values = PACKS.map((p) => outcomeStats(p)).filter(Boolean).map(pick);
+  return values.length ? { low: Math.min(...values), high: Math.max(...values) } : null;
+}
+
+/** Séries de packs ouverts puis revendus aussitôt : tirages en nombre fixe, graine fixe (mêmes chiffres à chaque chargement). */
+const SERIES_TRIALS = 30_000;
+const series = new Map();
+
+/**
+ * Ce que rend une SÉRIE de `n` packs (revente immédiate de chaque carte), par simulation à graine fixe sur la
+ * table du moment : `SERIES_TRIALS` séries tirées. Une moyenne ne dit rien d'une série isolée, alors on donne :
+ *   - p05, p50, p95 : part de la mise récupérée par le 5e centile, la médiane et le 95e centile des séries ;
+ *   - gain : part des séries qui rapportent de l'argent (total des rachats > total payé) ;
+ *   - trials : nombre de séries simulées (écart type de `gain` : moins de 0,3 point).
+ * @returns {{ n: number, trials: number, p05: number, p50: number, p95: number, gain: number }|null}
+ */
+export function seriesStats(pack, n = 10) {
+  const v = stockVersion();
+  const key = `${pack.slug}:${n}`;
+  const hit = series.get(key);
+  if (hit && hit.v === v) return hit.value;
+  const table = packTable(pack);
+  let value = null;
+  if (table.ok && table.drops.length) {
+    const { drops } = table;
+    const ends = drops.map((d) => d.to);
+    const back = drops.map((d) => Math.round(d.card.value * RULES.buybackRate));
+    const next = seeded(`series:${pack.slug}:${n}:${table.version}`);
+    const spent = n * pack.price;
+    const ratios = new Float64Array(SERIES_TRIALS);
+    let wins = 0;
+    for (let t = 0; t < SERIES_TRIALS; t++) {
+      let total = 0;
+      for (let k = 0; k < n; k++) {
+        const ticket = Math.floor(next() * TICKETS);
+        let lo = 0;
+        let hi = ends.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (ticket >= ends[mid]) lo = mid + 1;
+          else hi = mid;
+        }
+        total += back[lo];
+      }
+      ratios[t] = total / spent;
+      if (total > spent) wins++;
+    }
+    ratios.sort();
+    const at = (q) => ratios[Math.min(SERIES_TRIALS - 1, Math.floor(q * SERIES_TRIALS))];
+    value = { n, trials: SERIES_TRIALS, p05: at(0.05), p50: at(0.5), p95: at(0.95), gain: wins / SERIES_TRIALS };
+  }
+  series.set(key, { v, value });
+  return value;
 }

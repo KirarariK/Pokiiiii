@@ -53,14 +53,18 @@ de réécriture n'est nécessaire.
 | Cartes : le coffre en direct et tout le catalogue, où sort chaque carte | `#/cartes` |
 | Ouverture en roulette et récapitulatif | `#/ouverture` |
 | Évolution (miser une carte pour en obtenir une meilleure) | `#/evolution` |
-| Collection, livraisons | `#/collection`, `#/livraisons` |
+| Collection (recherche, filtres, doublons, bilan), livraisons suivies | `#/collection`, `#/livraisons` |
+| Bilan honnête : dépensé, rendu, limites en cours, export CSV | `#/bilan` |
+| Albums par extension et par type, liste de souhaits | `#/albums`, `#/albums/<extension>` |
 | Cashback et badges | `#/recompenses` |
 | Giveaways, classement | `#/giveaways`, `#/classement` |
-| Équité prouvable : graines, journal des tirages, vérificateur | `#/equite` |
+| Équité prouvable : journal des tirages, graines, spécification exacte, racines des tables, vérificateur | `#/equite` |
+| Reçu d'un tirage et « Vérifier maintenant » en un clic | `#/equite/tirage/<numéro>?h=<empreinte>` |
+| Règles du jeu en une page (chiffres lus dans la configuration) | `#/regles` |
 | Solde, profil, paramètres (thème, limites, pause) | `#/solde`, `#/profil`, `#/parametres` |
 | Espace admin : stock, packs, livraisons, mouvements, pilotage | `#/admin` |
-| FAQ, transparence et jeu responsable, contact | `#/faq`, `#/transparence`, `#/contact` |
-| Trames des documents légaux | `#/legal/cgv`, `cgu`, `confidentialite`, `mentions` |
+| FAQ, transparence (engagements, historique des règles), jeu responsable, contact | `#/faq`, `#/transparence`, `#/contact` |
+| Projets de documents légaux (éléments manquants marqués « À compléter ») | `#/legal/cgv`, `cgu`, `confidentialite`, `mentions` |
 
 À la première visite, un écran propose neuf thèmes (un par type). Le choix est
 gardé sur l'appareil.
@@ -99,7 +103,7 @@ Limites tant qu'il n'y a pas de serveur :
 
 | Pour changer… | Fichier | Puis |
 | --- | --- | --- |
-| le nom, les coordonnées, les taux de rachat, la marge de l'Évolution, le cashback, les bonus, la livraison | `js/config.js` | `npm run smoke` |
+| le nom, les coordonnées, les taux de rachat, la marge de l'Évolution, le cashback, les bonus, la livraison | `js/config.js` | `npm run smoke` ; **toute règle qui change** (retours, rachat, marge, roue, cashback, bonus) s'inscrit aussi dans `js/data/changelog.js`, puis `node scripts/rules-fingerprint.mjs` donne l'empreinte à recopier : le smoke échoue sinon |
 | les packs, leurs prix, leur retour cible et leurs paliers de cote | `js/data/packs.js` | `npm run smoke` (les probabilités se calculent seules sur le stock) |
 | le stock publié avec le site | `js/data/stock.js` | exporté depuis l'espace admin |
 | les hypothèses du simulateur (ventes par pack, frais, TVA) | `js/economics.js` | |
@@ -124,14 +128,18 @@ js/stock.js           stock du coffre : exemplaires, réservations, import et ex
 js/admin.js           accès administrateur (démonstration)
 js/catalogue.js       catalogue complet, chargé à la demande
 js/economics.js       modèle économique : résultat par pack, compte d'un mois, simulation
-js/fair.js            tirage vérifiable : SHA-256, HMAC, tickets
+js/fair.js            tirage vérifiable : SHA-256, HMAC, tickets, racine de Merkle des tables
+js/fair-check.js      contrôles d'un tirage et export du journal
+assets/verify.mjs     vérificateur indépendant (Node, node:crypto seul, aucun code du site)
 js/catalog.js         cartes au coffre et tables de tirage calculées sur le stock
 js/theme.js           thème : application, suggestion, écran de choix
 js/data/              packs, cartes, noms français, thèmes, badges, giveaways, FAQ
 js/ui/                composants : boosters, cartes, fenêtres, effets
+js/collection-lib.js  collection : filtres, doublons, albums, bilan, relevé, CSV (calculs purs)
 js/views/             une page par fichier
 assets/data/          catalogue complet (généré)
-scripts/              génération (catalogue, cartes, thèmes, icônes), contrôles
+scripts/              génération (catalogue, cartes, thèmes, icônes), contrôles (smoke-*.mjs par lot,
+                      robustesse-check.mjs, mobile-check.mjs, opening-check.mjs)
 docs/                 analyse du site de référence, choix de conception, vue du gérant
 ```
 
@@ -144,15 +152,34 @@ docs/                 analyse du site de référence, choix de conception, vue d
 - **Rachat** : 90 % de la cote pendant 10 minutes après l'achat, 85 % ensuite.
 - **Tirage** : un ticket parmi un million, calculé à partir d'une graine
   serveur (dont l'empreinte est publiée avant), d'une graine client et d'un
-  compteur. Vérifiable après coup sur la page Équité.
+  compteur. Vérifiable après coup sur la page Équité, tirage par tirage
+  (reçu en un clic) ou avec `node assets/verify.mjs journal.json`, qui
+  n'utilise aucun code du site. Chaque table de pack est engagée par une
+  racine (arbre de Merkle) enregistrée avec le tirage ; l'algorithme exact et
+  un vecteur de test sont dans `docs/EQUITE_SPEC.md`, qui dit aussi ce qui
+  n'est pas prouvé sans serveur.
 - **Évolution** : chance = cote misée ÷ cote visée × (1 − marge), la marge
   allant de 10 % à 18 % selon l'écart visé.
 - **Cashback** : 4 % à 12 % de la marge du site sur les mises, selon le badge ;
   il ne porte pas sur la part d'une mise payée avec un bonus.
 - **Bonus** : 10 % du premier dépôt, à jouer 10 fois ; l'argent déposé reste
   toujours retirable.
+- **Garde-fous** : limites de dépenses (jour, 7 jours, 30 jours) et de
+  recharge (30 jours), baisse immédiate et relèvement après 48 h ; pause et
+  exclusion volontaire (30 jours à 12 mois) qui ne se lèvent pas en
+  réinitialisant la démo ; bilan d'activité sur 7 et 30 jours.
 - **Giveaways et classement** : financés par une part des ventes et de la
   marge, jamais par un montant fixe.
+- **Mêmes chiffres partout** : une carte n'est « possédée » que si elle est au
+  coffre, en livraison ou livrée (`OWNED` dans `js/store.js`) ; tant qu'une
+  carte n'est pas retournée, elle n'apparaît ni à l'accueil, ni au bilan, ni au
+  profil, ni au classement, ni dans le journal (« visible à la révélation »), et
+  un nouvel achat attend la révélation. Sa **rareté** se lit sur sa seule cote
+  (`rarityOf`), la même pour tous les packs ; les six paliers d'un pack, eux,
+  découpent ses propres cartes par cote et sont expliqués sur sa page.
+- **Garde-fous toujours visibles** : une pause ou une exclusion s'affiche sur
+  toutes les pages et sur la page d'un pack ; la limite la plus serrée (jour,
+  7 jours ou 30 jours) et le budget restant s'affichent là où l'on dépense.
 
 Les raisons de ces choix sont dans `docs/CONCEPTION.md`. Ce que chaque
 fonctionnalité rapporte ou coûte au site, le compte de résultat d'un mois et

@@ -12,14 +12,37 @@ export function rarityBadge(rarity, cls = '') {
   return `<span class="badge badge--rarity ${cls}" data-rarity="${esc(rarity)}">${r.label}</span>`;
 }
 
+/** Types du jeu en français, pour la face de repli (l'API donne le type en anglais). */
+const TYPES_FR = { Fire: 'Feu', Water: 'Eau', Grass: 'Plante', Lightning: 'Électrik', Psychic: 'Psy', Fighting: 'Combat', Darkness: 'Ténèbres', Metal: 'Métal', Dragon: 'Dragon', Fairy: 'Fée', Colorless: 'Incolore' };
+
 /**
- * Visuel d'une carte.
+ * Face typographique d'une carte : un cadre à la couleur de rareté (celle du conteneur : `--rc`), le nom, le type,
+ * l'extension, le numéro et la rareté imprimée, en texte. Aucune image, aucun visuel protégé. Elle prend la place de
+ * l'image quand l'adresse est absente ou que le chargement échoue (le service d'images est un tiers, qui peut fermer
+ * ou être lent) : l'expérience reste complète, et le texte alternatif est le même.
+ * Masquée par défaut (CSS) : seule la classe `tcg--text` ou une image en erreur (`img.is-missing`) la montre.
+ */
+export function cardFace(card) {
+  const ref = typeof card.number === 'string' ? cardRef(card) : '';
+  const type = TYPES_FR[card.type] || card.type || '';
+  return `<span class="tcg__face" role="img" aria-label="${esc(card.name)} — ${esc(card.set)}"><span class="tcg__face-in">
+    <span class="tcg__face-name">${esc(card.name)}</span>
+    <span class="tcg__face-type">${esc(type)}</span>
+    <span class="tcg__face-foot"><span>${esc(card.set)}</span><span>${esc(ref)}</span>${card.tcgRarity ? `<span>${esc(card.tcgRarity)}</span>` : ''}</span>
+  </span></span>`;
+}
+
+/**
+ * Visuel d'une carte : l'image (légère par défaut) et, derrière, la face typographique de repli.
  * @param {import('../catalog.js').Card} card
- * @param {{ hi?: boolean, lazy?: boolean, cls?: string }} [opts]
+ * @param {{ hi?: boolean, lazy?: boolean, cls?: string }} [opts]  hi : haute définition (à réserver aux grands affichages)
  */
 export function cardImage(card, opts = {}) {
   const { hi = false, lazy = true, cls = '' } = opts;
-  return `<span class="tcg ${cls}"><img src="${esc(imgUrl(hi ? card.imgHi : card.img))}" alt="${esc(card.name)} — ${esc(card.set)}" width="245" height="342" ${lazy ? 'loading="lazy"' : ''} decoding="async" draggable="false"></span>`;
+  const src = imgUrl(hi ? card.imgHi : card.img);
+  // Adresse absente ou refusée : pas d'image du tout, la face de repli seule.
+  if (!src) return `<span class="tcg tcg--text ${cls}">${cardFace(card)}</span>`;
+  return `<span class="tcg ${cls}"><img src="${esc(src)}" alt="${esc(card.name)} — ${esc(card.set)}" width="245" height="342" ${lazy ? 'loading="lazy"' : ''} decoding="async" draggable="false">${cardFace(card)}</span>`;
 }
 
 let backSeq = 0;
