@@ -14,7 +14,7 @@ import { CARDS, cardById, cardRef, packAvailable, packReturn, packTable } from '
 import { RARE_FROM, collectionStats } from '../js/collection-stats.js';
 import { albumProgress, bilan as collectionBilan, rarityOf, reachablePool } from '../js/collection-lib.js';
 import { PACKS, RARITIES, rarityByValue } from '../js/data/packs.js';
-import { eur, pctFine } from '../js/format.js';
+import { esc, eur, pctFine } from '../js/format.js';
 import { METRICS } from '../js/ranking.js';
 import { resetStock } from '../js/stock.js';
 import * as store from '../js/store.js';
@@ -128,7 +128,7 @@ export default async function c2Revelation(check) {
     check(plain(text(describeRecorded(roll, ticket))).includes(card.name) && /plage \d/.test(plain(text(describeRecorded(roll, ticket)))), 'après la révélation, le vérificateur nomme la carte et sa plage');
     check(/plage enregistrée \d/.test(plain(text(receipt(roll)))), 'après la révélation, le contrôle cite la plage enregistrée');
     const albumAfter = albumProgress().sets.find((s) => s.key === card.setId);
-    check(Boolean(albumAfter?.entries.some((e) => e.card.id === card.id && e.copies > 0)) && albumsView.render({ params: { set: card.setId } }).includes(card.name), 'après la révélation, la carte est dans son album');
+    check(Boolean(albumAfter?.entries.some((e) => e.card.id === card.id && e.copies > 0)) && albumsView.render({ params: { set: card.setId } }).includes(esc(card.name)), 'après la révélation, la carte est dans son album');
   }
 
   // ---- défaut 20 : « Dépensé en packs » du profil sur la base du bilan

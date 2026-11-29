@@ -293,7 +293,8 @@ p, li { text-wrap: pretty; }
 .other__price { bottom: 22px; }
 .other__ret { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); font-size: 0.7rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
 
-/* Barre d'achat collante : téléphone et tablette seulement, quand le vrai bouton n'est pas à l'écran. */
+/* Barre d'achat collante : sur tous les écrans, seulement quand le vrai bouton n'est pas à l'écran (sur bureau, il est sous la ligne de
+   flottaison de la page d'un pack : la barre garde « Ouvrir » à portée sans remonter). */
 .buybar {
   position: fixed; z-index: 45; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 6px;
   max-width: 640px; margin-inline: auto; padding: 8px 10px 10px; border-radius: 18px;
@@ -317,10 +318,19 @@ p, li { text-wrap: pretty; }
   /* Le pied de page passe au-dessus de la barre d'achat fixe (et, sur téléphone, de la barre d'onglets). */
   .app__col:has(.buybar) .footer { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
 }
+/* Bureau : la barre est centrée dans la colonne de contenu, à droite de la barre latérale. */
+@media (min-width: 1024px) {
+  .buybar { display: flex; left: calc(var(--sidebar-w) + 24px); right: 24px; bottom: 16px; }
+  .app__col:has(.buybar) .footer { padding-bottom: 136px; }
+}
 @media (max-width: 720px) {
   .buybar { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .app__col:has(.buybar) .footer { padding-bottom: calc(200px + env(safe-area-inset-bottom, 0px)); }
 }
+/* Notifications : quand la barre d'achat est affichée (103 px de haut), elles passent au-dessus d'elle au lieu de la couvrir. */
+body:has(.buybar:not([hidden])) .toasts { bottom: calc(10px + 103px + 12px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 1024px) { body:has(.buybar:not([hidden])) .toasts { bottom: calc(16px + 103px + 12px); } }
+@media (max-width: 720px) { body:has(.buybar:not([hidden])) .toasts { bottom: calc(76px + 103px + 12px + env(safe-area-inset-bottom, 0px)); } }
 /* Dans le panneau d'achat, le DOM suit l'ordre du téléphone : répartition, quantités, bouton, essai, puis les chiffres et leur
    détail. Sur bureau, les chiffres, la répartition et la table des paliers passent avant le choix du nombre de packs.
    Seuls ces blocs-là changent de place : ils ne contiennent aucun élément focalisable. Tout ce qui se tabule (quantités,

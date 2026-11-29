@@ -27,7 +27,7 @@ h1[tabindex='-1']:focus, h2[tabindex='-1']:focus, main[tabindex='-1']:focus { ou
 
 /* Barres du bas : le focus clavier et les ancres ne passent jamais dessous (WCAG 2.4.11). Chaque barre présente ajoute sa hauteur
    (mesurée à 320, 375, 768 et 1280 px, avec une marge) à la place déjà prise par la barre d'onglets du téléphone :
-   - barre d'achat de la page d'un pack (téléphone et tablette ; masquée dès 1024 px) : 10 px du bord de l'écran, 76 px au-dessus de la
+   - barre d'achat de la page d'un pack : 16 px du bord sur bureau, 10 px sur tablette, 76 px au-dessus de la
      barre d'onglets sur téléphone, 145 px de haut au plus. Elle est fixe : le focus ne la fait jamais défiler, la marge peut donc
      rester sur html (`:has()` sans `[hidden]` : elle n'apparaît qu'au premier défilement, la marge doit déjà être là au premier Tab) ;
    - barre de sélection de la collection : 16 px du bord (80 px sur téléphone), 140 px de haut au plus. Elle est collante (sticky),
@@ -38,6 +38,9 @@ h1[tabindex='-1']:focus, h2[tabindex='-1']:focus, main[tabindex='-1']:focus { ou
 body:has(.selbar) .view :is(a[href], button, input, select, textarea, summary, [tabindex]):not(.selbar, .selbar *) { scroll-margin-bottom: calc(16px + 140px); }
 @media (min-width: 721px) and (max-width: 1023px) {
   html:has(.buybar) { scroll-padding-bottom: calc(10px + 145px + 24px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) {
+  html:has(.buybar) { scroll-padding-bottom: calc(16px + 145px + 24px); }
 }
 @media (max-width: 720px) {
   html { scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }

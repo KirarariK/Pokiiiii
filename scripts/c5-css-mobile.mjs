@@ -73,6 +73,7 @@ export default async function c5CssMobile(check) {
   const pad = (sel, atTest) => Math.max(0, ...find(css.design, sel, atTest).map((r) => px(decl(r, 'scroll-padding-bottom'))));
   check(pad('html:has(.buybar)', (at) => maxWidth(at) === 720) >= 76 + 103 + 16, 'barres fixes : sur téléphone, la marge de défilement du bas dépasse la barre d\'achat (76 px au-dessus de la barre d\'onglets, 103 px de haut)');
   check(pad('html:has(.buybar)', (at) => minWidth(at) === 721 && maxWidth(at) === 1023) >= 10 + 103 + 16, 'barres fixes : sur tablette, la marge de défilement du bas dépasse la barre d\'achat');
+  check(pad('html:has(.buybar)', (at) => minWidth(at) === 1024) >= 16 + 103 + 16, 'barres fixes : sur bureau, la marge de défilement du bas dépasse la barre d\'achat (affichée elle aussi sur bureau)');
   /* Barre de sélection de la collection : collante (comme la barre latérale), donc toujours dans les derniers pixels de la fenêtre. Une marge posée
      sur html s'appliquerait aussi à son propre focus et au focus de la barre latérale : la page défilerait jusqu'en bas à chaque Tab vers elles.
      La marge se pose sur les éléments focalisables du contenu (hors de la barre) et s'ajoute à la marge de base de html. */
