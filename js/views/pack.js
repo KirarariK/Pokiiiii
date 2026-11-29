@@ -225,7 +225,7 @@ function holdNotice() {
   if (!isLoggedIn()) return '';
   const sus = suspension();
   if (sus) {
-    const why = sus.kind === 'pause' ? 'Ton compte est en pause' : 'Ton exclusion volontaire est en cours ou en attente de reprise';
+    const why = sus.kind === 'pause' ? 'Ton compte est en pause' : sus.state === 'active' ? 'Ton exclusion volontaire est en cours' : 'Ton compte reste suspendu après ton exclusion';
     return note(`<strong>${why} :</strong> les achats sont suspendus. <a href="#/parametres">Voir mes réglages</a>`, 'warn');
   }
   const waiting = getState().pending.length;

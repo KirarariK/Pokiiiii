@@ -5,14 +5,25 @@ import { cardById } from '../catalog.js';
 import { checkRoll } from '../fair-check.js';
 import { dateTimeFr, esc, eur, num } from '../format.js';
 import { icon } from '../icons.js';
-import { revealedSeed } from '../store.js';
+import { getState, revealedSeed } from '../store.js';
 
 /** Tirage « n° 12 · Pack Rosée ». */
 export const rollTitle = (roll) => `n° ${num(roll.nonce)} · ${roll.label || roll.game}`;
 
+/**
+ * Vrai si ce tirage a donné une carte que le joueur n'a pas encore retournée : le journal et le reçu ne la dévoilent
+ * pas avant la révélation (la collection, l'accueil et le bilan non plus).
+ */
+export function isRollHidden(roll) {
+  const { cards, pending } = getState();
+  if (!pending.length || !roll?.outcome?.cardId) return false;
+  return cards.some((c) => pending.includes(c.uid) && c.roll?.hash === roll.hash && c.roll?.nonce === roll.nonce);
+}
+
 /** Résultat d'un tirage, en clair (HTML échappé). */
 export function outcomeText(roll) {
   const o = roll.outcome || {};
+  if (isRollHidden(roll)) return '<span class="muted">Visible à la révélation</span>';
   if (o.cardId) return esc(cardById(o.cardId)?.name || o.cardId);
   if ('win' in o) return `${o.win ? 'Réussite' : 'Échec'} <span class="muted small">(seuil ${num(o.winBelow)})</span>`;
   if ('amount' in o) return `+${eur(o.amount)} <span class="muted small">(×${Number(o.factor).toLocaleString('fr-FR')})</span>`;
@@ -51,9 +62,10 @@ export function stateBadge(state) {
 export function receiptText(roll, seed) {
   const o = roll.outcome || {};
   const lines = [`Reçu de tirage Coffreo (démonstration, crédits fictifs)`, `Tirage : ${rollTitle(roll)}`, `Date : ${dateTimeFr(roll.at)}`, `Jeu : ${roll.game}`];
-  if (o.cardId) lines.push(`Carte : ${cardById(o.cardId)?.name || o.cardId} (${o.cardId})`);
+  const hidden = isRollHidden(roll);
+  if (o.cardId) lines.push(hidden ? 'Carte : visible à la révélation' : `Carte : ${cardById(o.cardId)?.name || o.cardId} (${o.cardId})`);
   lines.push(`Ticket : ${roll.ticket} sur 1 000 000`);
-  if ('from' in o) lines.push(`Plage de la carte : ${o.from} à ${o.to - 1}`);
+  if ('from' in o && !hidden) lines.push(`Plage de la carte : ${o.from} à ${o.to - 1}`);
   if (o.digest) lines.push(`Racine de la table : ${o.digest}`);
   lines.push(`Empreinte de la graine serveur : ${roll.hash}`, `Graine client : ${roll.clientSeed}`, `Numéro : ${roll.nonce}`);
   lines.push(seed ? `Graine serveur (révélée) : ${seed}` : 'Graine serveur : pas encore révélée');

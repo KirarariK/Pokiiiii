@@ -9,7 +9,6 @@ import { RULES } from './config.js';
 import { packBySlug } from './data/packs.js';
 import { OWNED } from './store.js';
 
-const DAY_MS = 86_400_000;
 
 /** Clé de jour en heure locale. */
 export const dayOf = (ts) => {
@@ -17,8 +16,16 @@ export const dayOf = (ts) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Début d'une période glissante : `days` jours avant `now`, ou 0 pour « depuis le début ». */
-export const periodStart = (days, now = Date.now()) => (days > 0 ? now - days * DAY_MS : 0);
+/** Début d'une période de `days` jours civils (aujourd'hui compris), ou 0 pour « depuis le début ». */
+export const periodStart = (days, now = Date.now()) => {
+  if (!(days > 0)) return 0;
+  // Comme les limites de dépenses : « 7 jours » = aujourd'hui et les 6 jours civils précédents, pour que les deux
+  // chiffres (limite et bilan) portent sur la même fenêtre.
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - (days - 1));
+  return d.getTime();
+};
 
 const finite = (n) => (Number.isFinite(n) ? n : 0);
 
@@ -153,6 +160,8 @@ export function bilan(state, { since = 0, until = Date.now(), buyback = () => 0 
     evolutionWins: evolutions.filter((c) => c.status === 'evoluee').length,
     deposits: sum('depot'),
     cashback: sum('cashback'),
+    /** Frais de livraison payés sur la période (positif) : le relevé du solde les compte, le net de caisse non. */
+    shipping: Math.abs(sum('livraison')),
     activeDays: days.size,
     curve,
     /** Nombre de mouvements du journal pris en compte (le journal est plafonné : voir MAX_TX dans le magasin). */
