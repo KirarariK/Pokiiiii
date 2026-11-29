@@ -101,6 +101,29 @@
 .lb-row__name { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.25; }
 .lb-row__name .badge--me { margin-left: 0; margin-top: 3px; }
 
+/* Téléphone : le pseudo passe avant le score. Sur une ligne, le bloc du score (« 134 espèces · 3 albums complets », 165 px) gardait sa
+   largeur naturelle et ne laissait au pseudo que 0 à 3 px entre 320 et 390 px. Le score garde sa place à droite du pseudo et sa
+   légende descend sous le pseudo (le bloc du score n'a pas de boîte, ses deux textes se placent dans la grille de la ligne). Le pseudo
+   passe à la ligne, jusque dans le mot, au lieu d'être rogné. */
+@media (max-width: 640px) {
+  .lb-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: 'rank avatar name score' 'rank avatar unit unit'; align-items: center; gap: 2px 10px; padding: 10px 12px; }
+  .lb-row__rank { grid-area: rank; width: 30px; }
+  .lb-row > .avatar { grid-area: avatar; }
+  .lb-row__name { grid-area: name; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .lb-row__pts { display: contents; }
+  .lb-row__pts strong { grid-area: score; justify-self: end; white-space: nowrap; }
+  .lb-row__pts small { grid-area: unit; justify-self: start; text-align: left; }
+}
+@media (max-width: 400px) {
+  .lb-row { gap: 2px 8px; padding: 10px; }
+  .lb-row__rank { width: 26px; font-size: 0.88rem; }
+}
+/* À 340 px et moins (zoom 400 %), l'avatar (initiales décoratives, caché aux lecteurs d'écran) cède sa place au pseudo. */
+@media (max-width: 340px) {
+  .lb-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'rank name score' 'rank unit unit'; }
+  .lb-row > .avatar { display: none; }
+}
+
 .profile__title { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; color: var(--accent-text); }
 .showcase { align-items: start; }
 .showcase .tile-wrap { display: flex; flex-direction: column; gap: 6px; }

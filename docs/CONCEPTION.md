@@ -208,16 +208,26 @@ retenues, appliquées dans tout le code :
 - **« Possédée »** : une seule définition, `OWNED = ['coffre', 'livraison', 'livree']`
   (`js/store.js`). Les cartes vendues n'en font pas partie ; une carte livrée si.
 - **Cartes à révéler** (`state.pending`) : absentes de tout ce qui se compte ou se
-  montre (accueil, bilan, profil, rang, succès, vitrine, flux, journal, reçu,
-  export CSV d'affichage). Tant qu'il en reste, un nouvel achat renvoie vers
-  l'ouverture : deux achats ne s'écrasent plus.
-- **Rareté d'une carte** : sa cote, sur une échelle unique (`rarityOf`). Les six
+  montre (accueil, bilan, profil, rang, succès, vitrine, albums, flux, journal,
+  reçu avec son vérificateur, export CSV d'affichage). Le reçu montre un dos de
+  carte, sans plage de tickets ni chemin de preuve, et l'export JSON du
+  journal laisse de côté les tirages dont la carte est à révéler. Tant qu'il en
+  reste, un nouvel achat renvoie vers l'ouverture : deux achats ne s'écrasent
+  plus. Le registre de caisse (Solde, « Mon activité » des paramètres) compte
+  en revanche un pack dès son achat, et le dit.
+- **Rareté d'une carte** : sa cote, sur une échelle unique (`rarityOf`,
+  `rarityByValue`), y compris pour le classement « Cartes rares ». Les six
   paliers d'un pack restent propres à ce pack (page pack, tables) et la page le
   dit ; le détail d'une carte affiche les deux.
 - **Limites et exclusion** : `suspension()` et `tightestLimit()` (`js/store.js`)
   sont lues par la barre d'état, l'accueil, la page pack, le bilan et les
-  paramètres. Les limites de 7 et de 30 jours comptent comme celle du jour ; la
-  fenêtre du bilan démarre au même instant que celle des limites.
+  paramètres, le Solde et le classement de dépense. Les limites de 7 et de 30 jours
+  comptent comme celle du jour ; à égalité, la fenêtre la plus longue l'emporte ;
+  la fenêtre du bilan démarre au même instant que celle des limites. Un achat que
+  le compte ne peut pas faire (pause, exclusion, limite) est refusé AVANT toute
+  confirmation, avec les mots du store (`purchaseBlock`) : le bouton « Ouvrir »
+  est désactivé et la recharge n'est pas proposée. Une limite choisie au clavier
+  ne s'enregistre qu'au bouton « Enregistrer » (jamais en traversant les options).
 - **Livraison** : pas de date de livraison inventée ; les frais sont comptés et
   signalés au bilan.
 - **Mobile** : actions de la carte révélée toujours à l'écran (zone collante),

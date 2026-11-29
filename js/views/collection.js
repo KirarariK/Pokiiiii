@@ -13,6 +13,7 @@ import { dateFr, dayMonthFr, esc, eur, num, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { drawableQty } from '../stock.js';
 import { getState, shippingFee, stats, wishlist } from '../store.js';
+import { announce } from '../ui/announce.js';
 import { emptyState, pageHead, statTile } from '../ui/blocks.js';
 import { cardBack, cardTile } from '../ui/card.js';
 import { bilanPanel, signed } from '../ui/collection-bilan.js';
@@ -178,6 +179,7 @@ function results() {
             <button class="btn btn--secondary btn--sm" type="button" data-select-all>${icon('list-checks', { size: 16 })}Tout sélectionner (${num(rows.length)})</button>
             ${dups ? `<button class="btn btn--secondary btn--sm" type="button" data-select-dups title="Garde un exemplaire de chaque carte : celui dont la cote retenue est la plus haute">${icon('boxes', { size: 16 })}Sélectionner les doublons (${num(dups)})</button>` : ''}
             <span class="small muted">Maj + clic sur une case : sélectionner une plage.</span>
+            ${pickedRows().length ? selectionSkip() : ''}
           </div>`
         : ''
     }
@@ -186,14 +188,30 @@ function results() {
     ${ui.tab === 'livraison' ? `<p class="center"><a class="btn btn--secondary" href="#/livraisons">${icon('truck', { size: 16 })}Suivre mes livraisons</a></p>` : ''}`;
 }
 
+/** Rachat cumulé des exemplaires choisis. */
+const buybackTotal = (picked) => picked.reduce((s, r) => s + r.info.buyback, 0);
+
+/** Phrase lue par les lecteurs d'écran quand la sélection change : le nombre de cartes et le rachat, comme la barre. */
+export function selectionSpeech(picked) {
+  if (!picked.length) return 'Sélection vide';
+  return `${plural(picked.length, 'carte sélectionnée', 'cartes sélectionnées')}, rachat ${eur(buybackTotal(picked))}`;
+}
+
+/**
+ * Lien d'évitement vers la barre d'actions. La barre suit la grille dans le DOM (position: sticky la colle en bas
+ * de l'écran), le clavier n'a donc pas à traverser toutes les cartes pour l'atteindre. Visible au focus seulement
+ * (style « skip-link » du site) et présent tant qu'une sélection existe.
+ */
+const selectionSkip = () => '<button class="skip-link" type="button" data-sel-jump>Aller aux actions de la sélection</button>';
+
 /** Barre de sélection : nombre, total du rachat, taux appliqués en heure fixe, frais de livraison estimés. */
 function selectionBar() {
   const picked = pickedRows();
   if (!picked.length) return '';
-  const total = picked.reduce((s, r) => s + r.info.buyback, 0);
+  const total = buybackTotal(picked);
   const zone = Object.keys(RULES.shipping)[0];
   const fee = shippingFee(zone, picked.length, picked.reduce((s, r) => s + r.owned.value, 0));
-  return `<div class="selbar" role="region" aria-label="Actions sur la sélection">
+  return `<div class="selbar" role="region" aria-label="Actions sur la sélection" tabindex="-1">
     <span class="selbar__count"><strong>${plural(picked.length, 'carte', 'cartes')}</strong> <span class="selbar__sub">· rachat ${eur(total)}</span></span>
     <span class="selbar__info small muted">${esc(ratesSentence(picked))} · livraison ${eur(fee)} (${esc(RULES.shipping[zone].label)})</span>
     <span class="selbar__actions">
@@ -227,7 +245,7 @@ function objectivesStrip() {
       .map(
         (s) => `<a class="coll-albums__item" href="#/albums/${encodeURIComponent(s.key)}" title="${esc(s.name)}">
           <span class="coll-albums__name">${esc(s.name)}</span>
-          <span class="meter" role="img" aria-label="${s.owned} cartes sur ${s.total}"><i style="width:${Math.round(s.ratio * 100)}%"></i></span>
+          <span class="meter" role="img" aria-label="${plural(s.owned, 'carte', 'cartes')} sur ${num(s.total)}"><i style="width:${Math.round(s.ratio * 100)}%"></i></span>
           <small class="muted">${s.owned} / ${s.total}</small>
         </a>`,
       )
@@ -306,13 +324,13 @@ export default {
     ${objectivesStrip()}
     <div class="toolbar">
       <div class="tabs coll-tabs" role="tablist" aria-label="État des cartes">
-        ${TABS.map((t) => `<button class="tab ${ui.tab === t.key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${ui.tab === t.key}" data-tab="${t.key}">${icon(t.icon, { size: 16 })}${t.label}${t.key === 'bilan' ? '' : `<span class="tab__count">${counts[t.key]}</span>`}</button>`).join('')}
+        ${TABS.map((t) => `<button class="tab ${ui.tab === t.key ? 'is-active' : ''}" type="button" role="tab" id="coll-tab-${t.key}" aria-selected="${ui.tab === t.key}" aria-controls="coll-panel" data-tab="${t.key}">${icon(t.icon, { size: 16 })}${t.label}${t.key === 'bilan' ? '' : `<span class="tab__count">${counts[t.key]}</span>`}</button>`).join('')}
       </div>
     </div>
     ${
       ui.tab === 'bilan'
-        ? `<div class="stack" data-bilan>${bilanPanel({ ordersShown: ui.ordersShown })}</div>`
-        : `${filtersBar()}<div class="stack" data-results>${results()}</div>`
+        ? `<div class="stack" role="tabpanel" id="coll-panel" aria-labelledby="coll-tab-bilan" data-bilan>${bilanPanel({ ordersShown: ui.ordersShown })}</div>`
+        : `${filtersBar()}<div class="stack" role="tabpanel" id="coll-panel" aria-labelledby="coll-tab-${ui.tab}" data-results>${results()}</div>`
     }
     <div data-selbar>${selectionBar()}</div>`;
   },
@@ -335,9 +353,28 @@ export default {
     }
 
     const resultsEl = () => root.querySelector('[data-results]');
+    // Annonce polie du nombre de cartes choisies : une seule phrase même si « Tout sélectionner » change tout d'un coup.
+    let announced = pickedRows().length;
+    let speakTimer = 0;
+    const speakSelection = () => {
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(() => {
+        const picked = pickedRows();
+        if (picked.length === announced) return;
+        announced = picked.length;
+        announce(selectionSpeech(picked));
+      }, 350);
+    };
     const paintSelection = () => {
       const bar = root.querySelector('[data-selbar]');
       if (bar) bar.innerHTML = selectionBar();
+      // Lien d'évitement vers la barre : seulement tant qu'une sélection existe.
+      const group = root.querySelector('.coll-select');
+      const jump = group?.querySelector('[data-sel-jump]');
+      const any = pickedRows().length > 0;
+      if (group && any && !jump) group.insertAdjacentHTML('beforeend', selectionSkip());
+      else if (jump && !any) jump.remove();
+      speakSelection();
     };
     const paintResults = () => {
       const el = resultsEl();
@@ -488,6 +525,10 @@ export default {
         select(duplicatesToSelect(selectableRows()), true);
         return;
       }
+      if (e.target.closest('[data-sel-jump]')) {
+        root.querySelector('.selbar')?.focus();
+        return;
+      }
       if (e.target.closest('[data-clear]')) {
         ui.selected.clear();
         syncBoxes();
@@ -549,6 +590,7 @@ export default {
     syncBoxes();
     return () => {
       clearTimeout(timer);
+      clearTimeout(speakTimer);
       root.removeEventListener('click', onClick);
       root.removeEventListener('change', onChange);
       root.removeEventListener('input', onInput);

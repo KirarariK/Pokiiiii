@@ -1,7 +1,7 @@
 // Classement des collectionneurs : collection (par défaut), dépense et dotation.
 //
 // Le classement par défaut ne suit pas l'argent : il compte les espèces ou les cartes rares que l'on
-// possède, pas leur cote. Le joueur n'y apparaît que s'il l'a choisi. Les classements de dépense et la
+// possède, chaque carte pour une (la rareté se lit sur la cote, comme dans la collection). Le joueur n'y apparaît que s'il l'a choisi. Les classements de dépense et la
 // dotation, qui récompensent le volume de jeu, ne sont montrés qu'aux joueurs qui ont fait ce choix.
 // La dotation n'est pas un montant fixe : c'est une part de la marge du mois (RULES.leaderboardShare),
 // qui ne peut pas coûter plus que ce que les joueurs classés ont rapporté.
@@ -12,7 +12,7 @@ import { esc, eur, eurShort, initials, num, pct } from '../format.js';
 import { icon } from '../icons.js';
 import { METRICS, collectionRows, isRankPublic, spendRows } from '../ranking.js';
 import { achievementById } from '../data/achievements.js';
-import { isLoggedIn, noteSeen, retention, setRankPublic, spentToday, getState } from '../store.js';
+import { LIMIT_LABELS, isLoggedIn, noteSeen, retention, setRankPublic, spentToday, tightestLimit } from '../store.js';
 import { note, pageHead, sectionHead } from '../ui/blocks.js';
 import { toast } from '../ui/modal.js';
 import { inWords } from '../ui/retention.js';
@@ -96,15 +96,21 @@ function collectionBoard() {
   </section>`;
 }
 
-function spendBoard(period) {
+export function spendBoard(period) {
   const rows = spendRows(period);
   const title = period === 'monthly' ? 'Dépense du mois' : 'Dépense totale';
   const sub = period === 'monthly' ? 'Points du mois en cours : remise à zéro le 1er de chaque mois.' : "Points cumulés depuis l'ouverture du compte.";
-  const limit = getState().limits.daily;
+  // La limite de dépenses la plus serrée (jour, 7 ou 30 jours) : « aucune limite » seulement s'il n'y en a aucune.
+  const tight = tightestLimit();
+  const limitText = !tight
+    ? " et tu n'as fixé aucune limite"
+    : tight.kind === 'daily'
+      ? ` sur ta limite de ${eur(tight.limit)}`
+      : ` ; ${LIMIT_LABELS[tight.kind]}, tu en es à ${eur(tight.used)} sur ta limite de ${eur(tight.limit)}`;
   return `<section class="panel panel--pad">
     ${sectionHead(title, { iconName: 'trending-up', note: 'Joueurs fictifs' })}
     <p class="muted small">${sub} 1 € de packs = 1 point : ce classement mesure ce qu'on dépense, pas ce qu'on possède.</p>
-    ${note(`Viser ce classement coûte presque toujours plus que ce qu'il rapporte. Aujourd'hui, tu as dépensé ${eur(spentToday())}${limit != null ? ` sur ta limite de ${eur(limit)}` : " et tu n'as fixé aucune limite"} : <a href="#/parametres">limites et pause</a>.`, 'warn')}
+    ${note(`Viser ce classement coûte presque toujours plus que ce qu'il rapporte. Aujourd'hui, tu as dépensé ${eur(spentToday())}${limitText} : <a href="#/parametres">limites et pause</a>.`, 'warn')}
     ${list(rows, (r) => row(r, r.points, 'points'))}
   </section>`;
 }
@@ -145,7 +151,7 @@ export default {
     const tabs = [['collection', 'Collection']];
     if (spendTabs) tabs.push(['monthly', 'Dépense du mois'], ['total', 'Dépense totale'], ['rewards', 'Dotation']);
     return `
-    ${pageHead({ icon: 'trophy', title: 'Classement des collectionneurs', lead: "Ce que tu possèdes, pas ce que tu as dépensé : le classement par défaut ne regarde pas la cote des cartes." })}
+    ${pageHead({ icon: 'trophy', title: 'Classement des collectionneurs', lead: "Ce que tu possèdes, pas ce que tu as dépensé : le classement par défaut compte des cartes, pas des euros (seule la rareté se lit sur la cote)." })}
 
     ${visibilityPanel()}
 

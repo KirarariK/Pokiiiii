@@ -24,8 +24,20 @@ h1[tabindex='-1']:focus, main[tabindex='-1']:focus { outline: none; }
 .footer { padding-left: max(var(--gutter), var(--edge-l)); padding-right: max(var(--gutter), var(--edge-r)); }
 .demo-bar { padding-left: max(16px, var(--edge-l)); padding-right: max(16px, var(--edge-r)); }
 
+/* Barres fixes du bas : le focus clavier et les ancres ne passent jamais dessous (WCAG 2.4.11). Chaque barre présente ajoute sa hauteur
+   (mesurée à 320, 375, 768 et 1280 px, avec une marge) à la place déjà prise par la barre d'onglets du téléphone :
+   - barre d'achat de la page d'un pack (téléphone et tablette ; masquée dès 1024 px) : 10 px du bord de l'écran, 76 px au-dessus de la
+     barre d'onglets sur téléphone, 145 px de haut au plus ;
+   - barre de sélection de la collection : 16 px du bord (80 px sur téléphone), 140 px de haut au plus.
+   `:has()` sans `[hidden]` : la barre d'achat n'apparaît qu'au premier défilement, la marge doit déjà être là au premier Tab. */
+html:has(.selbar) { scroll-padding-bottom: calc(16px + 140px + 24px); }
+@media (min-width: 721px) and (max-width: 1023px) {
+  html:has(.buybar) { scroll-padding-bottom: calc(10px + 145px + 24px + env(safe-area-inset-bottom, 0px)); }
+}
 @media (max-width: 720px) {
   html { scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+  html:has(.buybar) { scroll-padding-bottom: calc(76px + 145px + 24px + env(safe-area-inset-bottom, 0px)); }
+  html:has(.selbar) { scroll-padding-bottom: calc(80px + 140px + 24px + env(safe-area-inset-bottom, 0px)); }
   /* La barre d'onglets grandit avec la zone de sécurité (iPhone) : ce qui flotte au-dessus la suit. */
   .view { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   /* Le pied de page est hors de <main> : il garde lui aussi la place de la barre d'onglets, sinon sa dernière ligne passe dessous. */
@@ -208,7 +220,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .balance { flex: none; }
 .balance strong { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Téléphone en paysage : la scène d'ouverture tient sans défilement, la barre d'onglets se fait discrète. */
+/* Téléphone en paysage : la scène d'ouverture se resserre, la barre d'onglets se fait discrète. La carte révélée n'y tient pas
+   en entier : la page défile derrière la zone d'actions, collée au bas de l'écran (opening-plus.css, sections 6 à 7 bis). */
 @media (orientation: landscape) and (max-height: 480px) {
   .opening__stage { min-height: 0; }
   .opening { min-height: 0; }

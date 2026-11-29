@@ -4,7 +4,7 @@ import { RULES } from '../config.js';
 import { TX_FILTERS, monthSummary, monthsOf, transactionsCsv, withBalances } from '../collection-lib.js';
 import { dateTimeFr, esc, eur, monthYearFr, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { TX_LIMIT, bonusStatus, getState, monthKey, spentToday, subscribe, withdrawable } from '../store.js';
+import { LIMIT_LABELS, TX_LIMIT, bonusStatus, getState, monthKey, spentToday, subscribe, tightestLimit, withdrawable } from '../store.js';
 import { emptyState, note, pageHead, statTile } from '../ui/blocks.js';
 import { openModal, toast } from '../ui/modal.js';
 
@@ -107,9 +107,12 @@ export default {
   title: 'Mon solde',
   auth: true,
   render() {
-    const { balance, tx, limits } = getState();
+    const { balance, tx } = getState();
     const today = spentToday();
     const bonus = bonusStatus();
+    // La limite de dépenses la plus serrée (jour, 7 ou 30 jours), la même que partout ailleurs : « aucune limite » seulement s'il n'y en a aucune.
+    const tight = tightestLimit();
+    const todayHint = !tight ? 'aucune limite fixée' : tight.kind === 'daily' ? `limite : ${eur(tight.limit)}` : `limite ${LIMIT_LABELS[tight.kind]} : il reste ${eur(tight.left)}`;
     return `
     ${pageHead({ icon: 'wallet', title: 'Mon solde', actions: '<a class="btn btn--secondary btn--sm" href="#/bilan">Mon bilan</a>' })}
 
@@ -128,8 +131,8 @@ export default {
     <div class="stats stats--4">
       ${statTile({ iconName: 'landmark', label: 'Retirable', value: eur(withdrawable()), hint: bonus.active ? 'tes crédits, hors bonus en jeu' : 'tout ton solde' })}
       ${statTile({ iconName: 'gift', label: 'Bonus en jeu', value: eur(bonus.balance), hint: bonus.active ? `encore ${eur(bonus.wagerLeft)} de mises (${Math.floor(bonus.progress * 100)}\u00a0% fait)` : 'aucun bonus en cours' })}
-      ${statTile({ iconName: 'calendar', label: "Dépensé aujourd'hui", value: eur(today), hint: limits.daily != null ? `limite : ${eur(limits.daily)}` : 'aucune limite fixée' })}
-      ${statTile({ iconName: 'shield', label: 'Limite quotidienne', value: limits.daily != null ? eur(limits.daily) : '—', hint: '<a href="#/parametres">Régler ma limite</a>' })}
+      ${statTile({ iconName: 'calendar', label: "Dépensé aujourd'hui", value: eur(today), hint: todayHint })}
+      ${statTile({ iconName: 'shield', label: tight ? `Limite ${LIMIT_LABELS[tight.kind]}` : 'Limite quotidienne', value: tight ? eur(tight.limit) : '—', hint: '<a href="#/parametres">Régler ma limite</a>' })}
     </div>
 
     ${bonus.active ? note(`Tes achats sont payés avec ton argent d'abord, avec le bonus ensuite. Le bonus, et ce qu'il t'a rapporté, rejoignent le reste de ton solde une fois que tu as misé ${RULES.bonus.wagering} fois son montant en packs. Un bonus ne bloque jamais tes autres crédits.`, 'info') : ''}

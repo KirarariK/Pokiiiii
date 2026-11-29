@@ -8,7 +8,7 @@
 import { RULES } from '../config.js';
 import { cardById } from '../catalog.js';
 import { shipmentNumber, shipmentTimeline, shipmentWindow } from '../collection-lib.js';
-import { dateFr, dateTimeFr, dayMonthFr, esc, eur, plural } from '../format.js';
+import { dateFr, dateTimeFr, dayMonthFr, dayNumber, esc, eur, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { getState, ownedByUid, shippingInsurance } from '../store.js';
 import { emptyState, note, pageHead } from '../ui/blocks.js';
@@ -27,7 +27,7 @@ function windowSentence(s) {
   if (!w || s.status === 'livree') return '';
   const a = new Date(w.from);
   const z = new Date(w.to);
-  const from = a.getMonth() === z.getMonth() ? String(a.getDate()) : dayMonthFr(w.from);
+  const from = a.getMonth() === z.getMonth() ? dayNumber(a.getDate()) : dayMonthFr(w.from);
   return `Livraison estimée entre le ${from} et le ${dayMonthFr(w.to)} <small class="muted">(${esc(RULES.shipping[s.zone].delay)} depuis la demande)</small>`;
 }
 

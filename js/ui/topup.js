@@ -3,9 +3,10 @@
 import { RULES } from '../config.js';
 import { eur, eurShort } from '../format.js';
 import { icon } from '../icons.js';
-import { deposit, getState, isFirstDeposit, isLoggedIn, limitsStatus } from '../store.js';
+import { deposit, getState, isFirstDeposit, isLoggedIn, limitsStatus, suspension } from '../store.js';
 import { sfx } from './effects.js';
 import { openModal, toast } from './modal.js';
+import { suspensionLine } from './statusbar.js';
 
 /**
  * @param {{ need?: number, onDone?: () => void }} [opts]
@@ -14,6 +15,19 @@ import { openModal, toast } from './modal.js';
 export function openTopup(opts = {}) {
   if (!isLoggedIn()) {
     location.hash = '#/connexion';
+    return;
+  }
+  // Compte en pause ou exclu : pas de montant, pas de bonus, pas de « Créditer ». La fenêtre dit pourquoi, avec les mots
+  // et les dates de la barre d'état ; le refus du store (deposit) reste le dernier garde-fou.
+  const sus = suspension();
+  if (sus) {
+    openModal({
+      title: 'Recharges suspendues',
+      size: 'sm',
+      body: `<p class="note note--warn">${icon('shield', { size: 16 })}<span>${suspensionLine(sus)}</span></p>
+        <p class="muted small">Ton solde et ta collection restent accessibles, et tu peux toujours revendre une carte.</p>`,
+      footer: `<button class="btn btn--secondary" type="button" data-close>Fermer</button>`,
+    });
     return;
   }
   const { need = 0, onDone } = opts;
@@ -87,7 +101,7 @@ export function openTopup(opts = {}) {
         }),
       );
       custom.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') confirm.click();
+        if (e.key === 'Enter' && !e.repeat) confirm.click();
       });
       paint();
       confirm.addEventListener('click', () => {

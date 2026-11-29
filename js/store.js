@@ -590,7 +590,10 @@ function load() {
     // Bloc « fidélité » : participations aux giveaways (anciens identifiants convertis), succès, vitrine, visibilité.
     merged.giveaways = cleanGiveaways(merged.giveaways);
     merged.retention = cleanRetention(merged.retention, merged.cards);
-    merged.pending = merged.pending.filter((u) => typeof u === 'string' && UID_RE.test(u));
+    // « À révéler » : seulement des cartes que le joueur possède et dont la fiche existe. Un identifiant fantôme (stockage
+    // abîmé, fiche retirée du catalogue) bloquerait les achats pour de bon : la page pack renvoie vers une ouverture vide.
+    const ownedKnown = new Set(merged.cards.filter((c) => OWNED.includes(c.status) && cardById(c.cardId) && packBySlug(c.pack)).map((c) => c.uid));
+    merged.pending = [...new Set(merged.pending.filter((u) => typeof u === 'string' && UID_RE.test(u) && ownedKnown.has(u)))];
     if (!DAY_RE.test(String(merged.day.key)) || !Number.isFinite(merged.day.spent) || merged.day.spent < 0 || merged.day.spent > CENTS_MAX) merged.day = base.day;
     cleanCollectionState(merged, data);
     if (data.totals?.bought == null) {
@@ -904,7 +907,7 @@ export function suspension(now = Date.now()) {
 const paused = () => suspension() !== null;
 
 /** Phrase de refus d'une action suspendue : dit si c'est une pause ou une exclusion, et ce que le joueur peut faire. */
-function suspendedMessage(what) {
+export function suspendedMessage(what) {
   const s = suspension();
   if (s?.kind === 'exclusion') {
     if (s.state === 'ended') return `Ton exclusion est terminée, mais ton compte reste suspendu tant que tu n'as pas demandé la reprise (Paramètres) : ${what}.`;
@@ -1001,21 +1004,25 @@ export function deposit(cents) {
  * elles restent « à révéler » tant que l'animation d'ouverture n'a pas eu lieu.
  * @param {string} [expectedRoot]  racine (ou début de racine, 12 caractères au moins) de la table que la page a montrée :
  *   si la table a changé depuis, l'achat est refusé (code « table ») et rien n'est tiré.
+ * @param {{ strictPending?: boolean }} [options]  strictPending : refuse (code « pending ») tant que des cartes attendent
+ *   d'être révélées, pour qu'un achat n'écrase jamais la liste « à révéler » ni la dernière commande.
  */
-export function buyPacks(slug, qty, expectedRoot = null) {
+export function buyPacks(slug, qty, expectedRoot = null, { strictPending = false } = {}) {
   const pack = packBySlug(slug);
   if (!pack) return fail('pack', 'Pack introuvable.');
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour acheter un pack.');
   if (!Number.isInteger(qty) || qty < 1 || qty > RULES.maxPacksPerOrder) return fail('qty', `Entre 1 et ${RULES.maxPacksPerOrder} packs par achat.`);
 
   const now = Date.now();
-  if (paused()) return fail('pause', suspendedMessage('les achats sont suspendus'));
-  settleLimits(now);
+  const total = pack.price * qty;
+  const blocked = purchaseBlock(total, now);
+  if (blocked) return fail(blocked.code, blocked.message);
+  // Des cartes attendent encore leur révélation : un nouvel achat écraserait la liste « à révéler » et la dernière commande.
+  // La page pack demande ce refus (`strictPending`) : il tient même si l'état a changé dans un autre onglet pendant que sa
+  // fenêtre de confirmation était ouverte.
+  if (strictPending && state.pending.length > 0) return fail('pending', pendingMessage(state.pending.length));
   // Les lots des giveaways en cours sont mis de côté avant tout tirage.
   listGiveaways(now);
-  const total = pack.price * qty;
-  const spendBreach = spendLimitMessage(total, now);
-  if (spendBreach) return fail('limit', spendBreach);
   if (state.balance < total) return fail('balance', 'Solde insuffisant.');
 
   if (!packTable(pack).ok) return fail('stock', "Ce pack est en rupture : le coffre ne permet plus de le composer.");
@@ -1036,7 +1043,9 @@ export function buyPacks(slug, qty, expectedRoot = null) {
     const drop = resolveTicket(pack, roll.ticket);
     adjustStock(drop.card.id, -1);
     // `ev` : cote moyenne d'une carte de cette table (centimes), gardée pour comparer plus tard le réel à l'attendu (bilan).
-    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, order: orderId, rarity: drop.rarity, value: drop.card.value, ev: Math.round(table.ev), at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
+    // Elle n'est pas arrondie au centime entier : à 8 € le pack, un arrondi de 0,44 c fait passer le retour attendu de
+    // 76,0 % à 76,1 % dans le bilan alors que la page du pack (packReturn) dit 76,0 %. Au millième de centime, l'écart disparaît.
+    pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, order: orderId, rarity: drop.rarity, value: drop.card.value, ev: Math.round(table.ev * 1000) / 1000, at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
     // Cote et chemin de preuve : avec eux, n'importe qui recalcule la racine de la table de ce tirage (voir js/fair.js).
     logRoll(roll, pack.name, { pv: PROOF_FORMAT, cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
   }
@@ -1445,7 +1454,8 @@ export const setDailyLimit = (cents) => setLimit('daily', cents);
 
 /* === Confiance : garde-fous étendus, actions (lot « confiance ») ================================== */
 
-const LIMIT_LABELS = { daily: 'quotidienne', weekly: 'sur 7 jours', monthly: 'sur 30 jours', deposit: 'de recharge sur 30 jours' };
+/** Libellés des limites, en fin de « limite … » : « quotidienne », « sur 7 jours », « sur 30 jours »... */
+export const LIMIT_LABELS = { daily: 'quotidienne', weekly: 'sur 7 jours', monthly: 'sur 30 jours', deposit: 'de recharge sur 30 jours' };
 
 /** Ajoute un montant à l'activité du jour (dépensé, rechargé, reçu en reventes), et oublie ce qui a plus de 45 jours. */
 function noteActivity(field, cents, now = Date.now()) {
@@ -1510,7 +1520,8 @@ export function limitsStatus(now = Date.now()) {
 
 /**
  * La limite de dépenses la plus serrée parmi celles qui sont fixées (jour, 7 jours, 30 jours), ou null s'il n'y en a
- * aucune. { kind, limit, used, left, pending } : c'est elle qui dit ce qu'il reste à dépenser.
+ * aucune. { kind, limit, used, left, pending } : c'est elle qui dit ce qu'il reste à dépenser. À égalité de ce qu'il
+ * reste, la fenêtre la plus longue l'emporte (un jour à zéro qui coïncide avec les 7 jours ne rouvre pas demain).
  */
 export function tightestLimit(now = Date.now()) {
   const status = limitsStatus(now);
@@ -1518,26 +1529,46 @@ export function tightestLimit(now = Date.now()) {
   for (const kind of ['daily', 'weekly', 'monthly']) {
     const { limit, used, left, pending } = status[kind];
     if (limit == null) continue;
-    if (!best || left < best.left) best = { kind, limit, used, left, pending };
+    // À égalité, la fenêtre la plus longue l'emporte : c'est elle qui retient les achats le plus longtemps.
+    if (!best || left <= best.left) best = { kind, limit, used, left, pending };
   }
   return best;
 }
 
-/** Message de refus si un achat dépasserait une limite de dépenses (jour, 7 jours, 30 jours), sinon ''. */
+/**
+ * Message de refus si un achat dépasserait une limite de dépenses (jour, 7 jours, 30 jours), sinon ''. Il cite la limite
+ * la plus serrée, celle que montrent aussi la barre d'état, l'accueil et la page pack (voir tightestLimit).
+ */
 function spendLimitMessage(total, now) {
-  const status = limitsStatus(now);
-  for (const kind of ['daily', 'weekly', 'monthly']) {
-    const { limit, used, left } = status[kind];
-    if (limit != null && used + total > limit) return `Cet achat dépasserait ta limite de dépenses ${LIMIT_LABELS[kind]} : il te reste ${eur(left)}.`;
-  }
-  return '';
+  const tight = tightestLimit(now);
+  if (!tight || tight.left >= total) return '';
+  return `Cet achat dépasserait ta limite de dépenses ${LIMIT_LABELS[tight.kind]} : il te reste ${eur(tight.left)}.`;
 }
+
+/**
+ * Pourquoi un achat de `total` centimes serait refusé tout de suite : compte en pause ou exclu, ou limite de dépenses
+ * dépassée. null si rien ne s'y oppose. Les pages l'appellent AVANT leur confirmation pour ne jamais promettre un
+ * tirage qui n'aura pas lieu ; buyPacks s'en sert aussi, donc le texte est le même partout.
+ * @returns {{ code: 'pause'|'limit', message: string }|null}
+ */
+export function purchaseBlock(total, now = Date.now()) {
+  if (paused()) return { code: 'pause', message: suspendedMessage('les achats sont suspendus') };
+  settleLimits(now);
+  const message = spendLimitMessage(total, now);
+  return message ? { code: 'limit', message } : null;
+}
+
+/** Phrase qui renvoie vers l'ouverture quand des cartes attendent d'être révélées (page pack, refus du store). */
+export const pendingMessage = (n) => `Tu as encore ${n} ${n > 1 ? 'cartes' : 'carte'} à révéler : termine d'abord ton ouverture.`;
 
 /** Message de refus si une recharge dépasserait la limite de recharge (30 jours glissants), sinon ''. */
 function depositLimitMessage(cents) {
   const { limit, used, left } = limitsStatus().deposit;
   return limit != null && used + cents > limit ? `Cette recharge dépasserait ta limite ${LIMIT_LABELS.deposit} : il te reste ${eur(left)}.` : '';
 }
+
+/** Passer de la limite en vigueur à la nouvelle desserre-t-il le garde-fou (relèvement, ou retrait d'une limite posée) ? Alors le changement est différé. */
+export const isLooserLimit = (current, next) => current != null && (next == null || next > current);
 
 /**
  * Fixe une limite (centimes, ou null pour la retirer) : dépenses par jour (`daily`), sur 7 jours (`weekly`), sur 30 jours
@@ -1552,7 +1583,7 @@ export function setLimit(kind, cents) {
   settleLimits(now);
   const next = cents == null ? null : Math.max(0, Math.round(cents));
   const current = state.limits[kind];
-  const looser = current != null && (next == null || next > current);
+  const looser = isLooserLimit(current, next);
   if (looser) setPending(kind, { value: next, from: now + LIMIT_DELAY_MS });
   else {
     state.limits[kind] = next;

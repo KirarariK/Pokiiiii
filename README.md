@@ -173,10 +173,12 @@ docs/                 analyse du site de référence, choix de conception, vue d
 - **Mêmes chiffres partout** : une carte n'est « possédée » que si elle est au
   coffre, en livraison ou livrée (`OWNED` dans `js/store.js`) ; tant qu'une
   carte n'est pas retournée, elle n'apparaît ni à l'accueil, ni au bilan, ni au
-  profil, ni au classement, ni dans le journal (« visible à la révélation »), et
+  profil, ni au classement, ni aux albums, ni dans le journal ni le reçu du
+  tirage (« visible à la révélation », le reçu montrant un dos de carte), et
   un nouvel achat attend la révélation. Sa **rareté** se lit sur sa seule cote
-  (`rarityOf`), la même pour tous les packs ; les six paliers d'un pack, eux,
-  découpent ses propres cartes par cote et sont expliqués sur sa page.
+  (`rarityOf`), la même pour tous les packs, y compris pour le classement
+  « Cartes rares » ; les six paliers d'un pack, eux, découpent ses propres
+  cartes par cote et sont expliqués sur sa page.
 - **Garde-fous toujours visibles** : une pause ou une exclusion s'affiche sur
   toutes les pages et sur la page d'un pack ; la limite la plus serrée (jour,
   7 jours ou 30 jours) et le budget restant s'affichent là où l'on dépense.

@@ -40,6 +40,7 @@ import { railHtml, slotAttrs, slotInner } from '../ui/opening-rail.js';
 import { lockLine, summaryHtml } from '../ui/opening-summary.js';
 import { packArt, packArtInfo, themeGlow } from '../ui/pack-art.js';
 import { openShipping } from '../ui/collection-flows.js';
+import { orderCards } from '../ui/opening-order.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,9 +65,6 @@ function startOfSession() {
   return now;
 }
 const sessionStart = startOfSession();
-
-/** Carte possédée dont la fiche existe toujours au catalogue. */
-const known = (owned) => Boolean(owned && cardById(owned.cardId));
 
 /** Charge une image ; se résout quand elle est prête, ou après `timeout` ms. */
 function preload(src, timeout = 3000) {
@@ -108,26 +106,6 @@ function stripHtml(info) {
     out += `<span class="opening__slice" style="clip-path:polygon(0 0, 100% 0, 100% ${yr}%, 0 ${yl}%)"><img src="${info.src}" alt="" draggable="false"><i class="opening__sheen"></i></span>`;
   }
   return out;
-}
-
-/** Cartes de la commande (ordre du tirage) et celles qui restent à révéler. */
-function orderCards() {
-  const { pending, lastOrder } = getState();
-  const raw = lastOrder && typeof lastOrder === 'object' ? lastOrder : null;
-  const pack = raw ? packBySlug(raw.pack) : null;
-  const session = raw && Array.isArray(raw.uids) ? raw.uids.map(ownedByUid).filter(known) : [];
-  const queue = pending.map(ownedByUid).filter(known);
-  // Commande relue du stockage : chaque nombre est vérifié avant d'atteindre l'affichage.
-  const order = raw
-    ? {
-        pack: raw.pack,
-        uids: session.map((o) => o.uid),
-        qty: Number.isInteger(raw.qty) && raw.qty > 0 ? raw.qty : session.length,
-        total: Number.isFinite(raw.total) && raw.total >= 0 ? raw.total : 0,
-        at: Number.isFinite(raw.at) ? raw.at : 0,
-      }
-    : null;
-  return { order, pack, session, queue };
 }
 
 function sceneHtml(pack, session, queue) {
@@ -270,6 +248,26 @@ export default {
         if (alive) live.textContent = text;
       }, 60);
     }
+
+    /**
+     * Zone d'actions collée au bas de la fenêtre (opening-plus.css) : le fondu sombre derrière les boutons ne se dessine que
+     * lorsqu'elle est réellement collée, c'est-à-dire quand le bas de la page dépasse de la fenêtre. Quand tout tient à
+     * l'écran, la mise en page reste celle d'une zone sans fond (aucun rectangle plus sombre derrière les boutons).
+     */
+    let dockRaf = 0;
+    const paintDock = () => {
+      dockRaf = 0;
+      const dock = scene.querySelector('.opening__dock');
+      if (dock) dock.classList.toggle('is-stuck', dock.getBoundingClientRect().bottom >= window.innerHeight - 2);
+    };
+    const queueDock = () => {
+      if (!dockRaf) dockRaf = requestAnimationFrame(paintDock);
+    };
+    window.addEventListener('scroll', queueDock, { passive: true });
+    window.addEventListener('resize', queueDock);
+    // La scène change de hauteur (note de revente, image chargée, texte qui passe à la ligne) sans que la page défile.
+    const sceneSize = typeof ResizeObserver === 'function' ? new ResizeObserver(queueDock) : null;
+    sceneSize?.observe(scene);
 
     /* ------------------------------------------------------------ rail */
 
@@ -711,6 +709,7 @@ export default {
       const result = $('[data-result]');
       result.innerHTML = resultHtml(owned, card, slot);
       result.hidden = false;
+      queueDock();
       refreshCountdowns(result);
       countUp(result.querySelector('[data-value]'), owned.value, eur, 700 + rank * 220);
       untilt();
@@ -1002,8 +1001,11 @@ export default {
           ${rarityBadge(rarityOf(owned), 'badge--lg')}
           <p class="opening__value"><span>${eur(owned.value)}</span><small>${p.kind === 'win' ? `${ratioLabel(p.ratio)} le prix du pack` : 'cote indicative'}</small></p>
         </div>
-        <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>`;
+        <div class="opening__dock">
+          <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>
+        </div>`;
       result.hidden = false;
+      queueDock();
       $('[data-skip]').hidden = true;
       $('[data-progress]').textContent = '';
       focusEl(result.querySelector('[data-focus]'));
@@ -1111,7 +1113,7 @@ export default {
         root.querySelector('[data-ship-one]')?.setAttribute('disabled', '');
         root.querySelector('.opening .lock')?.remove();
         relabelKeep('Voir ma collection', '#/collection');
-        announce(`Carte revendue ${eur(owned.soldFor)}.`);
+        // Pas d'annonce locale : le toast de sell() est déjà lu par la zone live globale (une seule lecture par vente).
         if (total > 1) focusEl(root.querySelector('[data-next]'));
         else focusEl(root.querySelector('.opening__actions a'));
       } else next();
@@ -1485,6 +1487,10 @@ export default {
       cancelAnimationFrame(followRaf);
       cancelAnimationFrame(sparkRaf);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', queueDock);
+      window.removeEventListener('resize', queueDock);
+      sceneSize?.disconnect();
+      cancelAnimationFrame(dockRaf);
       drag?.live?.stop();
       untilt();
       disarmAll();

@@ -47,7 +47,7 @@ export function bilanPanel({ ordersShown = 8 } = {}) {
   return `
   <section class="panel panel--pad bilan">
     <div class="section__head"><h2>${icon('receipt', { size: 22 })}<span>Dépensé, reçu, écart</span></h2></div>
-    <p class="muted">Calculé sur les ${plural(b.count, 'carte tirée', 'cartes tirées')} en pack que tu as vues, avec les cotes et les taux d'aujourd'hui. Le résultat peut être négatif : c'est le but, tu vois ce que les packs ont rendu.</p>
+    <p class="muted">Calculé sur ${b.count > 1 ? `les ${num(b.count)} cartes tirées` : 'la carte tirée'} en pack que tu as ${b.count > 1 ? 'vues' : 'vue'}, avec les cotes et les taux d'aujourd'hui. Le résultat peut être négatif : c'est le but, tu vois ce que les packs ont rendu.</p>
     <dl class="kv bilan__sum">
       <div><dt>Dépensé en packs</dt><dd>${signed(-b.spent)}</dd></div>
       <div><dt>Reçu en reventes</dt><dd>${signed(b.sold)}</dd></div>
@@ -57,7 +57,7 @@ export function bilanPanel({ ordersShown = 8 } = {}) {
     </dl>
     <ul class="bilan__notes small muted">
       ${totals.fees ? `<li>Frais de livraison payés : ${eur(totals.fees)} (hors de l'écart ci-dessus).</li>` : ''}
-      ${b.hidden ? `<li>${plural(b.hidden, 'carte non révélée', 'cartes non révélées')} : ni leur prix ni leur valeur ne sont comptés.</li>` : ''}
+      ${b.hidden ? `<li>${plural(b.hidden, 'carte non révélée', 'cartes non révélées')} : ${b.hidden > 1 ? 'ni leur prix ni leur valeur ne sont comptés' : 'ni son prix ni sa valeur ne sont comptés'}.</li>` : ''}
       <li>Les cartes obtenues en Évolution sont rattachées au pack d'où sortait la carte misée ; une carte perdue en Évolution compte pour zéro.</li>
       <li>Un pack rend en moyenne de ${pct(lo)} à ${pct(hi)} de son prix en revendant aussitôt : sur la durée, l'écart est négatif. <a href="#/transparence">Jeu responsable</a></li>
     </ul>

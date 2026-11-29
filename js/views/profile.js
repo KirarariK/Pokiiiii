@@ -52,6 +52,17 @@ function weekPanel() {
   </section>`;
 }
 
+/**
+ * « Ma meilleure carte » quand il n'y a aucune carte à montrer. Le message dit pourquoi : aucun pack ouvert, cartes encore
+ * à révéler, ou cartes toutes revendues ou perdues en Évolution (des packs ont bien été ouverts, comme le dit la tuile
+ * « Packs ouverts »).
+ */
+function bestEmpty(s, book) {
+  if (s.packsOpened > 0) return `<p class="muted">Tu n'as plus de carte au coffre : celles que tu as ouvertes ont été revendues ou perdues en Évolution. <a href="#/collection">Voir ma collection</a> · <a href="#/packs">Ouvrir un pack</a></p>`;
+  if (book.hidden > 0) return `<p class="muted">Ta meilleure carte s'affichera après la révélation. <a href="#/ouverture">Reprendre l'ouverture</a></p>`;
+  return `<p class="muted">Tu n'as pas encore ouvert de pack. <a href="#/packs">Choisir un pack</a></p>`;
+}
+
 /** Vitrine : jusqu'à six cartes choisies à la main, chacune partageable en texte. */
 function showcasePanel() {
   const cards = showcaseCards();
@@ -161,9 +172,9 @@ export default {
 
     <div class="stats stats--4">
       ${statTile({ iconName: 'package-open', label: 'Packs ouverts', value: num(s.packsOpened) })}
-      ${statTile({ iconName: 'vault', label: 'Cartes au coffre', value: num(s.vaultCount), hint: eur(s.vaultValue) })}
-      ${statTile({ iconName: 'arrow-up-right', label: 'Dépensé en packs', value: eur(s.spent) })}
-      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu en reventes', value: eur(s.received), hint: `écart avec la dépense, cartes au coffre comprises : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}${book.shipped ? ` · ${eur(book.shipped)} de cartes expédiées non comptées` : ''}` })}
+      ${statTile({ iconName: 'vault', label: 'Cartes au coffre', value: num(s.vaultCount), hint: `${eur(s.vaultValue)} de cote · ${eur(book.vault)} au rachat` })}
+      ${statTile({ iconName: 'arrow-up-right', label: 'Dépensé en packs', value: eur(book.spent), hint: book.hidden ? `sans ${plural(book.hidden, 'carte à révéler', 'cartes à révéler')}` : '' })}
+      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu en reventes', value: eur(s.received), hint: `écart avec la dépense (reçu + rachat du coffre − dépensé) : ${signed(net)}${book.shipped ? ` · ${eur(book.shipped)} de cartes expédiées non comptées` : ''}` })}
     </div>
 
     ${showcasePanel()}
@@ -185,7 +196,7 @@ export default {
                 </div>
               </div>
             </div>`
-          : `<p class="muted">Tu n'as pas encore ouvert de pack. <a href="#/packs">Choisir un pack</a></p>`
+          : bestEmpty(s, book)
       }
     </section>
 

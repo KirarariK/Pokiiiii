@@ -63,8 +63,22 @@ export function ago(ts, now = Date.now()) {
 const MAX_TIME = 8.64e15;
 const validTime = (ts) => Number.isFinite(ts) && Math.abs(ts) <= MAX_TIME;
 
+/**
+ * Met une date en forme avec `format`, mais écrit « 1er » pour le premier du mois (« le 1er juillet 2026 », pas « le 1 juillet »).
+ * Seul un jour numérique est touché : un jour sur deux chiffres (« 01/07/2026 ») reste tel quel.
+ */
+export function formatDate(format, ts) {
+  return format
+    .formatToParts(ts)
+    .map(({ type, value }) => (type === 'day' && value === '1' ? '1er' : value))
+    .join('');
+}
+
 /** Met une date en forme, ou « — » quand l'horodatage est illisible (état enregistré altéré) : jamais d'exception. */
-const dateWith = (format) => (ts) => (validTime(ts) ? format.format(new Date(ts)) : '—');
+const dateWith = (format) => (ts) => (validTime(ts) ? formatDate(format, ts) : '—');
+
+/** Jour du mois pour une phrase (« le 1er », « le 2 ») : même règle que les dates complètes. */
+export const dayNumber = (n) => (n === 1 ? '1er' : String(n));
 
 const DATE = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const DATETIME = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

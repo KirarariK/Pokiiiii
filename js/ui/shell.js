@@ -42,7 +42,8 @@ const NAV_ACCOUNT = [
 
 /** Onglets de la barre mobile : les cinq destinations les plus utiles. */
 const TABBAR = ['home', 'packs', 'evolution', 'collection', 'recompenses'];
-const SHORT = { packs: 'Packs', recompenses: 'Bonus' };
+// Libellés courts de la barre mobile : « Récompenses » (80 px) ne tient pas dans un onglet de 69 px, « Cashback » si ; « Bonus » est réservé au crédit à jouer (page Solde).
+const SHORT = { packs: 'Packs', recompenses: 'Cashback' };
 
 const navLink = (item, cls, label = item.label) =>
   `<a class="${cls}" href="${item.href}" data-nav="${item.key}">${icon(item.icon)}<span>${label}</span>${item.dot ? '<i class="nav-dot" data-daily-dot hidden role="img" aria-label="Cashback à encaisser"></i>' : ''}</a>`;
@@ -74,7 +75,7 @@ export function renderShell() {
         <button class="btn btn--icon btn--ghost topbar__menu" type="button" data-action="nav-open" aria-label="Ouvrir le menu" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button>
         ${logo('logo--topbar')}
         <button class="btn btn--icon btn--ghost topbar__search-open" type="button" data-action="search-open" aria-label="Rechercher une carte" aria-controls="topbar-search" aria-expanded="false">${icon('search')}</button>
-        <form class="topbar__search" id="topbar-search" role="search" data-search>
+        <form class="topbar__search" id="topbar-search" role="search" aria-label="Recherche rapide d'une carte" data-search>
           ${icon('search', { size: 17 })}
           <input type="search" name="q" placeholder="Rechercher une carte" aria-label="Rechercher une carte" autocomplete="off" enterkeyhint="search">
           <button class="btn btn--icon btn--ghost btn--sm topbar__search-close" type="button" data-action="search-close" aria-label="Fermer la recherche">${icon('x', { size: 18 })}</button>
