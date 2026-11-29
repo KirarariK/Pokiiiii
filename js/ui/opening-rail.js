@@ -3,13 +3,14 @@
 // Toucher une miniature rouvre la carte (revente, livraison).
 
 import { RARITIES } from '../data/packs.js';
+import { rarityOf } from '../collection-lib.js';
 import { esc, eur, imgUrl } from '../format.js';
 import { icon } from '../icons.js';
 
 /** Libellé lu par un lecteur d'écran pour une case révélée. */
 function labelOf(i, total, owned, card) {
   const status = owned.status === 'vendue' ? ', revendue' : owned.status === 'livraison' ? ', en livraison' : '';
-  return `Carte ${i + 1} sur ${total} : ${card.name}, ${RARITIES[owned.rarity]?.label.toLowerCase() ?? ''}, cote ${eur(owned.value)}${status}. Ouvrir la carte.`;
+  return `Carte ${i + 1} sur ${total} : ${card.name}, ${RARITIES[rarityOf(owned)]?.label.toLowerCase() ?? ''}, cote ${eur(owned.value)}${status}. Ouvrir la carte.`;
 }
 
 /**
@@ -38,7 +39,7 @@ export function slotInner(i, total, owned, card) {
 /** Attributs de la case : sa rareté (couleur) et son état. */
 export function slotAttrs(owned) {
   if (!owned) return { rarity: '', state: '' };
-  return { rarity: owned.rarity, state: owned.status === 'coffre' ? 'kept' : owned.status };
+  return { rarity: rarityOf(owned), state: owned.status === 'coffre' ? 'kept' : owned.status };
 }
 
 /**

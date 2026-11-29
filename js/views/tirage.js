@@ -2,6 +2,7 @@
 // Adresse : #/equite/tirage/<numéro>?h=<début de l'empreinte de la graine serveur> (voir receiptPath dans js/fair.js).
 
 import { cardById, packTable } from '../catalog.js';
+import { rarityOf } from '../collection-lib.js';
 import { packBySlug } from '../data/packs.js';
 import { buildJournal, hasInclusionProof } from '../fair-check.js';
 import { TICKETS, hmacHex, rollMessage, receiptPath } from '../fair.js';
@@ -124,7 +125,7 @@ function cardPanel(roll) {
   const card = o.cardId ? cardById(o.cardId) : null;
   if (!card) return '';
   const owned = getState().cards.find((c) => c.roll?.hash === roll.hash && c.roll.nonce === roll.nonce);
-  const rarity = owned?.rarity;
+  const rarity = owned && rarityOf(owned);
   return `<div class="receipt__card"${rarity ? ` data-rarity="${esc(rarity)}"` : ''}>
     ${cardImage(card)}
     <div>

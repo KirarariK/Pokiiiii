@@ -6,7 +6,7 @@ import { RULES } from '../config.js';
 import { recentOpenings } from '../data/community.js';
 import { returnRange } from '../data/faq.js';
 import { isActive, listGiveaways } from '../data/giveaways.js';
-import { PACKS, packBySlug } from '../data/packs.js';
+import { PACKS, packBySlug, rarityByValue } from '../data/packs.js';
 import { ago, esc, eur, eurShort, initials, oneIn, pct, pctFine, plural } from '../format.js';
 import { giveawayContext } from '../giveaway-state.js';
 import { icon } from '../icons.js';
@@ -198,7 +198,7 @@ function feedRows(tab, count) {
     return revealedDraws()
       .sort((a, b) => b.at - a.at)
       .slice(0, count)
-      .map((c) => ({ at: c.at, pseudo: getState().user.pseudo, pack: packBySlug(c.pack), card: CARDS.find((x) => x.id === c.cardId) || stockCards().find((x) => x.id === c.cardId), value: c.value, rarity: c.rarity }))
+      .map((c) => ({ at: c.at, pseudo: getState().user.pseudo, pack: packBySlug(c.pack), card: CARDS.find((x) => x.id === c.cardId) || stockCards().find((x) => x.id === c.cardId), value: c.value }))
       .filter((r) => r.card);
   }
   const rows = recentOpenings(null, tab === 'big' ? 80 : count).map((r) => ({ ...r, value: r.card.value }));
@@ -253,11 +253,11 @@ function feed() {
     ${
       rows.length
         ? `<ul class="feed" aria-label="${tab === 'mine' ? 'Mes dernières ouvertures' : 'Dernières ouvertures simulées'}">${rows
-            .map(({ at, pseudo, pack, card, value, rarity }) => {
+            .map(({ at, pseudo, pack, card, value }) => {
               const mult = value / pack.price;
               return `<li class="feed__row">
                 <span class="feed__who"><span class="avatar avatar--sm" aria-hidden="true">${esc(initials(pseudo))}</span><span class="feed__name">${esc(pseudo)}</span></span>
-                <span class="feed__card"><span class="drop__img">${cardImage(card)}</span><span class="feed__what"><strong>${esc(card.name)}</strong><span class="feed__sub"><a href="#/packs/${pack.slug}">${esc(pack.short)}</a>${rarityBadge(rarity)}</span></span></span>
+                <span class="feed__card"><span class="drop__img">${cardImage(card)}</span><span class="feed__what"><strong>${esc(card.name)}</strong><span class="feed__sub"><a href="#/packs/${pack.slug}">${esc(pack.short)}</a>${rarityBadge(rarityByValue(value))}</span></span></span>
                 <span class="feed__gain"><span class="mult ${refunds(value, pack.price) ? 'is-up' : ''}">×${mult.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span><span class="feed__value">${eur(value)}</span></span>
                 <span class="feed__when muted">${ago(at)}</span>
               </li>`;

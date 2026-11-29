@@ -6,6 +6,7 @@
 
 import { RULES } from '../config.js';
 import { cardById, cardRef } from '../catalog.js';
+import { rarityOf } from '../collection-lib.js';
 import { esc, eur, num, pct, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { activitySince, buybackOf, ownedByUid } from '../store.js';
@@ -57,11 +58,11 @@ function featuredHtml({ owned, card }, price) {
       ? `<p class="best__ratio"><strong>${ratioLabel(p.ratio)}</strong> le prix du pack</p>`
       : `<p class="best__ratio best__ratio--low">${pct(p.ratio * 100)} du prix du pack</p>`;
   return `
-    <article class="best" data-rarity="${esc(owned.rarity)}" aria-label="Meilleure carte de l'ouverture">
+    <article class="best" data-rarity="${esc(rarityOf(owned))}" aria-label="Meilleure carte de l'ouverture">
       <div class="best__art">${cardImage(card, { hi: true, lazy: false })}</div>
       <div class="best__info">
         <p class="best__eyebrow">${icon('star', { size: 16 })}Meilleure carte de l'ouverture</p>
-        ${rarityBadge(owned.rarity, 'badge--lg')}
+        ${rarityBadge(rarityOf(owned), 'badge--lg')}
         <h2 class="best__name">${esc(card.name)}</h2>
         <p class="best__meta">${esc(card.set)} · ${esc(cardRef(card))}</p>
         <p class="best__value">${eur(owned.value)}<small>cote indicative</small></p>
@@ -112,7 +113,7 @@ export function summaryHtml({ session, pack, order, lockUntil, sessionStart }) {
 
     ${
       others.length
-        ? `<div class="tile-grid tile-grid--5">${others.map(({ owned, card }) => cardTile(card, { rarity: owned.rarity, value: owned.value, extra: sellOrStatus(owned) })).join('')}</div>`
+        ? `<div class="tile-grid tile-grid--5">${others.map(({ owned, card }) => cardTile(card, { rarity: rarityOf(owned), value: owned.value, extra: sellOrStatus(owned) })).join('')}</div>`
         : ''
     }
 

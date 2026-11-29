@@ -25,7 +25,7 @@ const previewRows = () => (globalThis.matchMedia?.('(max-width: 640px)').matches
 function dropRow(d) {
   return `<tr data-rarity="${d.rarity}">
     <td><span class="drop"><span class="drop__img">${cardImage(d.card)}</span><span><strong>${esc(d.card.name)}</strong><small>${esc(cardRef(d.card))} · ${esc(d.card.set)}</small></span></span></td>
-    <td data-label="Rareté">${rarityBadge(d.rarity)}</td>
+    <td data-label="Palier">${rarityBadge(d.rarity)}</td>
     <td class="num" data-label="Cote">${eur(d.card.value)}</td>
     <td class="num" data-label="Au coffre">${d.copies === 1 ? '<span class="tag tag--last">dernier</span>' : `×${d.copies}`}</td>
     <td class="num" data-label="Probabilité"><strong>${pctFine(d.p)}</strong><small class="drop__one">${oneIn(d.p)}</small></td>
@@ -179,7 +179,7 @@ function buyPanel(pack, qty) {
         <div class="bet__facts">${facts.map(factTile).join('')}</div>
         <details class="buy__defs">
           <summary>Que veulent dire ces chiffres ?</summary>
-          <dl>${facts.map((f) => `<div><dt>${f.label}</dt><dd>${f.hint}</dd></div>`).join('')}<div><dt>Cote</dt><dd>Valeur indicative d'une carte, en euros. Le rachat se fait sous la cote : ${pct(rate)} pendant ${RULES.buybackLockMinutes} min après l'achat, ${pct(later)} ensuite.</dd></div></dl>
+          <dl>${facts.map((f) => `<div><dt>${f.label}</dt><dd>${f.hint}</dd></div>`).join('')}<div><dt>Palier</dt><dd>Les six paliers (de « Commune » à « Mythique ») sont propres à ce pack : ils découpent ses cartes par cote, avec les fourchettes en euros ci-dessus. Dans ta collection, la rareté d'une carte se lit sur sa seule cote, la même pour tous les packs : un palier élevé ici peut y porter un autre nom.</dd></div><div><dt>Cote</dt><dd>Valeur indicative d'une carte, en euros. Le rachat se fait sous la cote : ${pct(rate)} pendant ${RULES.buybackLockMinutes} min après l'achat, ${pct(later)} ensuite.</dd></div></dl>
         </details>
         ${oddsGrid(pack)}
         <div class="buy__honest">
@@ -299,7 +299,7 @@ export default {
       ${sectionHead(`Contenu du pack · ${num(drops.length)} cartes différentes`, { iconName: 'list' })}
       ${tableRootNote(pack)}
       <div class="table-wrap"><table class="table table--drops table--stack">
-        <thead><tr><th>Carte</th><th>Rareté</th><th class="num">Cote</th><th class="num">Au coffre</th><th class="num">Probabilité</th><th class="num">Tickets</th></tr></thead>
+        <thead><tr><th>Carte</th><th>Palier</th><th class="num">Cote</th><th class="num">Au coffre</th><th class="num">Probabilité</th><th class="num">Tickets</th></tr></thead>
         <tbody data-drops>${drops.slice(0, rows).map(dropRow).join('')}</tbody>
       </table></div>
       ${drops.length > rows ? `<button class="btn btn--secondary" type="button" data-drops-more>${icon('chevron-down', { size: 16 })}Afficher les ${num(drops.length)} cartes différentes</button>` : ''}

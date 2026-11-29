@@ -5,7 +5,7 @@
 // L'état enregistré peut avoir été modifié à la main : chaque valeur lue est contrôlée avant d'être affichée.
 
 import { bestDropOfCard, packAvailable, packCardIds, stockCards } from '../catalog.js';
-import { PACKS, packBySlug } from '../data/packs.js';
+import { PACKS, packBySlug, rarityByValue } from '../data/packs.js';
 import { seeded } from '../rng.js';
 import { ago, esc, eur, eurShort, oneIn, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
@@ -114,7 +114,7 @@ export function dailyCard() {
     <div class="daily-card__body">
       <p class="eyebrow">${icon('calendar', { size: 15 })}Carte du jour</p>
       <h3 id="daily-title">${esc(card.name)}</h3>
-      <p class="muted small">${esc(card.set)} · ${eurShort(card.value)} ${rarityBadge(best.rarity)}</p>
+      <p class="muted small">${esc(card.set)} · ${eurShort(card.value)} ${rarityBadge(rarityByValue(card.value))}</p>
       <p>Sort du <a href="#/packs/${best.pack.slug}">${esc(best.pack.name)}</a> (${eurShort(best.pack.price)}) à <strong>${pctFine(best.p)}</strong>, soit ${oneIn(best.p)}.</p>
       <div class="daily-card__actions">
         <a class="btn btn--secondary btn--sm" href="#/packs/${best.pack.slug}">Voir le pack</a>

@@ -22,6 +22,7 @@
 
 import { RULES } from '../config.js';
 import { cardById, cardRef, packAvailable } from '../catalog.js';
+import { rarityOf } from '../collection-lib.js';
 import { RARITIES, packBySlug } from '../data/packs.js';
 import { drawFromPack } from '../draw.js';
 import { esc, eur, imgUrl, num, pct } from '../format.js';
@@ -660,7 +661,7 @@ export default {
         : `<button class="btn btn--secondary btn--lg" type="button" disabled aria-describedby="ship-why">${icon('truck', { size: 18 })}Faire livrer</button>`;
       return `
         <div class="opening__info">
-          ${rarityBadge(owned.rarity, 'badge--lg')}
+          ${rarityBadge(rarityOf(owned), 'badge--lg')}
           <h2 class="opening__name" tabindex="-1" data-focus>${esc(card.name)}</h2>
           <p class="opening__meta">${esc(card.set)} · ${esc(cardRef(card))}</p>
           <p class="opening__value"><span data-value aria-hidden="true">${eur(0)}</span><span class="sr-only">${eur(owned.value)}</span><small>cote indicative</small></p>
@@ -681,14 +682,14 @@ export default {
 
     /** Annonce lue une fois, à la révélation : carte, rareté, cote, rachat. */
     const speak = (owned, card, slot) =>
-      `${total > 1 ? `Carte ${slot + 1} sur ${total}` : 'Carte révélée'} : ${card.name}, ${RARITIES[owned.rarity].label.toLowerCase()}, cote ${eur(owned.value)}, rachat ${eur(buybackOf(owned))}.`;
+      `${total > 1 ? `Carte ${slot + 1} sur ${total}` : 'Carte révélée'} : ${card.name}, ${RARITIES[rarityOf(owned)].label.toLowerCase()}, cote ${eur(owned.value)}, rachat ${eur(buybackOf(owned))}.`;
 
     /** Révélation avec toute la mise en scène : la carte au centre, ses chiffres, ses suites. */
     function reveal(owned, card) {
       const slot = slotOf(owned);
       const tier = tierOf(owned);
       const rank = RARITIES[owned.rarity].rank;
-      scene.dataset.rarity = owned.rarity;
+      scene.dataset.rarity = rarityOf(owned);
       setPhase('revealed');
       // On ne fête que ce qui rembourse : le rachat immédiat doit atteindre le prix payé.
       // Une carte cotée juste au-dessus du prix, mais qui se revend moins que lui, n'est pas un gain.
@@ -808,7 +809,7 @@ export default {
       const animated = motionOk();
       const fast = getState().settings.fast;
       scene.dataset.rarity = '';
-      scene.style.setProperty('--rc', `var(--r-${owned.rarity})`);
+      scene.style.setProperty('--rc', `var(--r-${rarityOf(owned)})`);
       $('[data-hint]').hidden = true;
       if (!announcedStart) {
         announcedStart = true;
@@ -853,7 +854,7 @@ export default {
         await Promise.all([ready, wait(420)]);
         if (stale()) return 'abort';
         showCard();
-        scene.dataset.rarity = owned.rarity;
+        scene.dataset.rarity = rarityOf(owned);
         setPhase('tease');
         if (tier === 'big') sfx.suspense(rank);
         await wait(tier === 'big' ? 700 : 320);
@@ -889,7 +890,7 @@ export default {
       if (!compact && (!document.activeElement || document.activeElement === document.body || document.activeElement === anchor)) focusEl(skipSpinEl);
       await spin(plan, t, { haptics: !compact });
       if (stale()) return 'abort';
-      scene.dataset.rarity = owned.rarity;
+      scene.dataset.rarity = rarityOf(owned);
       setPhase('landed');
       sfx.land();
       if (!compact) haptic(20);
@@ -982,8 +983,8 @@ export default {
       untilt();
       $('[data-reel]').hidden = true;
       $('[data-hint]').hidden = true;
-      scene.dataset.rarity = owned.rarity;
-      scene.style.setProperty('--rc', `var(--r-${owned.rarity})`);
+      scene.dataset.rarity = rarityOf(owned);
+      scene.style.setProperty('--rc', `var(--r-${rarityOf(owned)})`);
       scene.dataset.done = '1';
       scene.dataset.won = '';
       $('[data-front]').innerHTML = `<img src="${esc(imgUrl(card.imgHi))}" alt="${esc(card.name)} — ${esc(card.set)}" width="734" height="1024" draggable="false">`;
@@ -998,7 +999,7 @@ export default {
         <div class="opening__info">
           <h2 class="opening__name" tabindex="-1" data-focus>${session.length} cartes révélées</h2>
           <p class="opening__meta">Meilleure carte : ${esc(card.name)}</p>
-          ${rarityBadge(owned.rarity, 'badge--lg')}
+          ${rarityBadge(rarityOf(owned), 'badge--lg')}
           <p class="opening__value"><span>${eur(owned.value)}</span><small>${p.kind === 'win' ? `${ratioLabel(p.ratio)} le prix du pack` : 'cote indicative'}</small></p>
         </div>
         <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>`;
@@ -1006,7 +1007,7 @@ export default {
       $('[data-skip]').hidden = true;
       $('[data-progress]').textContent = '';
       focusEl(result.querySelector('[data-focus]'));
-      announce(`${session.length} cartes révélées. Meilleure carte : ${card.name}, ${RARITIES[owned.rarity].label.toLowerCase()}, cote ${eur(owned.value)}.`);
+      announce(`${session.length} cartes révélées. Meilleure carte : ${card.name}, ${RARITIES[rarityOf(owned)].label.toLowerCase()}, cote ${eur(owned.value)}.`);
     }
 
     function showSummary() {
@@ -1147,10 +1148,10 @@ export default {
       openModal({
         title: card.name,
         size: 'sm',
-        body: `<div class="railcard" data-rarity="${esc(owned.rarity)}">
+        body: `<div class="railcard" data-rarity="${esc(rarityOf(owned))}">
           <div class="railcard__art">${cardImage(card, { hi: true, lazy: false })}</div>
           <div class="railcard__info">
-            ${rarityBadge(owned.rarity, 'badge--lg')}
+            ${rarityBadge(rarityOf(owned), 'badge--lg')}
             <dl class="kv">
               <div><dt>Carte</dt><dd>${slot + 1} sur ${total}</dd></div>
               <div><dt>Extension</dt><dd>${esc(card.set)} · ${esc(cardRef(card))}</dd></div>

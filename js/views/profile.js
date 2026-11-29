@@ -5,7 +5,7 @@
 
 import { bilan, periodStart } from '../bilan-calc.js';
 import { cardById, cardRef } from '../catalog.js';
-import { bilan as bilanCollection } from '../collection-lib.js';
+import { bilan as bilanCollection, rarityOf } from '../collection-lib.js';
 import { heldCards } from '../collection-stats.js';
 import { achievementById } from '../data/achievements.js';
 import { SHOWCASE_MAX } from '../retention.js';
@@ -64,7 +64,7 @@ function showcasePanel() {
             ${cards
               .map((c) => {
                 const card = cardById(c.cardId);
-                return `<div class="tile-wrap">${cardTile(card, { rarity: c.rarity, value: c.value })}<button class="btn btn--ghost btn--sm showcase__share" type="button" data-share="${esc(c.uid)}" aria-label="Partager ${esc(card.name)}">${icon('send', { size: 14 })}Partager</button></div>`;
+                return `<div class="tile-wrap">${cardTile(card, { rarity: rarityOf(c), value: c.value })}<button class="btn btn--ghost btn--sm showcase__share" type="button" data-share="${esc(c.uid)}" aria-label="Partager ${esc(card.name)}">${icon('send', { size: 14 })}Partager</button></div>`;
               })
               .join('')}
           </div>`
@@ -89,7 +89,7 @@ function openShowcasePicker(rerender) {
         .map(
           (c) => `<div class="tile-wrap" data-pin-wrap="${esc(c.uid)}">
             <label class="tile-check"><input type="checkbox" data-pin="${esc(c.uid)}" aria-label="Épingler ${esc(cardById(c.cardId).name)}" ${picked.has(c.uid) ? 'checked' : ''}></label>
-            ${cardTile(cardById(c.cardId), { rarity: c.rarity, value: c.value })}
+            ${cardTile(cardById(c.cardId), { rarity: rarityOf(c), value: c.value })}
           </div>`,
         )
         .join('')}</div>`,
@@ -172,10 +172,10 @@ export default {
       <div class="section__head"><h2>${icon('star', { size: 22 })}<span>Ma meilleure carte</span></h2></div>
       ${
         best
-          ? `<div class="best" data-rarity="${esc(s.best.rarity)}">
+          ? `<div class="best" data-rarity="${esc(rarityOf(s.best))}">
               <span class="best__img">${cardImage(best, { hi: true })}</span>
               <div>
-                ${rarityBadge(s.best.rarity, 'badge--lg')}
+                ${rarityBadge(rarityOf(s.best), 'badge--lg')}
                 <h3>${esc(best.name)}</h3>
                 <p class="muted">${esc(best.set)} · ${esc(cardRef(best))}</p>
                 <p class="best__value">${eur(s.best.value)}</p>
