@@ -35,38 +35,59 @@ export function wheelFactorOf(ticket, wheel = RULES.cashback.wheel) {
  */
 
 /**
+ * Un tirage de pack a-t-il sa preuve d'inclusion complète (chemin, cote et racine) ?
+ * @param {object} o  résultat enregistré du tirage
+ */
+export const hasInclusionProof = (o) => Boolean(o) && typeof o.proof === 'string' && Number.isInteger(o.value) && typeof o.digest === 'string';
+
+/**
  * Les contrôles d'un tirage dont la graine serveur est connue.
+ *
+ * Trois verdicts, jamais confondus : écart (`ok` faux), conforme, et « conforme, sans preuve d'inclusion » (`noProof` vrai).
+ * Ce dernier ne concerne que les tirages de pack d'AVANT l'enregistrement des preuves (pas de marque `pv`) : le ticket
+ * se recalcule, mais rien ne prouve que la carte figurait dans la table annoncée. Un tirage marqué `pv` dont la preuve
+ * manque (ou a été retirée du journal) est, lui, un écart.
  * @param {object} roll  tirage du journal
  * @param {string} seed  graine serveur révélée
- * @returns {{ ok: boolean, checks: Check[] }}
+ * @returns {{ ok: boolean, noProof: boolean, checks: Check[] }}
  */
 export function checkRoll(roll, seed) {
-  const o = roll.outcome || {};
+  const o = roll.outcome && typeof roll.outcome === 'object' ? roll.outcome : {};
+  const game = typeof roll.game === 'string' ? roll.game : '';
   const checks = [];
   const add = (id, ok, title, detail) => checks.push({ id, ok, title, detail });
 
   const hash = sha256Hex(seed);
   add('seed', hash === roll.hash, "La graine révélée a bien l'empreinte annoncée avant le tirage", hash === roll.hash ? `SHA-256 de la graine = ${roll.hash}` : `SHA-256 de la graine = ${hash}, empreinte annoncée = ${roll.hash}`);
 
-  const ticket = ticketFor(seed, roll.clientSeed, roll.nonce, roll.game);
-  add('ticket', ticket === roll.ticket, 'Le ticket se recalcule à partir des graines', ticket === roll.ticket ? `HMAC-SHA256(graine serveur, « ${roll.clientSeed}:${roll.nonce}:${roll.game} ») donne le ticket ${roll.ticket}` : `le calcul donne ${ticket}, le journal porte ${roll.ticket}`);
+  const ticket = ticketFor(seed, roll.clientSeed, roll.nonce, game);
+  add('ticket', ticket === roll.ticket, 'Le ticket se recalcule à partir des graines', ticket === roll.ticket ? `HMAC-SHA256(graine serveur, « ${roll.clientSeed}:${roll.nonce}:${game} ») donne le ticket ${roll.ticket}` : `le calcul donne ${ticket}, le journal porte ${roll.ticket}`);
 
-  if ('from' in o) {
-    const inside = roll.ticket >= o.from && roll.ticket < o.to;
-    add('range', inside, 'Le ticket tombe dans la plage de la carte reçue', `plage enregistrée ${o.from} à ${o.to - 1}, ticket ${roll.ticket}`);
-    if (typeof o.proof === 'string' && Number.isInteger(o.value) && o.digest) {
-      const res = merkleVerify({ id: o.cardId, value: o.value, from: o.from, to: o.to }, o.proof, o.digest);
-      add('table', res.ok, 'La carte et sa plage font partie de la table annoncée', res.ok ? `la preuve d'inclusion redonne la racine ${o.digest}, et les plages couvrent tous les tickets, sans trou ni recouvrement` : res.reason);
+  // Le résultat attendu dépend du jeu, pas de ce que le journal veut bien contenir : un résultat retiré est un écart.
+  if (game.startsWith('pack:')) {
+    if (!(Number.isInteger(o.from) && Number.isInteger(o.to))) {
+      add('range', false, 'Le ticket tombe dans la plage de la carte reçue', 'la plage de la carte est absente ou illisible dans le journal');
     } else {
-      add('table', null, "Pas de preuve d'inclusion pour ce tirage", "Il date d'avant l'enregistrement des preuves de table : on peut vérifier le ticket, pas que la carte figurait dans la table annoncée.");
+      const inside = roll.ticket >= o.from && roll.ticket < o.to;
+      add('range', inside, 'Le ticket tombe dans la plage de la carte reçue', `plage enregistrée ${o.from} à ${o.to - 1}, ticket ${roll.ticket}`);
+      if (hasInclusionProof(o)) {
+        const res = merkleVerify({ id: o.cardId, value: o.value, from: o.from, to: o.to }, o.proof, o.digest);
+        add('table', res.ok, 'La carte et sa plage font partie de la table annoncée', res.ok ? `la preuve d'inclusion redonne la racine ${o.digest}, et les plages couvrent tous les tickets, sans trou ni recouvrement` : res.reason);
+      } else if (Number.isInteger(o.pv) || typeof o.proof === 'string') {
+        add('table', false, "La preuve d'inclusion est absente ou incomplète", Number.isInteger(o.pv) ? "Ce tirage date du format qui exige une preuve d'inclusion (cote, chemin et racine de la table) : elle manque, ou a été retirée du journal." : 'Le chemin de preuve est enregistré sans la cote ou la racine qui permettent de le refaire.');
+      } else {
+        add('table', null, "Pas de preuve d'inclusion (ancien format)", "Ce tirage date d'avant l'enregistrement des preuves de table : on peut vérifier le ticket, mais pas que la carte figurait dans la table annoncée. Il est donc « conforme, sans preuve d'inclusion », pas « conforme ».");
+      }
     }
-  } else if ('win' in o) {
-    add('threshold', o.win === roll.ticket < o.winBelow, 'Le résultat découle du ticket', `réussite si le ticket est inférieur à ${o.winBelow} : ticket ${roll.ticket}, ${roll.ticket < o.winBelow ? 'réussite' : 'échec'}`);
-  } else if ('factor' in o) {
+  } else if (game === 'evolution') {
+    const known = typeof o.win === 'boolean' && Number.isInteger(o.winBelow);
+    add('threshold', known && o.win === roll.ticket < o.winBelow, 'Le résultat découle du ticket', known ? `réussite si le ticket est inférieur à ${o.winBelow} : ticket ${roll.ticket}, ${roll.ticket < o.winBelow ? 'réussite' : 'échec'}` : 'le résultat ou le seuil de la tentative est absent du journal');
+  } else if (game === 'cashback') {
     const factor = wheelFactorOf(roll.ticket);
-    add('wheel', factor === o.factor, 'Le multiplicateur découle du ticket', `le barème de la roue donne ×${factor} pour le ticket ${roll.ticket}`);
+    add('wheel', factor === o.factor, 'Le multiplicateur découle du ticket', Number.isFinite(o.factor) ? `le barème de la roue donne ×${factor} pour le ticket ${roll.ticket}` : 'le multiplicateur est absent du journal');
   }
-  return { ok: checks.every((c) => c.ok !== false), checks };
+  const ok = checks.every((c) => c.ok !== false);
+  return { ok, noProof: ok && checks.some((c) => c.id === 'table' && c.ok === null), checks };
 }
 
 /** Un tirage du journal tel qu'on l'exporte : sans les champs propres à l'affichage du site. */

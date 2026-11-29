@@ -3,7 +3,7 @@
 
 import { cardById, packTable } from '../catalog.js';
 import { packBySlug } from '../data/packs.js';
-import { buildJournal } from '../fair-check.js';
+import { buildJournal, hasInclusionProof } from '../fair-check.js';
 import { TICKETS, hmacHex, rollMessage, receiptPath } from '../fair.js';
 import { dateTimeFr, esc, num, pctFine } from '../format.js';
 import { icon } from '../icons.js';
@@ -41,10 +41,19 @@ function statusPanel(roll, view) {
     </section>`;
   }
   const ok = state === 'ok';
-  const saved = roll.check ? `<p class="muted small">Contrôle enregistré le ${dateTimeFr(roll.check.at)} : ${roll.check.ok ? 'conforme' : 'écart'}.</p>` : '';
-  return `<section class="panel panel--pad receipt__status receipt__status--${ok ? 'ok' : 'bad'}" aria-labelledby="receipt-status">
-    <div class="section__head"><h2 id="receipt-status" tabindex="-1">${icon(ok ? 'circle-check' : 'circle-alert', { size: 22 })}<span>${ok ? 'Conforme' : 'Écart constaté'}</span></h2></div>
-    <p>${ok ? 'Tous les calculs ont été refaits à l\'instant, dans ton navigateur, à partir de la graine révélée.' : "Un calcul ne donne pas ce que le journal a enregistré. Si tu n'as pas modifié le stockage de ton navigateur, signale-le : c'est précisément ce que ce contrôle sert à détecter."}</p>
+  const noProof = state === 'noproof';
+  const verdict = roll.check ? (!roll.check.ok ? 'écart' : noProof ? "conforme, sans preuve d'inclusion" : 'conforme') : '';
+  const saved = roll.check ? `<p class="muted small">Contrôle enregistré le ${dateTimeFr(roll.check.at)} : ${verdict}.</p>` : '';
+  const modifier = ok ? 'ok' : noProof ? 'noproof' : 'bad';
+  const title = ok ? 'Conforme' : noProof ? "Conforme, sans preuve d'inclusion" : 'Écart constaté';
+  const lead = ok
+    ? "Tous les calculs ont été refaits à l'instant, dans ton navigateur, à partir de la graine révélée."
+    : noProof
+      ? "Le ticket se recalcule bien à partir de la graine révélée. Ce tirage date d'avant l'enregistrement des preuves de table : rien ne prouve que sa carte figurait dans la table annoncée. Il est toléré, mais ce n'est pas un « conforme » complet."
+      : "Un calcul ne donne pas ce que le journal a enregistré. Si tu n'as pas modifié le stockage de ton navigateur, signale-le : c'est précisément ce que ce contrôle sert à détecter.";
+  return `<section class="panel panel--pad receipt__status receipt__status--${modifier}" aria-labelledby="receipt-status">
+    <div class="section__head"><h2 id="receipt-status" tabindex="-1">${icon(ok ? 'circle-check' : noProof ? 'info' : 'circle-alert', { size: 22 })}<span>${title}</span></h2></div>
+    <p>${lead}</p>
     ${checksList(report)}
     ${saved}
     ${note("« Conforme » prouve que le calcul est cohérent de bout en bout. En démonstration, il n'y a pas de serveur : la graine « serveur » vit dans ton navigateur et rien d'extérieur n'en atteste l'origine. Pour un second calcul qui ne dépend pas du code du site, utilise le vérificateur Node ci-dessous.", 'demo')}
@@ -59,9 +68,12 @@ function factsPanel(roll, view) {
   const digest = view.seed ? hmacHex(view.seed, message) : null;
   const pack = roll.game.startsWith('pack:') ? packBySlug(roll.game.slice(5)) : null;
   const table = pack ? packTable(pack) : null;
+  // Un tirage d'avant les preuves a gardé une empreinte à plat de la table, pas une racine : elle ne se compare pas à la racine actuelle.
+  const proven = hasInclusionProof(o);
   let tableNote = '';
   if (o.digest && pack) {
-    if (!table?.ok) tableNote = 'La table de ce pack a changé depuis : il est actuellement en rupture.';
+    if (!proven) tableNote = "Comparaison impossible : cette empreinte date d'avant l'arbre de preuve. Elle ne se compare pas à la racine actuelle de la table, et ne prouve pas que la carte tirée en faisait partie.";
+    else if (!table?.ok) tableNote = 'La table de ce pack a changé depuis : il est actuellement en rupture.';
     else if (table.digest === o.digest) tableNote = "La table de ce pack n'a pas changé depuis ce tirage (même racine).";
     else tableNote = "La table de ce pack a changé depuis, ce qui est normal : chaque carte gagnée sort du coffre et chaque carte rachetée y revient. Le résultat qui fait foi est celui enregistré, avec sa preuve d'inclusion.";
   }
@@ -76,7 +88,7 @@ function factsPanel(roll, view) {
       <div><dt>${icon('scan-face', { size: 15 })} Condensat HMAC-SHA256</dt><dd>${digest ? `<code>${esc(digest)}</code>` : '<span class="muted">calculable une fois la graine révélée</span>'}</dd></div>
       <div><dt>${icon('ticket', { size: 15 })} Ticket</dt><dd><strong>${num(roll.ticket)}</strong> sur ${num(TICKETS)}</dd></div>
       ${'from' in o ? `<div><dt>${icon('target', { size: 15 })} Plage de la carte</dt><dd>${num(o.from)} à ${num(o.to - 1)}${odds ? ` <span class="muted">(${pctFine(odds)} des tickets)</span>` : ''}</dd></div>` : ''}
-      ${o.digest ? `<div><dt>${icon('shield-check', { size: 15 })} Racine de la table au moment du tirage</dt><dd><code>${esc(o.digest)}</code>${tableNote ? `<br><span class="muted small">${esc(tableNote)}</span>` : ''}</dd></div>` : ''}
+      ${o.digest ? `<div><dt>${icon('shield-check', { size: 15 })} ${proven ? 'Racine de la table au moment du tirage' : 'Empreinte de la table (ancien format)'}</dt><dd><code>${esc(o.digest)}</code>${tableNote ? `<br><span class="muted small">${esc(tableNote)}</span>` : ''}</dd></div>` : ''}
       ${o.proof ? `<div><dt>${icon('history', { size: 15 })} Chemin de preuve (feuille → racine)</dt><dd><details class="proof"><summary>${o.proof.split(',').length} étapes</summary><code class="proof__path">${esc(o.proof.split(',').join('\n'))}</code></details></dd></div>` : ''}
     </dl>
   </section>`;
@@ -166,7 +178,7 @@ export default {
     if (!roll) return null;
     const view = rollState(roll);
     // Le résultat du contrôle est gardé : le reçu s'en souvient d'une visite à l'autre.
-    if (view.state !== 'pending') recordRollCheck(roll.id, view.state === 'ok');
+    if (view.state !== 'pending') recordRollCheck(roll.id, view.state !== 'bad');
 
     const onClick = async (e) => {
       if (e.target.closest('[data-verify-now]')) {

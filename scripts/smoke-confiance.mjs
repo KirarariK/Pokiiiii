@@ -142,9 +142,12 @@ export default async function run(check) {
     check(Boolean(seed) && report.ok && report.checks.length === 4 && report.checks.every((c) => c.ok === true), 'reçu : après révélation, les quatre contrôles (graine, ticket, plage, table) sont conformes');
     const forgedRoll = { ...pendingRoll, ticket: (pendingRoll.ticket + 1) % TICKETS };
     check(!checkRoll(forgedRoll, seed).ok && !checkRoll({ ...pendingRoll, hash: 'a'.repeat(64) }, seed).ok, 'reçu : un ticket ou une empreinte modifiés sont signalés');
-    const noProof = { ...pendingRoll, outcome: { ...pendingRoll.outcome, proof: undefined, value: undefined } };
+    // Un tirage d'avant les preuves n'a ni preuve ni marque de format (pv) : toléré, mais « conforme, sans preuve d'inclusion ».
+    const noProof = { ...pendingRoll, outcome: { ...pendingRoll.outcome, proof: undefined, value: undefined, pv: undefined } };
     const old = checkRoll(noProof, seed);
-    check(old.ok && old.checks.some((c) => c.id === 'table' && c.ok === null), 'reçu : un tirage ancien, sans preuve de table, reste conforme et le dit');
+    check(old.ok && old.noProof && old.checks.some((c) => c.id === 'table' && c.ok === null), 'reçu : un tirage ancien, sans preuve de table, reste toléré et le dit (« conforme, sans preuve d’inclusion »)');
+    // Un tirage récent (marqué pv) dont on retire la preuve n'est plus toléré : c'est un écart.
+    check(!checkRoll({ ...pendingRoll, outcome: { ...pendingRoll.outcome, proof: undefined, value: undefined } }, seed).ok, 'reçu : un tirage récent dont la preuve a été retirée est un écart');
     store.recordRollCheck(pendingRoll.id, true);
     check(st().rolls.find((r) => r.id === pendingRoll.id).check?.ok === true, 'reçu : le résultat du contrôle est enregistré');
 

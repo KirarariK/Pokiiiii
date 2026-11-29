@@ -11,7 +11,7 @@ import { cardById, packEdge, packTable, resolveTicket, stockCard } from './catal
 import { progress } from './data/badges.js';
 import { giveawayById, isActive, listGiveaways } from './data/giveaways.js';
 import { PACKS, RARITIES, packBySlug, rarityByValue } from './data/packs.js';
-import { TICKETS, isValidClientSeed, newClientSeed, newServerSeed, parseProof, sha256Hex, tableProof, ticketFor } from './fair.js';
+import { PROOF_FORMAT, TICKETS, isValidClientSeed, newClientSeed, newServerSeed, parseProof, receiptPath, sha256Hex, tableProof, ticketFor } from './fair.js';
 import { SHOWCASE_MAX, cleanGiveaways, cleanRetention, freshRetention } from './retention.js';
 import { uid } from './rng.js';
 import { adjustStock, drawableQty, priceOverride } from './stock.js';
@@ -51,12 +51,155 @@ function freshSeeds(clientSeed = newClientSeed(), pair = seedPair()) {
 const UID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const CARD_ID_RE = /^[A-Za-z0-9._-]{1,40}$/;
 
+/* === Robustesse : un état relu ne fait jamais tomber une page ======================================
+ * Tout ce qui sort du stockage est validé avant d'atteindre l'affichage : un nombre qui n'en est pas un, une date
+ * hors de la plage des objets Date (que `Intl` refuse en levant une RangeError), un tableau qui n'en est pas un ne
+ * doivent coûter ni une page « Oups » ni un « NaN € ». Ce qui ne peut pas être réparé est écarté ; ce qui peut l'être
+ * reprend une valeur par défaut. Aucun champ n'est ajouté à l'état : on nettoie seulement.
+ */
+
+/** Horodatage plausible (de 1970 à 2200), bien en deçà des ± 8,64e15 ms que `Date` accepte. */
+const TIME_MAX = Date.UTC(2200, 0, 1);
+const validTime = (t) => Number.isFinite(t) && t >= 0 && t <= TIME_MAX;
+/** Échéance d'un garde-fou (pause, exclusion, changement de limite) : au plus 5 ans devant. */
+const FUTURE_MAX_MS = 5 * 365 * 86_400_000;
+/** Montant plausible, en centimes (10 milliards d'euros) : au-delà, la page déborderait de chiffres. */
+const CENTS_MAX = 1e12;
+/** Montant signé lisible, sinon 0. */
+const moneyOf = (x) => (Number.isFinite(x) && Math.abs(x) <= CENTS_MAX ? x : 0);
+/** Montant positif lisible (centimes, compteurs, points), sinon 0. */
+const amountOf = (x) => (Number.isFinite(x) && x >= 0 && x <= CENTS_MAX ? x : 0);
+const HASH_RE = /^[0-9a-f]{64}$/;
+const MONTH_RE = /^\d{4}-\d{2}$/;
+/** Types de mouvement du relevé (voir addTx) : un autre type n'a ni libellé ni icône, la ligne est écartée. */
+const TX_TYPES = ['achat', 'depot', 'rachat', 'livraison', 'bonus', 'cashback'];
+/** États d'une carte : au coffre, en route, livrée, revendue, évoluée, perdue en Évolution. */
+const CARD_STATUSES = ['coffre', 'livraison', 'livree', 'vendue', 'evoluee', 'perdue'];
+/** Textes courts d'un état relu : une chaîne, tronquée ; tout autre type donne la valeur par défaut. */
+const textOf = (x, max, fallback = '') => (typeof x === 'string' ? x.slice(0, max) : fallback);
+
+/** Tirage mémorisé sur une carte (numéro, ticket, empreinte) : sans cette forme, il est retiré et la fiche n'offre pas de lien. */
+const validCardRoll = (r) => r && typeof r === 'object' && Number.isInteger(r.nonce) && r.nonce >= 0 && Number.isInteger(r.ticket) && r.ticket >= 0 && r.ticket < TICKETS && typeof r.hash === 'string' && HASH_RE.test(r.hash);
+
+/** Dates et montants facultatifs d'une carte : ce qui n'est pas lisible est retiré (ou vaut 0 pour une revente). */
+function cleanCardFigures(c) {
+  for (const key of ['soldAt', 'endedAt', 'lockAt', 'deliveredAt']) if (c[key] != null && !validTime(c[key])) delete c[key];
+  if (c.status === 'vendue') c.soldFor = amountOf(c.soldFor);
+  else if (c.soldFor != null && !(Number.isFinite(c.soldFor) && c.soldFor >= 0 && c.soldFor <= CENTS_MAX)) delete c.soldFor;
+  if (c.soldRate != null && !(Number.isFinite(c.soldRate) && c.soldRate > 0 && c.soldRate <= 1)) delete c.soldRate;
+  if (c.bonusShare != null && !(Number.isFinite(c.bonusShare) && c.bonusShare >= 0 && c.bonusShare <= 1)) delete c.bonusShare;
+  if (c.ev != null && !(Number.isFinite(c.ev) && c.ev >= 0 && c.ev <= CENTS_MAX)) delete c.ev;
+  if (c.roll != null && !validCardRoll(c.roll)) delete c.roll;
+  return c;
+}
+
 /** Cartes d'un état relu : celles dont la forme est impossible sont écartées plutôt que d'atteindre l'affichage. */
 function cleanOwnedCards(list) {
   return list
-    .filter((c) => c && typeof c === 'object' && UID_RE.test(c.uid) && CARD_ID_RE.test(String(c.cardId)) && Object.hasOwn(RARITIES, c.rarity) && Number.isFinite(c.value) && Number.isFinite(c.at))
-    .map(cleanCardExtras);
+    .filter((c) => c && typeof c === 'object' && typeof c.uid === 'string' && UID_RE.test(c.uid) && CARD_ID_RE.test(String(c.cardId)) && Object.hasOwn(RARITIES, c.rarity) && CARD_STATUSES.includes(c.status) && Number.isFinite(c.value) && c.value >= 0 && c.value <= CENTS_MAX && validTime(c.at))
+    .map(cleanCardExtras)
+    .map(cleanCardFigures);
 }
+
+/** Mouvements d'un état relu : type connu, montant et date lisibles, les plus récents d'abord et plafonnés. */
+function cleanTransactions(list) {
+  return list
+    .filter((t) => t && typeof t === 'object' && TX_TYPES.includes(t.type) && Number.isFinite(t.amount) && Math.abs(t.amount) <= CENTS_MAX && validTime(t.at))
+    .slice(0, MAX_TX)
+    .map((t) => ({ ...t, id: typeof t.id === 'string' && UID_RE.test(t.id) ? t.id : uid('t'), label: textOf(t.label, 200) }));
+}
+
+const SHIP_STATUSES = ['preparation', 'expediee', 'livree'];
+const MAX_SHIPMENTS = 300;
+const ADDRESS_FIELDS = ['name', 'line1', 'line2', 'zip', 'city'];
+
+/**
+ * Demandes de livraison d'un état relu. Une demande sans identifiant ni adresse est écartée ; les autres champs sont
+ * réparés : cartes (uids) = liste d'identifiants, zone connue, frais lisibles, date (celle du premier événement lisible,
+ * à défaut maintenant), adresse en textes. Les événements sont affinés plus loin (cleanCollectionState).
+ */
+function cleanShipments(list) {
+  return list
+    .filter((s) => s && typeof s === 'object' && typeof s.id === 'string' && UID_RE.test(s.id) && s.address && typeof s.address === 'object')
+    .slice(0, MAX_SHIPMENTS)
+    .map((s) => {
+      const events = (Array.isArray(s.events) ? s.events : []).filter((e) => e && typeof e === 'object' && validTime(e.at)).slice(-MAX_SHIP_EVENTS);
+      return {
+        ...s,
+        uids: (Array.isArray(s.uids) ? s.uids : []).filter((u) => typeof u === 'string' && UID_RE.test(u)).slice(0, 100),
+        zone: Object.hasOwn(RULES.shipping, s.zone) ? s.zone : Object.keys(RULES.shipping)[0],
+        status: SHIP_STATUSES.includes(s.status) ? s.status : 'preparation',
+        fee: amountOf(s.fee),
+        at: validTime(s.at) ? s.at : (events[0]?.at ?? Date.now()),
+        tracking: textOf(s.tracking, 60),
+        events,
+        address: Object.fromEntries(ADDRESS_FIELDS.map((k) => [k, textOf(s.address[k], 120)])),
+      };
+    });
+}
+
+/**
+ * Réglages d'un état relu : ceux que la version courante connaît (les clés de `base`), chacun du type de son défaut
+ * (booléen, durée en minutes, texte court) ; sinon le défaut. Un réglage ajouté plus tard est donc repris tel quel.
+ */
+function cleanSettings(raw, base) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const out = { ...base };
+  for (const [key, def] of Object.entries(base)) {
+    const v = src[key];
+    if (typeof def === 'boolean' ? typeof v === 'boolean' : typeof def === 'number' ? Number.isFinite(v) && v >= 0 && v <= 1440 : typeof v === 'string' && v.length <= 40) out[key] = v;
+  }
+  return out;
+}
+
+/** Dernière commande d'un état relu (la page d'ouverture la relit) : forme complète, sinon rien. */
+function cleanLastOrder(o) {
+  if (!o || typeof o !== 'object' || !packBySlug(o.pack) || !Number.isInteger(o.qty) || o.qty < 1 || o.qty > RULES.maxPacksPerOrder || !validTime(o.at) || !Array.isArray(o.uids)) return null;
+  return { ...o, pack: o.pack, qty: o.qty, total: amountOf(o.total), at: o.at, uids: o.uids.filter((u) => typeof u === 'string' && UID_RE.test(u)).slice(0, RULES.maxPacksPerOrder) };
+}
+
+/**
+ * Graines d'un état relu. La graine serveur doit être un texte ; sinon un nouveau cycle commence (les anciens tirages
+ * restent lisibles, simplement non vérifiables). Numéro, graine client et date illisibles sont reconstruits.
+ */
+function cleanFair(raw, rolls) {
+  const f = raw && typeof raw === 'object' ? raw : {};
+  const seedText = (s) => typeof s === 'string' && s.length > 0 && s.length <= 128;
+  const archive = (Array.isArray(f.archive) ? f.archive : [])
+    .filter((a) => a && typeof a === 'object' && seedText(a.serverSeed) && typeof a.serverHash === 'string' && a.serverHash.length <= 128)
+    .slice(0, MAX_ARCHIVE)
+    .map((a) => ({ ...a, clientSeed: textOf(a.clientSeed, 64), nonce: Number.isInteger(a.nonce) && a.nonce >= 0 ? a.nonce : 0, since: validTime(a.since) ? a.since : 0, until: validTime(a.until) ? a.until : 0 }));
+  if (!seedText(f.serverSeed)) return { ...freshSeeds(), archive };
+  const serverHash = typeof f.serverHash === 'string' && f.serverHash.length <= 128 ? f.serverHash : sha256Hex(f.serverSeed);
+  const used = rolls.filter((r) => r.hash === serverHash).reduce((top, r) => Math.max(top, r.nonce + 1), 0);
+  const next = f.next && typeof f.next === 'object' && seedText(f.next.serverSeed) && typeof f.next.serverHash === 'string' ? { serverSeed: f.next.serverSeed, serverHash: f.next.serverHash } : seedPair();
+  return {
+    serverSeed: f.serverSeed,
+    serverHash,
+    clientSeed: isValidClientSeed(f.clientSeed) ? f.clientSeed : newClientSeed(),
+    nonce: Number.isInteger(f.nonce) && f.nonce >= 0 ? Math.max(f.nonce, used) : used,
+    since: validTime(f.since) ? f.since : Date.now(),
+    next,
+    archive,
+  };
+}
+
+/** Compte, solde de bonus, points, cumuls : des nombres plausibles, sinon 0 (le défaut). */
+function cleanFigures(merged, base) {
+  // Chaque bloc suit les clés de l'état neuf : un compteur ajouté plus tard est nettoyé sans qu'on y touche ici.
+  const numbers = (block, defaults) => Object.fromEntries(Object.keys(defaults).map((k) => [k, amountOf(block?.[k])]));
+  merged.bonus = numbers(merged.bonus, base.bonus);
+  merged.points = { ...numbers(merged.points, base.points), month: typeof merged.points?.month === 'string' && MONTH_RE.test(merged.points.month) ? merged.points.month : base.points.month };
+  merged.cashback = numbers(merged.cashback, base.cashback);
+  merged.totals = numbers(merged.totals, base.totals);
+  merged.xp = amountOf(merged.xp);
+  merged.balance = moneyOf(merged.balance);
+  const u = merged.user;
+  merged.user = u && typeof u === 'object' && typeof u.pseudo === 'string' && u.pseudo.trim() ? { ...u, pseudo: u.pseudo.slice(0, 32), since: validTime(u.since) ? u.since : Date.now() } : null;
+  merged.session = merged.session === true;
+}
+
+/* === fin du bloc robustesse =================================================================== */
 
 /* ======================================================================
  * Lot « collection » : champs additifs de l'état (liste de souhaits, suivi
@@ -92,7 +235,7 @@ function cleanCardExtras(c) {
   return c;
 }
 
-const count = (x) => (Number.isFinite(x) && x >= 0 ? x : 0);
+const count = amountOf;
 
 /**
  * Nettoie ce que le lot « collection » a ajouté à l'état relu : souhaits, événements de livraison,
@@ -156,18 +299,54 @@ function cleanCollectionState(s, raw) {
 /** Nombre de tirages gardés dans le journal : au-delà, le plus ancien sort (et ne pourra plus être revérifié). */
 export const ROLL_CAPACITY = MAX_ROLLS;
 
+const GAME_RE = /^(pack:[A-Za-z0-9_-]{1,40}|evolution|cashback)$/;
+const isTicketBound = (v) => Number.isInteger(v) && v >= 0 && v <= TICKETS;
+const isHexText = (v) => typeof v === 'string' && /^[0-9a-f]{1,64}$/.test(v);
+/** Champs connus du résultat d'un tirage, avec la forme que chacun doit avoir : une valeur d'une autre forme est retirée (les champs inconnus ne sont pas touchés : jamais affichés tels quels). */
+const OUTCOME_FIELDS = {
+  cardId: (v) => typeof v === 'string' && CARD_ID_RE.test(v),
+  stakeId: (v) => typeof v === 'string' && CARD_ID_RE.test(v),
+  targetId: (v) => typeof v === 'string' && CARD_ID_RE.test(v),
+  table: isHexText,
+  digest: isHexText,
+  from: isTicketBound,
+  to: isTicketBound,
+  value: (v) => Number.isInteger(v) && v >= 0 && v <= CENTS_MAX,
+  proof: (v) => typeof v === 'string' && parseProof(v) !== null,
+  pv: (v) => Number.isInteger(v) && v >= 1 && v <= 9,
+  win: (v) => typeof v === 'boolean',
+  winBelow: isTicketBound,
+  staked: (v) => Number.isFinite(v) && v >= 0 && v <= CENTS_MAX,
+  targetValue: (v) => Number.isFinite(v) && v >= 0 && v <= CENTS_MAX,
+  base: (v) => Number.isFinite(v) && v >= 0 && v <= CENTS_MAX,
+  amount: (v) => Number.isFinite(v) && v >= 0 && v <= CENTS_MAX,
+  factor: (v) => Number.isFinite(v) && v >= 0 && v <= 1000,
+};
+
 /**
- * Tirage d'un état relu : les champs ajoutés pour les preuves (cote, chemin de preuve, contrôle enregistré) sont
- * écartés s'ils n'ont pas la forme attendue. Un tirage plus ancien, sans eux, reste lisible (sans preuve d'inclusion).
+ * Tirage d'un état relu. Un tirage dont la forme est impossible (jeu, empreinte, graine client, numéro, ticket ou date
+ * illisibles) est écarté : il ferait tomber la page qui le lit. Dans les autres, chaque champ du résultat qui n'a pas la forme
+ * attendue est retiré, et le contrôle d'équité le signale alors comme un écart plutôt que de l'ignorer. Un tirage plus
+ * ancien, sans cote ni chemin de preuve, reste lisible (« conforme, sans preuve d'inclusion »).
+ * @returns {object|null}
  */
 function cleanRoll(roll) {
-  const o = roll.outcome;
-  if (o && typeof o === 'object') {
-    if ('value' in o && !(Number.isInteger(o.value) && o.value >= 0)) delete o.value;
-    if ('proof' in o && (typeof o.proof !== 'string' || parseProof(o.proof) === null)) delete o.proof;
-  }
+  if (!roll || typeof roll !== 'object') return null;
+  const { game, hash, clientSeed, nonce, ticket, at } = roll;
+  if (typeof game !== 'string' || !GAME_RE.test(game) || typeof hash !== 'string' || !HASH_RE.test(hash) || typeof clientSeed !== 'string' || clientSeed.length > 64) return null;
+  if (!(Number.isInteger(nonce) && nonce >= 0 && nonce <= 1e9) || !(Number.isInteger(ticket) && ticket >= 0 && ticket < TICKETS) || !validTime(at)) return null;
+  if (typeof roll.id !== 'string' || !UID_RE.test(roll.id)) roll.id = uid('r');
+  if (typeof roll.label !== 'string') delete roll.label;
+  else roll.label = roll.label.slice(0, 60);
+  const o = roll.outcome && typeof roll.outcome === 'object' && !Array.isArray(roll.outcome) ? roll.outcome : {};
+  for (const key of Object.keys(o)) if (Object.hasOwn(OUTCOME_FIELDS, key) && !OUTCOME_FIELDS[key](o[key])) delete o[key];
+  if ('from' in o && !('to' in o && o.to > o.from)) {
+    delete o.from;
+    delete o.to;
+  } else if ('to' in o && !('from' in o)) delete o.to;
+  roll.outcome = o;
   const c = roll.check;
-  if (c !== undefined && !(c && typeof c === 'object' && Number.isFinite(c.at) && typeof c.ok === 'boolean')) delete roll.check;
+  if (c !== undefined && !(c && typeof c === 'object' && validTime(c.at) && typeof c.ok === 'boolean')) delete roll.check;
   return roll;
 }
 
@@ -207,7 +386,14 @@ function daysAgoKey(n, now = Date.now()) {
 const emptyLimits = () => ({ daily: null, weekly: null, monthly: null, deposit: null, pauseUntil: 0, pending: null, pend: {}, exclusion: null });
 
 /** Montant de limite relu : null, ou des centimes entiers ≥ 0 ; undefined si la valeur est inutilisable. */
-const cleanCents = (x) => (x === null ? null : Number.isFinite(x) && x >= 0 ? Math.round(x) : undefined);
+const cleanCents = (x) => (x === null ? null : Number.isFinite(x) && x >= 0 && x <= CENTS_MAX ? Math.round(x) : undefined);
+
+/**
+ * Échéance d'un garde-fou relue : un horodatage positif, ramené à 5 ans devant au plus. Une valeur trop lointaine pour
+ * un objet Date est donc raccourcie plutôt que supprimée : une pause, une exclusion ou un relèvement de limite ne se
+ * perd pas sur un champ mal formé. Une valeur illisible ou négative donne undefined.
+ */
+const cleanDeadline = (x, now, min = 0) => (Number.isFinite(x) && x >= min ? Math.min(x, now + FUTURE_MAX_MS) : undefined);
 
 /** Garde-fous d'un état relu : chaque champ est validé, ce qui est illisible retombe sur « aucune limite » (jamais sur une valeur exotique). */
 function cleanLimits(raw) {
@@ -217,17 +403,23 @@ function cleanLimits(raw) {
     const v = cleanCents(raw[kind]);
     if (v !== undefined) out[kind] = v;
   }
-  if (Number.isFinite(raw.pauseUntil) && raw.pauseUntil > 0) out.pauseUntil = raw.pauseUntil;
+  const now = Date.now();
+  const pause = cleanDeadline(raw.pauseUntil, now, 1);
+  if (pause !== undefined) out.pauseUntil = pause;
   const p = raw.pending;
-  if (p && typeof p === 'object' && Number.isFinite(p.from) && cleanCents(p.daily) !== undefined) out.pending = { daily: cleanCents(p.daily), from: p.from };
+  const pendingFrom = p && typeof p === 'object' ? cleanDeadline(p.from, now) : undefined;
+  if (pendingFrom !== undefined && cleanCents(p.daily) !== undefined) out.pending = { daily: cleanCents(p.daily), from: pendingFrom };
   if (raw.pend && typeof raw.pend === 'object') {
     for (const kind of ['weekly', 'monthly', 'deposit']) {
       const q = raw.pend[kind];
-      if (q && typeof q === 'object' && Number.isFinite(q.from) && cleanCents(q.value) !== undefined) out.pend[kind] = { value: cleanCents(q.value), from: q.from };
+      const from = q && typeof q === 'object' ? cleanDeadline(q.from, now) : undefined;
+      if (from !== undefined && cleanCents(q.value) !== undefined) out.pend[kind] = { value: cleanCents(q.value), from };
     }
   }
   const e = raw.exclusion;
-  if (e && typeof e === 'object' && Number.isFinite(e.until) && e.until > 0 && Number.isFinite(e.resume) && e.resume >= 0) out.exclusion = { until: e.until, resume: e.resume };
+  const until = e && typeof e === 'object' ? cleanDeadline(e.until, now, 1) : undefined;
+  const resume = e && typeof e === 'object' ? cleanDeadline(e.resume, now) : undefined;
+  if (until !== undefined && resume !== undefined) out.exclusion = { until, resume };
   return out;
 }
 
@@ -237,7 +429,7 @@ function cleanActivity(raw) {
   const src = raw && typeof raw === 'object' && raw.days && typeof raw.days === 'object' ? raw.days : {};
   const oldest = daysAgoKey(LEDGER_DAYS);
   const newest = dayKey(Date.now() + 86_400_000);
-  const cents = (x) => (Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
+  const cents = (x) => (Number.isFinite(x) && x > 0 && x <= CENTS_MAX ? Math.round(x) : 0);
   for (const [key, v] of Object.entries(src)) {
     if (!DAY_RE.test(key) || key < oldest || key > newest || !v || typeof v !== 'object') continue;
     days[key] = { spent: cents(v.spent), deposited: cents(v.deposited), received: cents(v.received) };
@@ -250,7 +442,7 @@ function rebuildActivity(tx) {
   const days = {};
   const field = { achat: 'spent', depot: 'deposited', rachat: 'received' };
   for (const t of Array.isArray(tx) ? tx : []) {
-    if (!t || typeof t !== 'object' || !field[t.type] || !Number.isFinite(t.at) || !Number.isFinite(t.amount)) continue;
+    if (!t || typeof t !== 'object' || !Object.hasOwn(field, t.type) || !validTime(t.at) || !Number.isFinite(t.amount)) continue;
     const key = dayKey(t.at);
     (days[key] ||= { spent: 0, deposited: 0, received: 0 })[field[t.type]] += Math.abs(t.amount);
   }
@@ -344,7 +536,7 @@ function salvageLimits(raw) {
     out.limits = cleanLimits(old?.limits);
     out.activity = cleanActivity(old?.activity);
     const d = old?.day;
-    if (d && typeof d.key === 'string' && DAY_RE.test(d.key) && Number.isFinite(d.spent) && d.spent >= 0) out.day = { key: d.key, spent: Math.round(d.spent) };
+    if (d && typeof d.key === 'string' && DAY_RE.test(d.key) && Number.isFinite(d.spent) && d.spent >= 0 && d.spent <= CENTS_MAX) out.day = { key: d.key, spent: Math.round(d.spent) };
   } catch {
     // Rien de récupérable.
   }
@@ -369,31 +561,27 @@ function load() {
       totals: { ...base.totals, ...data.totals },
       day: { ...base.day, ...data.day },
       limits: cleanLimits(data.limits),
-      activity: data.activity == null ? rebuildActivity(data.tx) : cleanActivity(data.activity),
-      settings: { ...base.settings, ...data.settings },
+      // Réglages : seuls les réglages connus, chacun du bon type (un réglage ajouté après coup reprend son défaut).
+      settings: cleanSettings(data.settings, base.settings),
     };
+    // Robustesse : chaque liste et chaque nombre relus sont validés avant d'atteindre une page (voir le bloc « Robustesse »).
     merged.cards = cleanOwnedCards(merged.cards);
-    // Réglages d'ouverture ajoutés après coup : une valeur illisible reprend le défaut.
-    for (const key of ['chain', 'haptics']) if (typeof merged.settings[key] !== 'boolean') merged.settings[key] = base.settings[key];
+    merged.tx = cleanTransactions(merged.tx);
+    merged.activity = data.activity == null ? rebuildActivity(merged.tx) : cleanActivity(data.activity);
+    merged.rolls = merged.rolls.map(cleanRoll).filter(Boolean).slice(0, MAX_ROLLS);
+    merged.shipments = cleanShipments(merged.shipments);
+    merged.fair = cleanFair(data.fair, merged.rolls);
+    merged.lastOrder = cleanLastOrder(data.lastOrder);
+    cleanFigures(merged, base);
     // Bloc « fidélité » : participations aux giveaways (anciens identifiants convertis), succès, vitrine, visibilité.
     merged.giveaways = cleanGiveaways(merged.giveaways);
     merged.retention = cleanRetention(merged.retention, merged.cards);
-    // Cote moyenne attendue au tirage (bilan) : un nombre positif ou rien.
-    merged.cards.forEach((c) => {
-      if (!(Number.isFinite(c.ev) && c.ev >= 0)) delete c.ev;
-    });
-    const objects = (list) => list.filter((x) => x && typeof x === 'object');
-    merged.tx = objects(merged.tx);
-    merged.rolls = objects(merged.rolls).map(cleanRoll);
-    merged.shipments = objects(merged.shipments).filter((s) => s.address && typeof s.address === 'object');
-    if (merged.user != null && (typeof merged.user !== 'object' || typeof merged.user.pseudo !== 'string')) merged.user = null;
     merged.pending = merged.pending.filter((u) => typeof u === 'string' && UID_RE.test(u));
-    if (!DAY_RE.test(String(merged.day.key)) || !Number.isFinite(merged.day.spent) || merged.day.spent < 0) merged.day = base.day;
+    if (!DAY_RE.test(String(merged.day.key)) || !Number.isFinite(merged.day.spent) || merged.day.spent < 0 || merged.day.spent > CENTS_MAX) merged.day = base.day;
     cleanCollectionState(merged, data);
-    if (!merged.fair.next?.serverSeed) merged.fair = { ...merged.fair, next: seedPair() };
     if (data.totals?.bought == null) {
-      // État enregistré avant les compteurs durables : on les reconstruit une fois depuis le journal.
-      const tx = Array.isArray(data.tx) ? data.tx : [];
+      // État enregistré avant les compteurs durables : on les reconstruit une fois depuis le journal (déjà nettoyé).
+      const tx = merged.tx;
       const sum = (type, since = 0) => tx.filter((t) => t.type === type && t.at >= since).reduce((s, t) => s + Math.abs(t.amount), 0);
       const midnight = new Date();
       midnight.setHours(0, 0, 0, 0);
@@ -812,7 +1000,7 @@ export function buyPacks(slug, qty, expectedRoot = null) {
     // `ev` : cote moyenne d'une carte de cette table (centimes), gardée pour comparer plus tard le réel à l'attendu (bilan).
     pulls.push({ uid: uid('c'), cardId: drop.card.id, pack: pack.slug, order: orderId, rarity: drop.rarity, value: drop.card.value, ev: Math.round(table.ev), at: now + i, status: 'coffre', roll: { nonce: roll.nonce, ticket: roll.ticket, hash: roll.hash } });
     // Cote et chemin de preuve : avec eux, n'importe qui recalcule la racine de la table de ce tirage (voir js/fair.js).
-    logRoll(roll, pack.name, { cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
+    logRoll(roll, pack.name, { pv: PROOF_FORMAT, cardId: drop.card.id, table: table.version, digest: table.digest, from: drop.from, to: drop.to, value: drop.card.value, proof: tableProof(table, drop) });
   }
   const bought = pulls.length;
   const paid = pack.price * bought;
@@ -1019,7 +1207,7 @@ export function evolve(stakeUid, targetId) {
   recordEvolution({ win, staked, targetValue: target.value, chance });
   settleBonus();
   commit();
-  return { ok: true, win, chance, winBelow, ticket: roll.ticket, gained };
+  return { ok: true, win, chance, winBelow, ticket: roll.ticket, receipt: receiptPath(roll), gained };
 }
 
 /* ----------------------------------------------------------------- cashback */
@@ -1060,7 +1248,7 @@ export function claimCashback(mode) {
   addTx('cashback', amount, roll ? `Cashback (roue ×${factor.toLocaleString('fr-FR')})` : 'Cashback');
   if (roll) logRoll(roll, 'Roue du cashback', { base, factor, amount });
   commit();
-  return { ok: true, base, factor, amount, ticket: roll?.ticket ?? null };
+  return { ok: true, base, factor, amount, ticket: roll?.ticket ?? null, receipt: roll ? receiptPath(roll) : null };
 }
 
 /* ------------------------------------------------------------------- équité */
@@ -1090,8 +1278,9 @@ export const revealedSeed = (hash) => state.fair.archive.find((a) => a.serverHas
  * (le numéro seul ne suffit pas, il repart de 0 à chaque renouvellement des graines). Sans empreinte, le plus récent.
  */
 export function rollByReceipt(nonce, hashPrefix = '') {
+  // Un numéro s'écrit en chiffres décimaux, sans zéro de tête : « 0x1 », « 1e1 », « +1 », « 00 » ou « %20 » (= 0 pour Number) ne désignent rien.
+  if (!/^(0|[1-9]\d{0,8})$/.test(String(nonce))) return null;
   const n = Number(nonce);
-  if (!Number.isInteger(n) || n < 0) return null;
   const prefix = String(hashPrefix || '').toLowerCase();
   return state.rolls.find((r) => r.nonce === n && (!prefix || String(r.hash).startsWith(prefix))) || null;
 }

@@ -125,8 +125,40 @@ node assets/verify.mjs journal.json
 
 Pour chaque tirage dont la graine a été révélée, le script contrôle : l'empreinte de la graine, le ticket (HMAC et
 arithmétique entière), la plage de la carte, la preuve d'inclusion dans la table, le seuil de l'Évolution ou le barème de
-la roue, et l'absence de numéro en double. Il sort avec le code 0 si tout est conforme, 1 au moindre écart. Il n'utilise
-que `node:crypto` : il ne lit aucun fichier du site.
+la roue, et l'absence de numéro en double. Le résultat attendu dépend du **jeu** du tirage (`pack:…`, `evolution`,
+`cashback`), pas de ce que le journal veut bien contenir : un résultat, une plage ou un seuil retirés sont un écart.
+Il n'utilise que `node:crypto` : il ne lit aucun fichier du site.
+
+### Les verdicts d'un tirage
+
+| Verdict | Quand | Compté |
+| --- | --- | --- |
+| `conforme` | Tous les contrôles passent, preuve d'inclusion comprise (ou, pour l'Évolution et la roue, le résultat découle du ticket). | « conforme(s) » |
+| `conforme, sans preuve d'inclusion` | Tirage de **pack** d'avant l'enregistrement des preuves (voir ci-dessous) : le ticket se recalcule, mais rien ne prouve que la carte figurait dans la table annoncée. Toléré. | « conforme(s) sans preuve d'inclusion », à part |
+| `ÉCART` | Un calcul diffère, un résultat manque, ou un tirage au format avec preuve n'a pas sa preuve. | « écart(s) » |
+| `en cours` | La graine serveur n'est pas encore révélée : rien à contrôler. | « en attente » |
+
+`Tout est conforme.` n'est écrit que s'il n'y a **ni écart, ni tirage en attente, ni tirage sans preuve d'inclusion**.
+S'il en reste, le script le dit (« Réserve : … ») au lieu de conclure. Code de sortie : `0` si aucun écart, `1` au moindre
+écart, `2` si le fichier est illisible ou étranger ; lis le message final pour savoir si des tirages restent à part.
+
+### Format du résultat d'un tirage de pack, et marque `pv`
+
+Le résultat enregistré (`outcome`) d'un tirage de pack contient : `cardId`, `table` (les 12 premiers caractères de la racine),
+`digest` (la racine, 64 caractères), `from` et `to` (plage de la carte), `value` (sa cote en centimes) et `proof` (le chemin de
+preuve, § 4). Depuis que la preuve d'inclusion est obligatoire, il contient aussi **`pv`** : un entier, `1` pour ce format
+(champ additif : un lecteur qui l'ignore reste correct).
+
+- **`pv` présent** : la preuve est **obligatoire**. Si `proof`, `value` ou `digest` manquent (ou ont été retirés du journal),
+  le tirage est un **écart**, jamais une tolérance.
+- **`pv` absent** : tirage d'**avant** les preuves (ancien format). Il n'a ni `proof` ni `value`, et son `digest` est une
+  empreinte à plat de la table, pas une racine d'arbre : elle ne se compare pas à la racine actuelle, et rien n'en prouve
+  l'appartenance. Il est toléré (le ticket reste vérifiable) mais classé « conforme, sans preuve d'inclusion », et le site
+  l'étiquette « Empreinte de la table (ancien format) » en disant « comparaison impossible » plutôt que « la table a changé ».
+
+Limite assumée : sans serveur, rien n'empêche de supprimer `pv` en même temps que la preuve pour faire passer un tirage récent
+pour un ancien. Ce tirage n'est alors **pas** déclaré « conforme » : il tombe dans la catégorie « sans preuve d'inclusion », que
+le script compte à part et qui interdit « Tout est conforme. ».
 
 ## 6. Ce qui est prouvé, et ce qui ne l'est pas
 
@@ -135,7 +167,8 @@ que `node:crypto` : il ne lit aucun fichier du site.
 - le ticket d'un tirage découle de la graine serveur, de ta graine client et du numéro, et d'eux seuls ;
 - la graine serveur n'a pas été changée après coup : son empreinte était affichée avant le tirage ;
 - la carte reçue correspond à ce ticket dans la table de la racine enregistrée, et cette table couvre tous les tickets
-  sans trou ni recouvrement.
+  sans trou ni recouvrement : **pour les tirages au format avec preuve (`pv`)**. Les tirages d'avant (sans `pv`) ne
+  bénéficient que des deux premiers points : ils sont dits « conformes, sans preuve d'inclusion » (§ 5).
 
 **Non prouvé dans cette démonstration :**
 
