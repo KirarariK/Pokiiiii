@@ -271,6 +271,26 @@ export default {
       }, 60);
     }
 
+    /**
+     * Zone d'actions collée au bas de la fenêtre (opening-plus.css) : le fondu sombre derrière les boutons ne se dessine que
+     * lorsqu'elle est réellement collée, c'est-à-dire quand le bas de la page dépasse de la fenêtre. Quand tout tient à
+     * l'écran, la mise en page reste celle d'une zone sans fond (aucun rectangle plus sombre derrière les boutons).
+     */
+    let dockRaf = 0;
+    const paintDock = () => {
+      dockRaf = 0;
+      const dock = scene.querySelector('.opening__dock');
+      if (dock) dock.classList.toggle('is-stuck', dock.getBoundingClientRect().bottom >= window.innerHeight - 2);
+    };
+    const queueDock = () => {
+      if (!dockRaf) dockRaf = requestAnimationFrame(paintDock);
+    };
+    window.addEventListener('scroll', queueDock, { passive: true });
+    window.addEventListener('resize', queueDock);
+    // La scène change de hauteur (note de revente, image chargée, texte qui passe à la ligne) sans que la page défile.
+    const sceneSize = typeof ResizeObserver === 'function' ? new ResizeObserver(queueDock) : null;
+    sceneSize?.observe(scene);
+
     /* ------------------------------------------------------------ rail */
 
     /** Places (dans l'ouverture) des cartes déjà révélées. */
@@ -711,6 +731,7 @@ export default {
       const result = $('[data-result]');
       result.innerHTML = resultHtml(owned, card, slot);
       result.hidden = false;
+      queueDock();
       refreshCountdowns(result);
       countUp(result.querySelector('[data-value]'), owned.value, eur, 700 + rank * 220);
       untilt();
@@ -1002,8 +1023,11 @@ export default {
           ${rarityBadge(rarityOf(owned), 'badge--lg')}
           <p class="opening__value"><span>${eur(owned.value)}</span><small>${p.kind === 'win' ? `${ratioLabel(p.ratio)} le prix du pack` : 'cote indicative'}</small></p>
         </div>
-        <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>`;
+        <div class="opening__dock">
+          <div class="opening__actions"><button class="btn btn--primary btn--lg" type="button" data-summary>${icon('list', { size: 18 })}Voir le récapitulatif</button></div>
+        </div>`;
       result.hidden = false;
+      queueDock();
       $('[data-skip]').hidden = true;
       $('[data-progress]').textContent = '';
       focusEl(result.querySelector('[data-focus]'));
@@ -1111,7 +1135,7 @@ export default {
         root.querySelector('[data-ship-one]')?.setAttribute('disabled', '');
         root.querySelector('.opening .lock')?.remove();
         relabelKeep('Voir ma collection', '#/collection');
-        announce(`Carte revendue ${eur(owned.soldFor)}.`);
+        // Pas d'annonce locale : le toast de sell() est déjà lu par la zone live globale (une seule lecture par vente).
         if (total > 1) focusEl(root.querySelector('[data-next]'));
         else focusEl(root.querySelector('.opening__actions a'));
       } else next();
@@ -1485,6 +1509,10 @@ export default {
       cancelAnimationFrame(followRaf);
       cancelAnimationFrame(sparkRaf);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', queueDock);
+      window.removeEventListener('resize', queueDock);
+      sceneSize?.disconnect();
+      cancelAnimationFrame(dockRaf);
       drag?.live?.stop();
       untilt();
       disarmAll();

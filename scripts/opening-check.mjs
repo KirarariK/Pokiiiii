@@ -67,11 +67,11 @@ export async function run(check) {
   const resale = faq().find((item) => /revendre ma carte/.test(item.q));
   check(Boolean(resale) && !/compte à rebours/i.test(resale.a) && /heure limite/.test(resale.a), 'la FAQ parle d\'une heure limite, pas d\'un compte à rebours');
 
-  /* Téléphone : les actions de la carte restent collées au bas de l'écran (sticky), cibles de 44 px dans la barre. */
+  /* Actions de la carte collées au bas de l'écran (sticky) à toutes les tailles, cibles de 44 px dans la barre sur téléphone. */
   const css = fs.readFileSync(new URL('../css/opening-plus.css', import.meta.url), 'utf8');
   const view = fs.readFileSync(new URL('../js/views/opening.js', import.meta.url), 'utf8');
   const dock = css.match(/\.opening\[data-phase='revealed'\] \.opening__dock \{[^}]*\}/);
-  check(Boolean(dock) && /position:\s*sticky/.test(dock[0]) && /bottom:\s*0/.test(dock[0]) && /\.opening \{[^}]*overflow:\s*clip/.test(css), 'téléphone : la zone d\'actions se colle au bas de l\'écran (overflow clip sur la scène)');
+  check(Boolean(dock) && /position:\s*sticky/.test(dock[0]) && /bottom:\s*0/.test(dock[0]) && /\.opening \{[^}]*overflow:\s*clip/.test(css), 'la zone d\'actions se colle au bas de l\'écran (overflow clip sur la scène)');
   check(view.includes('class="opening__dock"') && /\.opening__tool:not\(\.opening__tool--skip\) \{ width: 44px; min-width: 44px/.test(css), 'téléphone : la zone d\'actions existe dans la scène, boutons de la barre à 44 px');
 
   /* Réglages d'ouverture relus du stockage : un état illisible reprend le défaut. */
