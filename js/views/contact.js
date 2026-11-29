@@ -40,9 +40,9 @@ export default {
       <aside class="panel panel--pad">
         <h2>Autres moyens</h2>
         <dl class="kv kv--stack">
-          <div><dt>${icon('mail', { size: 16 })} E-mail</dt><dd><a href="mailto:${esc(BRAND.email)}">${esc(BRAND.email)}</a></dd></div>
+          <div><dt>${icon('mail', { size: 16 })} E-mail</dt><dd><a href="mailto:${esc(BRAND.email)}">${esc(BRAND.email)}</a> <span class="muted">(exemple, sans boîte derrière)</span></dd></div>
           <div><dt>${icon('map-pin', { size: 16 })} Adresse</dt><dd>${esc(BRAND.company)}<br>${esc(BRAND.address)}</dd></div>
-          <div><dt>${icon('clock', { size: 16 })} Délai de réponse</dt><dd>24 à 48 heures ouvrées</dd></div>
+          <div><dt>${icon('clock', { size: 16 })} Délai de réponse</dt><dd>Aucun en démonstration : personne ne lit ces messages.</dd></div>
         </dl>
       </aside>
     </div>`;

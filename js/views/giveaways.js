@@ -1,7 +1,7 @@
 // Liste des giveaways : en cours (participation gratuite possible) et historique (avec ta participation).
 
 import { giveawayPhase, isActive, listGiveaways } from '../data/giveaways.js';
-import { dateFr, esc, eurShort, num } from '../format.js';
+import { dateFr, esc, eurShort, num, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { giveawayContext } from '../giveaway-state.js';
 import { isLoggedIn } from '../store.js';
@@ -23,10 +23,22 @@ function mine(g, ctx) {
 
 const active = (g) => isActive(g);
 
+/**
+ * Valeur et nombre de lots. Le montant est la somme des cotes des lots débloqués (jamais la cagnotte, qui est un
+ * autre chiffre) ; avant le tirage on parle de lots, pas de gagnants.
+ */
+function lotsLine(g, ctx) {
+  const { pool } = ctx;
+  const sim = (title, label) => `<span class="simulated" title="${title}">${icon('info', { size: 13 })}${label}</span>`;
+  if (!pool.funded) return `${eurShort(ctx.lotsValue)} de lots · ${plural(ctx.lots.length, 'lot', 'lots')} ${sim('Participants et ventes générés pour la démonstration', 'Participants simulés')}`;
+  const lots = `${ctx.phase === 'drawn' ? plural(pool.unlocked, 'lot tiré', 'lots tirés') : plural(pool.unlocked, 'lot débloqué', 'lots débloqués')} sur ${g.lots.length}`;
+  const tag = ctx.phase === 'active' ? sim('Les ventes de packs qui débloquent les lots sont générées pour la démonstration', 'Ventes simulées') : sim('Participants et ventes générés pour la démonstration', 'Participants simulés');
+  return `${eurShort(ctx.lotsValue)} de lots${ctx.lotsValue < g.total ? ` sur ${eurShort(g.total)} possibles` : ''} · ${lots} ${tag}`;
+}
+
 function giveawayCard(g) {
   const ctx = giveawayContext(g, Date.now(), { proof: false });
   const open = ctx.phase === 'active';
-  const { pool } = ctx;
   const phaseBadge = open ? '' : `<span class="badge badge--info">${ctx.phase === 'drawn' ? 'Tiré' : 'Clos · tirage à venir'}</span>`;
   const when = open
     ? `Clôture ${inWords(g.end)} · tirage le ${dayTime(g.drawAt)}`
@@ -38,7 +50,7 @@ function giveawayCard(g) {
     <div class="gw-card__top">
       <div>
         <h2>${esc(g.title)} <span class="gw-card__month">${esc(g.month)}</span></h2>
-        <p class="gw-card__value">${open && pool.funded ? `${eurShort(pool.pool)} de lots débloqués sur ${eurShort(g.total)} · ${pool.unlocked} gagnants sur ${g.lots.length} <span class="simulated" title="Les ventes de packs qui débloquent les lots sont générées pour la démonstration">${icon('info', { size: 13 })}Ventes simulées</span>` : `${eurShort(g.total)} de lots · ${ctx.lots.length} gagnant${ctx.lots.length > 1 ? 's' : ''} <span class="simulated" title="Participants et ventes générés pour la démonstration">${icon('info', { size: 13 })}Participants simulés</span>`}</p>
+        <p class="gw-card__value">${lotsLine(g, ctx)}</p>
       </div>
       ${phaseBadge}
     </div>

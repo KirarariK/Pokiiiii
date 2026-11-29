@@ -28,7 +28,7 @@ const DOCS = {
       ['Garanties légales', 'Garantie légale de conformité (deux ans) et garantie des vices cachés, avec l’encadré légal reproduit tel quel. Carte unique : remplacement si un exemplaire identique existe, remboursement sinon.'],
       ['Réclamations et médiation', 'Service client, puis médiateur de la consommation désigné (nom, adresse, site), gratuit pour le client.', ['médiateur de la consommation', 'adresse du service client']],
       ['Clôture du compte', 'Le solde déposé est reversé et les cartes sont livrées : une clôture ne confisque rien.'],
-      ['Territoire', 'Offre limitée à la France : inscription, livraison et paiement.'],
+      ['Territoire', `Dans cette démonstration, la livraison (fictive) est proposée en ${RULES.shipping.fr.label} et en ${RULES.shipping.eu.label} ; aucune carte n'est expédiée. Le territoire de l'offre définitive (inscription, livraison, paiement) reste à fixer.`, ['territoire de l’offre']],
     ],
   },
   cgu: {

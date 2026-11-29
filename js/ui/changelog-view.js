@@ -1,5 +1,5 @@
 // Registre des règles et des retours : panneau d'historique, mention « retour modifié le … » d'un pack
-// et bandeau « les règles ont changé » pour un joueur qui revient.
+// et bandeau « le registre a été mis à jour » pour un joueur qui revient.
 
 import { STORAGE_KEY } from '../config.js';
 import { CHANGELOG, lastReturnChange, rulesFingerprint } from '../data/changelog.js';
@@ -48,48 +48,84 @@ export function returnChangeNote(slug) {
 /* ------------------------------------------------------------------- bandeau */
 
 const SEEN_KEY = 'coffreo.changelog.seen.v1';
+const FINGERPRINT_RE = /^[0-9a-f]{64}$/;
+const isRuleChange = (e) => e.kind === 'retour' || e.kind === 'regle';
 
-const read = () => {
+/**
+ * Ce que ce navigateur a déjà vu du registre : l'empreinte des règles et l'entrée la plus récente à ce moment-là
+ * ({ fp, id }), ou null si rien n'a été gardé. Une ancienne version écrivait l'identifiant d'entrée seul : on le lit
+ * comme « entrée vue, empreinte inconnue ». Un JSON qui n'a pas la forme attendue est ignoré.
+ */
+function readSeen() {
+  let raw = null;
   try {
-    return localStorage.getItem(SEEN_KEY);
+    raw = localStorage.getItem(SEEN_KEY);
   } catch {
     return null;
   }
-};
-const remember = (id) => {
+  if (!raw) return null;
   try {
-    localStorage.setItem(SEEN_KEY, id);
+    const v = JSON.parse(raw);
+    if (v && typeof v === 'object') return FINGERPRINT_RE.test(String(v.fp)) && typeof v.id === 'string' ? { fp: v.fp, id: v.id } : null;
+  } catch {
+    // Pas du JSON : ancien format, l'identifiant seul.
+  }
+  return { fp: null, id: raw };
+}
+
+const remember = () => {
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify({ fp: rulesFingerprint(), id: CHANGELOG[0].id }));
   } catch {
     // Stockage indisponible : le bandeau pourra revenir à la prochaine visite, rien de plus.
   }
 };
 
 /**
- * Bandeau « les règles ont changé » pour un joueur qui revient : il apparaît une fois par changement de retour
- * ou de règle, avec un lien vers l'historique. Une toute première visite ne le voit pas : rien n'a changé pour elle.
+ * Changements de règle ou de retour publiés depuis ce que le navigateur a vu, du plus récent au plus ancien.
+ * Même empreinte : aucun. Rien de gardé (ou entrée inconnue) : tous ceux du registre, car on ne sait pas ce qui a été lu.
+ * @param {{ fp: string|null, id: string }|null} seen
+ */
+export function missedChanges(seen, fingerprint = rulesFingerprint()) {
+  if (seen?.fp === fingerprint) return [];
+  const at = seen ? CHANGELOG.findIndex((e) => e.id === seen.id) : -1;
+  return (at >= 0 ? CHANGELOG.slice(0, at) : CHANGELOG).filter(isRuleChange);
+}
+
+/**
+ * Bandeau « le registre des règles a été mis à jour » : une fois par changement, fermable, avec un lien vers
+ * l'historique. Une toute première visite ne le voit pas (rien n'a pu changer pour elle). Le navigateur ne garde pas la
+ * date de la dernière visite : le bandeau ne dit donc jamais « depuis ta dernière visite », il liste ce qui est publié.
  */
 export function startChangelogNotice() {
-  const entry = CHANGELOG.find((e) => e.kind === 'retour' || e.kind === 'regle');
   const main = document.getElementById('main');
-  if (!entry || !main || read() === entry.id) return;
+  if (!main) return;
+  const seen = readSeen();
+  const fingerprint = rulesFingerprint();
+  if (seen?.fp === fingerprint) return;
   let returning = false;
   try {
     returning = Boolean(localStorage.getItem(STORAGE_KEY));
   } catch {
     returning = false;
   }
-  if (!returning) {
-    remember(entry.id);
+  const missed = returning ? missedChanges(seen, fingerprint) : [];
+  if (!missed.length) {
+    remember();
     return;
   }
+  const [last, ...earlier] = missed;
+  const line = (e) => `${esc(e.title)} (${day(e.date)})`;
   const el = document.createElement('div');
   el.className = 'notice';
   el.setAttribute('role', 'status');
-  el.innerHTML = `${icon('info', { size: 18 })}<p><strong>Les règles ont changé depuis ta dernière visite.</strong> ${esc(entry.title)} (${day(entry.date)}). <a href="#/transparence?historique=1" data-notice-seen>Voir l'historique</a></p>
+  el.innerHTML = `${icon('info', { size: 18 })}<p><strong>Le registre des règles a été mis à jour.</strong> Dernière modification : ${line(last)}.${
+    earlier.length ? `<br>Aussi publiées :${earlier.map((e) => `<br>· ${line(e)}`).join('')}` : ''
+  } <a href="#/transparence?historique=1" data-notice-seen>Voir l'historique</a></p>
     <button class="btn btn--ghost btn--sm" type="button" data-notice-seen>Fermer</button>`;
   el.addEventListener('click', (e) => {
     if (!e.target.closest('[data-notice-seen]')) return;
-    remember(entry.id);
+    remember();
     el.remove();
   });
   main.before(el);
