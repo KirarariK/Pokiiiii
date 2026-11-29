@@ -7,6 +7,7 @@
 import { dropTable, expectedValue } from './catalog.js';
 import { RULES } from './config.js';
 import { packBySlug } from './data/packs.js';
+import { OWNED } from './store.js';
 
 const DAY_MS = 86_400_000;
 
@@ -38,16 +39,23 @@ export function twoSidedTail(z) {
 }
 
 /**
- * @param {{ cards: any[], tx: any[], user?: {since: number} }} state
+ * Bilan d'une période. Les cartes achetées dont la révélation n'a pas eu lieu (`state.pending`) sont exclues des
+ * deux côtés, comme dans le bilan de la collection : ni leur prix ni leur cote, pour ne rien laisser deviner
+ * (`hidden` dit combien elles sont). Une carte gardée est suivie jusqu'au bout : une carte misée en Évolution compte
+ * pour la carte obtenue à sa place, et seules celles qui sont encore au coffre sont revendables.
+ *
+ * @param {{ cards: any[], tx: any[], pending?: string[], user?: {since: number} }} state
  * @param {{ since?: number, until?: number, buyback?: (card: any) => number }} [opts]
  *   `buyback` : ce que rendrait la revente d'une carte aujourd'hui (centimes), pour valoriser ce qu'on garde
  */
 export function bilan(state, { since = 0, until = Date.now(), buyback = () => 0 } = {}) {
   const inRange = (ts) => Number.isFinite(ts) && ts >= since && ts <= until;
   const rate = RULES.buybackRate;
+  const hiddenUids = new Set(Array.isArray(state.pending) ? state.pending : []);
 
   // Tirages en pack de la période : ce qui a été payé et la cote moyenne attendue de chacun.
-  const draws = state.cards.filter((c) => packBySlug(c.pack) && inRange(c.at));
+  const inPeriod = state.cards.filter((c) => packBySlug(c.pack) && inRange(c.at));
+  const draws = inPeriod.filter((c) => !hiddenUids.has(c.uid));
   let estimated = 0;
   const perPack = new Map();
   let spent = 0;
@@ -78,9 +86,20 @@ export function bilan(state, { since = 0, until = Date.now(), buyback = () => 0 
   // Reventes de la période (toutes cartes confondues) et cartes encore gardées.
   const sold = state.cards.filter((c) => c.status === 'vendue' && inRange(c.soldAt));
   const received = sold.reduce((s, c) => s + finite(c.soldFor), 0);
-  const held = draws.filter((c) => c.status === 'coffre' || c.status === 'livraison');
+  // Ce qu'il reste de chaque tirage : la carte elle-même, ou celle qu'une Évolution a donnée à sa place.
+  const child = new Map();
+  for (const c of state.cards) if (c.from) child.set(c.from, c);
+  const finalOf = (c) => {
+    let cur = c;
+    for (let i = 0; i < 50 && cur.status === 'evoluee' && child.has(cur.uid); i += 1) cur = child.get(cur.uid);
+    return cur;
+  };
+  const kept = draws.map(finalOf).filter((c) => OWNED.includes(c.status));
+  const sellable = kept.filter((c) => c.status === 'coffre');
+  const held = kept;
   const heldValue = held.reduce((s, c) => s + finite(c.value), 0);
-  const heldBuyback = held.reduce((s, c) => s + finite(buyback(c)), 0);
+  // Une carte expédiée ou livrée n'est plus revendable : elle compte pour sa cote, pas pour un rachat.
+  const heldBuyback = sellable.reduce((s, c) => s + finite(buyback(c)), 0);
   const evolutions = state.cards.filter((c) => (c.status === 'perdue' || c.status === 'evoluee') && inRange(c.endedAt));
 
   const movements = state.tx.filter((t) => inRange(t.at));
@@ -125,7 +144,11 @@ export function bilan(state, { since = 0, until = Date.now(), buyback = () => 0 
     net: received - spent,
     heldCount: held.length,
     heldValue,
+    /** Parmi les cartes gardées, celles qui sont encore au coffre (les seules qu'on puisse revendre). */
+    sellableCount: sellable.length,
     heldBuyback,
+    /** Cartes à révéler : elles ne sont comptées nulle part tant qu'elles n'ont pas été retournées. */
+    hidden: inPeriod.length - draws.length,
     evolutions: evolutions.length,
     evolutionWins: evolutions.filter((c) => c.status === 'evoluee').length,
     deposits: sum('depot'),
@@ -159,10 +182,13 @@ export function movementsCsv(tx) {
  * CSV des tirages : une ligne par carte, avec le ticket pour pouvoir le vérifier sur la page Équité.
  * @param {any[]} cards
  * @param {(id: string) => any} cardById
+ * @param {string[]} [pending]  uid des cartes pas encore révélées, laissées de côté
  */
-export function drawsCsv(cards, cardById) {
+export function drawsCsv(cards, cardById, pending = []) {
   const rows = [['date', 'origine', 'carte', 'nom', 'prix_pack_eur', 'cote_eur', 'cote_attendue_eur', 'statut', 'revendue_eur', 'date_revente', 'numero_tirage', 'ticket']];
-  for (const c of [...cards].sort((a, b) => a.at - b.at)) {
+  const hidden = new Set(pending);
+  // Les cartes pas encore révélées sont absentes du fichier : elles s'y ajouteront une fois retournées.
+  for (const c of [...cards].filter((x) => !hidden.has(x.uid)).sort((a, b) => a.at - b.at)) {
     const pack = packBySlug(c.pack);
     rows.push([
       iso(c.at),

@@ -33,7 +33,7 @@ const byScore = (metric) => (a, b) => {
 export function collectionRows(metric = 'species') {
   const rows = communityCollectors().map((r) => ({ ...r, me: false }));
   if (isRankPublic()) {
-    const s = collectionStats(getState().cards);
+    const s = collectionStats(getState().cards, getState().pending);
     if (s[metric] > 0) rows.push({ pseudo: getState().user.pseudo, species: s.species, albums: s.completed, rares: s.rares, me: true });
   }
   return rows.sort(byScore(metric)).map((r, i) => ({ ...r, rank: i + 1 }));

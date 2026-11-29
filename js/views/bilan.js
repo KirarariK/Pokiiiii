@@ -9,7 +9,7 @@ import { cardById } from '../catalog.js';
 import { RULES } from '../config.js';
 import { dateTimeFr, esc, eur, num, pct, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { MAX_TX, buybackOf, getState, noteSeen, spentToday } from '../store.js';
+import { MAX_TX, buybackOf, getState, limitsStatus, noteSeen } from '../store.js';
 import { emptyState, note, pageHead, sectionHead, statTile } from '../ui/blocks.js';
 
 const PERIODS = [
@@ -91,6 +91,25 @@ function packRows(b) {
     .join('');
 }
 
+const LIMIT_ROWS = [
+  ['daily', "aujourd'hui", 'par jour'],
+  ['weekly', 'sur 7 jours', 'sur 7 jours'],
+  ['monthly', 'sur 30 jours', 'sur 30 jours'],
+];
+
+/** Les limites de dépenses fixées (jour, 7 jours, 30 jours) avec ce qui est déjà dépensé ; l'absence de limite n'est dite que s'il n'y en a aucune. */
+function limitsBlock(limits) {
+  const set = LIMIT_ROWS.filter(([kind]) => limits[kind].limit != null);
+  if (!set.length) {
+    return `<p class="bilan-big"><strong>${eur(limits.daily.used)}</strong> <span>dépensés aujourd'hui</span></p>
+        <p class="small muted">Aucune limite n'est fixée : c'est la meilleure protection contre un coup de tête. <a href="#/parametres">Limites et pause</a></p>`;
+  }
+  return `<ul class="bilan-limits">
+          ${set.map(([kind, when]) => `<li><strong>${eur(limits[kind].used)}</strong> dépensés ${when} sur ${eur(limits[kind].limit)} <span class="muted">· il reste ${eur(limits[kind].left)}</span></li>`).join('')}
+        </ul>
+        <p class="small muted">Tes limites protègent ce que tu as décidé à tête reposée. <a href="#/parametres">Limites et pause</a></p>`;
+}
+
 export default {
   nav: 'profil',
   title: 'Mon bilan',
@@ -100,8 +119,7 @@ export default {
     const now = Date.now();
     const b = bilan(state, { since: periodStart(ui.days, now), until: now, buyback: (c) => buybackOf(c, now) });
     const label = ui.days ? `des ${ui.days} derniers jours` : 'depuis le début';
-    const limit = state.limits.daily;
-    const today = spentToday(now);
+    const limits = limitsStatus(now);
     const empty = !b.draws && !b.soldCount && !b.movements;
     const gap = b.value - b.expected;
 
@@ -118,6 +136,7 @@ export default {
       empty
         ? emptyState({ iconName: 'calendar-check', title: `Rien à signaler sur ${ui.days ? `les ${ui.days} derniers jours` : 'ton compte'}`, text: "Aucun pack ouvert, aucune revente, aucun mouvement sur cette période. C'est très bien aussi.", action: '<a class="btn btn--secondary" href="#/profil">Retour au profil</a>' })
         : `
+    ${b.hidden ? note(`${plural(b.hidden, 'carte à révéler n\'est', 'cartes à révéler ne sont')} pas comptée${b.hidden > 1 ? 's' : ''} : ni leur prix ni leur cote n'entrent dans ces chiffres avant la révélation. <a href="#/ouverture">Reprendre l'ouverture</a>`, 'info') : ''}
     <section class="panel panel--pad" data-bilan="money">
       ${sectionHead('Argent', { iconName: 'wallet' })}
       <div class="stats stats--4">
@@ -126,7 +145,8 @@ export default {
         ${statTile({ iconName: 'scale', label: 'Net de caisse', value: `<span class="${tone(b.net)}">${signed(b.net)}</span>`, hint: 'reçu − dépensé' })}
         ${statTile({ iconName: 'vault', label: 'Cartes gardées', value: eur(b.heldValue), hint: `${plural(b.heldCount, 'carte', 'cartes')} · cote, pas de l'argent` })}
       </div>
-      ${b.heldCount ? `<p class="muted">Si tu revendais aujourd'hui ces ${plural(b.heldCount, 'carte', 'cartes')} au tarif de rachat en vigueur, elles rendraient <strong>${eur(b.heldBuyback)}</strong> : le net serait alors de <strong class="${tone(b.net + b.heldBuyback)}">${signed(b.net + b.heldBuyback)}</strong>. Une cote n'est pas de l'argent tant que la carte n'est pas revendue.</p>` : ''}
+      ${b.sellableCount ? `<p class="muted">Si tu revendais aujourd'hui ${b.sellableCount < b.heldCount ? `les ${plural(b.sellableCount, 'carte', 'cartes')} de ton coffre` : `ces ${plural(b.sellableCount, 'carte', 'cartes')}`} au tarif de rachat en vigueur, ${b.sellableCount > 1 ? 'elles rendraient' : 'elle rendrait'} <strong>${eur(b.heldBuyback)}</strong> : le net serait alors de <strong class="${tone(b.net + b.heldBuyback)}">${signed(b.net + b.heldBuyback)}</strong>. Une cote n'est pas de l'argent tant que la carte n'est pas revendue.</p>` : ''}
+      ${b.heldCount > b.sellableCount ? `<p class="small muted">${plural(b.heldCount - b.sellableCount, 'carte', 'cartes')} ${b.heldCount - b.sellableCount > 1 ? 'sont' : 'est'} en livraison ou livrée${b.heldCount - b.sellableCount > 1 ? 's' : ''} : ${b.heldCount - b.sellableCount > 1 ? 'elles ne sont' : 'elle n\'est'} plus revendable${b.heldCount - b.sellableCount > 1 ? 's' : ''}, ${b.heldCount - b.sellableCount > 1 ? 'elles comptent' : 'elle compte'} pour leur cote dans « Cartes gardées » mais pas dans le net ci-dessus.</p>` : ''}
       ${b.deposits || b.cashback ? `<p class="small muted">Sur la période, ${b.deposits ? `${eur(b.deposits)} de recharges (crédits fictifs)` : ''}${b.deposits && b.cashback ? ' et ' : ''}${b.cashback ? `${eur(b.cashback)} de cashback encaissé` : ''}. Ils ne sont pas comptés dans le net.</p>` : ''}
       ${b.evolutions ? `<p class="small muted">Évolutions tentées : ${num(b.evolutions)}, dont ${num(b.evolutionWins)} réussie${b.evolutionWins > 1 ? 's' : ''}. Elles ne sont pas comptées dans les tirages de packs ci-dessous.</p>` : ''}
       ${curve(b)}
@@ -163,9 +183,8 @@ export default {
         <p class="small muted">Un jour compte dès qu'un pack a été ouvert, une carte revendue ou un mouvement enregistré. C'est un simple décompte : il n'y a rien à atteindre, rien à ne pas interrompre, aucune récompense.</p>
       </section>
       <section class="panel panel--pad" data-bilan="limit">
-        ${sectionHead('Ta limite', { iconName: 'shield' })}
-        <p class="bilan-big"><strong>${eur(today)}</strong> <span>dépensés aujourd'hui${limit != null ? ` sur ${eur(limit)}` : ''}</span></p>
-        <p class="small muted">${limit != null ? 'Ta limite quotidienne protège ce que tu as décidé à tête reposée.' : "Aucune limite n'est fixée : c'est la meilleure protection contre un coup de tête."} <a href="#/parametres">Limites et pause</a></p>
+        ${sectionHead('Tes limites', { iconName: 'shield' })}
+        ${limitsBlock(limits)}
       </section>
     </div>`
     }
@@ -205,7 +224,7 @@ export default {
       const { tx, cards } = getState();
       const day = new Date().toISOString().slice(0, 10);
       if (exp.dataset.export === 'movements') download(`coffreo-mouvements-${day}.csv`, movementsCsv(tx));
-      else download(`coffreo-tirages-${day}.csv`, drawsCsv(cards, cardById));
+      else download(`coffreo-tirages-${day}.csv`, drawsCsv(cards, cardById, getState().pending));
       noteSeen('export');
     };
     root.addEventListener('click', onClick);

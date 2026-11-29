@@ -190,7 +190,7 @@ const TOAST_ICONS = { success: 'circle-check', error: 'circle-alert', info: 'inf
 const MAX_TOASTS = 3;
 
 /** Message de garde-fou (limite de dépenses, pause) : on y joint un lien vers les réglages. */
-const GUARDRAIL = /limite de dépenses|en pause/i;
+const GUARDRAIL = /limite de dépenses|en pause|exclusion/i;
 
 /**
  * Notification en bas d'écran. Lue par les lecteurs d'écran (zone live globale, erreurs en urgent).

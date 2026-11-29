@@ -507,7 +507,8 @@ export function stats() {
   const vault = vaultCards().filter((c) => !hidden.has(c.uid));
   const now = Date.now();
   return {
-    packsOpened: state.cards.filter((c) => packBySlug(c.pack)).length,
+    // Un pack n'est « ouvert » qu'une fois ses cartes révélées : les cartes en attente ne comptent pas encore.
+    packsOpened: state.cards.filter((c) => packBySlug(c.pack) && !hidden.has(c.uid)).length,
     spent: state.totals.bought,
     received: state.totals.sold,
     best,
@@ -685,8 +686,31 @@ function logRoll(roll, label, outcome) {
   if (state.rolls.length > MAX_ROLLS) state.rolls.length = MAX_ROLLS;
 }
 
+/**
+ * Pourquoi le compte est suspendu, ou null : l'exclusion volontaire (en cours, terminée sans reprise demandée, ou reprise
+ * différée) passe avant la pause courte. { kind: 'exclusion', state: 'active'|'ended'|'resuming', until, resume? } ou
+ * { kind: 'pause', until }.
+ */
+export function suspension(now = Date.now()) {
+  const ex = exclusionStatus(now);
+  if (ex.state !== 'none') return { kind: 'exclusion', ...ex };
+  if (state.limits.pauseUntil > now) return { kind: 'pause', until: state.limits.pauseUntil };
+  return null;
+}
+
 /** Pause ou exclusion volontaire en cours (ou exclusion terminée dont la reprise n'est pas encore effective). */
-const paused = () => state.limits.pauseUntil > Date.now() || exclusionBlocks();
+const paused = () => suspension() !== null;
+
+/** Phrase de refus d'une action suspendue : dit si c'est une pause ou une exclusion, et ce que le joueur peut faire. */
+function suspendedMessage(what) {
+  const s = suspension();
+  if (s?.kind === 'exclusion') {
+    if (s.state === 'ended') return `Ton exclusion est terminée, mais ton compte reste suspendu tant que tu n'as pas demandé la reprise (Paramètres) : ${what}.`;
+    if (s.state === 'resuming') return `Ta reprise est demandée mais pas encore effective : ${what}.`;
+    return `Ton exclusion volontaire est en cours : ${what}.`;
+  }
+  return `Ton compte est en pause : ${what}.`;
+}
 
 /** Applique un relèvement de limite arrivé à échéance. */
 function settleLimits(now = Date.now()) {
@@ -751,7 +775,7 @@ export const isFirstDeposit = () => state.totals.deposits === 0;
 export function deposit(cents) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour recharger ton solde.');
   if (!Number.isInteger(cents) || cents < RULES.topupMin || cents > RULES.topupMax) return fail('amount', `Une recharge va de ${RULES.topupMin / 100} € à ${RULES.topupMax / 100} €.`);
-  if (paused()) return fail('pause', 'Ton compte est en pause : les recharges sont suspendues.');
+  if (paused()) return fail('pause', suspendedMessage('les recharges sont suspendues'));
   const depositBreach = depositLimitMessage(cents);
   if (depositBreach) return fail('limit', depositBreach);
   const first = isFirstDeposit();
@@ -783,7 +807,7 @@ export function buyPacks(slug, qty, expectedRoot = null) {
   if (!Number.isInteger(qty) || qty < 1 || qty > RULES.maxPacksPerOrder) return fail('qty', `Entre 1 et ${RULES.maxPacksPerOrder} packs par achat.`);
 
   const now = Date.now();
-  if (paused()) return fail('pause', 'Ton compte est en pause : les achats sont suspendus.');
+  if (paused()) return fail('pause', suspendedMessage('les achats sont suspendus'));
   settleLimits(now);
   // Les lots des giveaways en cours sont mis de côté avant tout tirage.
   listGiveaways(now);
@@ -978,7 +1002,7 @@ export function evolutionChance(stakeValue, targetValue) {
  */
 export function evolve(stakeUid, targetId) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour tenter une évolution.');
-  if (paused()) return fail('pause', 'Ton compte est en pause : les évolutions sont suspendues.');
+  if (paused()) return fail('pause', suspendedMessage('les évolutions sont suspendues'));
   listGiveaways();
   const stake = ownedByUid(stakeUid);
   const target = stockCard(targetId);
@@ -1046,7 +1070,7 @@ export function claimCashback(mode) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour encaisser ton cashback.');
   const base = cashbackPot();
   if (base < RULES.cashback.minimum) return fail('low', 'Ta cagnotte est encore trop petite pour être encaissée.');
-  if (mode === 'wheel' && paused()) return fail('pause', 'Ton compte est en pause : la roue est suspendue. Tu peux encaisser ta cagnotte telle quelle.');
+  if (mode === 'wheel' && paused()) return fail('pause', `${suspendedMessage('la roue est suspendue')} Tu peux encaisser ta cagnotte telle quelle.`);
   let factor = 1;
   let roll = null;
   if (mode === 'wheel') {
@@ -1126,7 +1150,7 @@ export function giveawayEntry(id) {
 /** Prend (ou relâche) le ticket gratuit d'un giveaway en cours. Les tickets de packs, eux, viennent des achats. */
 export function updateGiveaway(id, patch) {
   if (!isLoggedIn()) return fail('auth', 'Connecte-toi pour participer.');
-  if (paused()) return fail('pause', 'Ton compte est en pause : les participations sont suspendues.');
+  if (paused()) return fail('pause', suspendedMessage('les participations sont suspendues'));
   const g = giveawayById(id);
   if (!g) return fail('giveaway', 'Giveaway introuvable.');
   if (!isActive(g)) return fail('closed', 'Ce giveaway est clos : les tickets ne comptent plus.');
@@ -1183,9 +1207,9 @@ export function setRankPublic(on) {
   return { ok: true };
 }
 
-/** Cartes épinglées sur la vitrine du profil : seules celles que le joueur possède encore, six au plus. */
+/** Cartes épinglées sur la vitrine du profil : seules celles que le joueur possède encore et a déjà vues, six au plus. */
 export function setShowcase(uids) {
-  const mine = new Set(state.cards.filter((c) => c.status === 'coffre' || c.status === 'livraison').map((c) => c.uid));
+  const mine = new Set(state.cards.filter((c) => OWNED.includes(c.status) && !state.pending.includes(c.uid)).map((c) => c.uid));
   const kept = [];
   for (const uid of Array.isArray(uids) ? uids : []) if (mine.has(uid) && !kept.includes(uid)) kept.push(uid);
   if (kept.length > SHOWCASE_MAX) return fail('showcase', `La vitrine contient ${SHOWCASE_MAX} cartes au plus.`);
@@ -1279,6 +1303,21 @@ export function limitsStatus(now = Date.now()) {
     out[kind] = { limit, used, left: limit == null ? null : Math.max(0, limit - used), pending: pendingOf(kind) };
   }
   return out;
+}
+
+/**
+ * La limite de dépenses la plus serrée parmi celles qui sont fixées (jour, 7 jours, 30 jours), ou null s'il n'y en a
+ * aucune. { kind, limit, used, left, pending } : c'est elle qui dit ce qu'il reste à dépenser.
+ */
+export function tightestLimit(now = Date.now()) {
+  const status = limitsStatus(now);
+  let best = null;
+  for (const kind of ['daily', 'weekly', 'monthly']) {
+    const { limit, used, left, pending } = status[kind];
+    if (limit == null) continue;
+    if (!best || left < best.left) best = { kind, limit, used, left, pending };
+  }
+  return best;
 }
 
 /** Message de refus si un achat dépasserait une limite de dépenses (jour, 7 jours, 30 jours), sinon ''. */

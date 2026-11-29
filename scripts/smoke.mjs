@@ -493,6 +493,7 @@ await (await import('./opening-check.mjs')).run(check);
 (await import('./smoke-accueil.mjs')).default(check);
 await runCollection(check);
 runRetentionChecks(check);
+(await import('./smoke-coherence.mjs')).default(check);
 // Les contrôles de confiance laissent une exclusion en place (elle survit à resetDemo) : ils passent en dernier.
 // === Confiance (lot « confiance ») : équité vérifiable, registre des règles, jeu responsable étendu ===
 await (await import('./smoke-confiance.mjs')).default(check);

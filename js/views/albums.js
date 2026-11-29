@@ -7,6 +7,7 @@
 import { cardById, stockCard } from '../catalog.js';
 import { loadCatalogue } from '../catalogue.js';
 import { albumProgress, wishPlan } from '../collection-lib.js';
+import { ALBUM_MIN } from '../collection-stats.js';
 import { esc, eur, num, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
 import { drawableQty } from '../stock.js';
@@ -70,12 +71,16 @@ function typeCard(t, featured) {
   </div>`;
 }
 
+/** Une extension de moins de ALBUM_MIN cartes possibles s'affiche, mais ne compte ni pour les défis ni pour le classement. */
+const countsForChallenges = (a) => a.total >= ALBUM_MIN;
+
 function albumCard(a) {
+  const counts = countsForChallenges(a);
   return `<a class="album ${a.started ? 'is-started' : ''}" href="#/albums/${encodeURIComponent(a.key)}">
     <span class="album__name">${esc(a.name)}</span>
-    <small class="muted">${esc(a.code)} · ${plural(a.total, 'carte possible', 'cartes possibles')}</small>
+    <small class="muted">${esc(a.code)} · ${plural(a.total, 'carte possible', 'cartes possibles')}${counts ? '' : ' · trop petite pour les défis'}</small>
     ${meter(a.owned, a.total)}
-    <span class="album__count"><strong>${a.owned}</strong> / ${a.total}${a.owned === a.total ? ` ${icon('circle-check', { size: 15 })}` : ''}</span>
+    <span class="album__count"><strong>${a.owned}</strong> / ${a.total}${a.owned === a.total && counts ? ` ${icon('circle-check', { size: 15 })}` : ''}</span>
   </a>`;
 }
 
@@ -86,7 +91,7 @@ function listPage() {
   const sets = progress.sets.filter((a) => !q || a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q));
   const started = sets.filter((a) => a.started).length;
   return `
-    ${pageHead({ icon: 'list-checks', title: 'Albums', lead: `Complète les extensions et les types. Un album ne compte que ce qui peut sortir : les cartes que tu possèdes et celles qui sont au coffre en ce moment (${num(progress.total)} aujourd'hui). Aucun bonus n'est attaché à un album complet.` })}
+    ${pageHead({ icon: 'list-checks', title: 'Albums', lead: `Complète les extensions et les types. Un album ne compte que ce qui peut sortir : les cartes que tu possèdes et celles qui sont au coffre en ce moment (${num(progress.total)} aujourd'hui). Les extensions de moins de ${ALBUM_MIN} cartes possibles s'affichent aussi, mais ne comptent pas dans les défis. Aucun bonus n'est attaché à un album complet.` })}
     ${wishSection()}
     <section class="panel panel--pad">
       <div class="section__head"><h2>${icon('gem', { size: 22 })}<span>Par type</span></h2><span class="simulated">${progress.owned} / ${progress.total} cartes différentes</span></div>
@@ -122,7 +127,7 @@ function detailPage(setId) {
     <a class="back-link" href="#/albums">${icon('arrow-left', { size: 16 })}Tous les albums</a>
     ${pageHead({ icon: 'list-checks', title: album.name, lead: `${esc(album.code)} · ${plural(album.total, 'carte possible', 'cartes possibles')} : celles que tu possèdes et celles qui sont au coffre en ce moment.` })}
     <section class="panel panel--pad">
-      <div class="album-progress"><strong>${album.owned} / ${album.total}</strong>${meter(album.owned, album.total)}<span class="muted small">${missing ? `${plural(missing, 'carte à trouver', 'cartes à trouver')}, ${missing > 1 ? 'toutes' : 'elle est'} au coffre` : 'Album complet'}</span></div>
+      <div class="album-progress"><strong>${album.owned} / ${album.total}</strong>${meter(album.owned, album.total)}<span class="muted small">${missing ? `${plural(missing, 'carte à trouver', 'cartes à trouver')}, ${missing > 1 ? 'toutes' : 'elle est'} au coffre` : countsForChallenges(album) ? 'Album complet' : 'Extension complète (trop petite pour compter dans les défis)'}</span></div>
       <div class="tabs" role="tablist" aria-label="Cartes de l'album">
         ${[['all', 'Toutes'], ['missing', 'À trouver'], ['owned', 'Possédées']].map(([key, label]) => `<button class="tab ${ui.show === key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${ui.show === key}" data-show="${key}">${label}</button>`).join('')}
       </div>

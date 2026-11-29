@@ -9,6 +9,7 @@
 
 import { cardById, stockCards } from './catalog.js';
 import { RARITIES } from './data/packs.js';
+import { OWNED } from './store.js';
 
 /** Taille minimale d'un album : en dessous, « compléter » une extension ne voudrait rien dire. */
 export const ALBUM_MIN = 8;
@@ -32,15 +33,25 @@ export function speciesOf(nameEn) {
   return base.replace(PREFIX, '').replace(/^.+?['’]s /, '').trim();
 }
 
-/** Cartes que le joueur possède encore (au coffre ou en livraison) : celles-là seules comptent. */
-export const heldCards = (cards) => cards.filter((c) => c.status === 'coffre' || c.status === 'livraison');
+/**
+ * Cartes que le joueur possède encore (au coffre, en livraison ou livrées : la même définition que partout, OWNED)
+ * et qu'il a déjà vues. Une carte achetée dont la révélation n'a pas eu lieu (`pending`) ne compte nulle part :
+ * ni dans le classement ni dans les défis, sinon elles se trahiraient avant d'être retournées.
+ * @param {Array<{uid?: string, status: string}>} cards
+ * @param {string[]} [pending]  uid des cartes pas encore révélées
+ */
+export function heldCards(cards, pending = []) {
+  const hidden = new Set(pending);
+  return cards.filter((c) => OWNED.includes(c.status) && !hidden.has(c.uid));
+}
 
 /**
  * @param {Array<{cardId: string, status: string}>} cards  cartes du joueur (état du magasin)
+ * @param {string[]} [pending]  uid des cartes pas encore révélées : elles ne comptent pas
  * @returns {{ species: number, types: number, albums: Array<{setId: string, name: string, owned: number, total: number, ratio: number}>, completed: number, bestAlbum: number, cards: number, rares: number }}
  */
-export function collectionStats(cards) {
-  const held = heldCards(cards);
+export function collectionStats(cards, pending = []) {
+  const held = heldCards(cards, pending);
   const species = new Set();
   const types = new Set();
   const ownedIds = new Set();

@@ -68,9 +68,11 @@ export async function run(check) {
     const copy = { ...store.getState().cards[0], uid: 'dup1' };
     const withDup = rowsOf([...store.revealedVault(), copy]);
     const groups = groupCopies(withDup);
-    check(groups.length === 6 && groups.some((g) => g.rows.length === 2), 'doublons : regroupés par carte');
+    // Les tirages sont aléatoires : deux des cinq cartes peuvent être identiques, on compte donc les cartes distinctes.
+    const distinct = new Set(withDup.map((r) => r.card.id)).size;
+    check(groups.length === distinct && groups.some((g) => g.rows.length >= 2), 'doublons : regroupés par carte');
     const extra = duplicatesToSelect(withDup);
-    check(extra.length === 1 && withDup.filter((r) => !extra.includes(r.owned.uid)).length === 6, 'doublons : on en garde un par carte');
+    check(extra.length === withDup.length - distinct && withDup.filter((r) => !extra.includes(r.owned.uid)).length === distinct, 'doublons : on en garde un par carte');
   }
 
   // Albums : le dénominateur est ce qui peut sortir (possédé + au coffre), pas le catalogue entier.

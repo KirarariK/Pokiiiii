@@ -10,7 +10,7 @@
 import { ACHIEVEMENTS, achievementById } from './data/achievements.js';
 import { PACKS } from './data/packs.js';
 import { collectionStats } from './collection-stats.js';
-import { getState, isLoggedIn, noteSeen, retention, seenCount, subscribe, unlockAchievement } from './store.js';
+import { OWNED, getState, isLoggedIn, noteSeen, retention, seenCount, subscribe, unlockAchievement } from './store.js';
 import { toast } from './ui/modal.js';
 
 /** Pages dont la simple lecture est un jalon (« page:<clé> »), d'après le début de l'adresse. */
@@ -26,12 +26,12 @@ export function achievementContext() {
     seen: seenCount,
     packs: PACKS.map((p) => p.slug),
     get owned() {
-      return (owned ??= collectionStats(state.cards));
+      return (owned ??= collectionStats(state.cards, state.pending));
     },
-    hasLimit: state.limits.daily != null || Boolean(state.limits.pending),
+    hasLimit: ['daily', 'weekly', 'monthly'].some((k) => state.limits[k] != null) || Boolean(state.limits.pending),
     revealedSeeds: state.fair.archive.length,
     // Seules comptent les cartes de la vitrine que le joueur possède encore.
-    showcase: state.retention.showcase.filter((uid) => state.cards.some((c) => c.uid === uid && (c.status === 'coffre' || c.status === 'livraison'))).length,
+    showcase: state.retention.showcase.filter((uid) => state.cards.some((c) => c.uid === uid && OWNED.includes(c.status))).length,
     freeGiveaway: () => Object.values(state.giveaways).some((g) => g.joined),
   };
 }

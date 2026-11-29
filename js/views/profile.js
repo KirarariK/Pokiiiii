@@ -12,7 +12,7 @@ import { SHOWCASE_MAX } from '../retention.js';
 import { myCollectionRank } from '../ranking.js';
 import { dateFr, esc, eur, initials, num, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { badgeProgress, buybackOf, getState, retention, setShowcase, stats } from '../store.js';
+import { OWNED, badgeProgress, buybackOf, getState, retention, setShowcase, stats } from '../store.js';
 import { pageHead, statTile } from '../ui/blocks.js';
 import { cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { openModal, toast } from '../ui/modal.js';
@@ -20,12 +20,12 @@ import { openShare } from '../ui/share.js';
 
 const signed = (cents) => `${cents >= 0 ? '+' : '−'}${eur(Math.abs(cents))}`;
 
-/** Cartes de la vitrine encore possédées (une carte revendue ou expédiée en sort d'elle-même). */
+/** Cartes de la vitrine encore possédées (une carte revendue ou perdue en sort d'elle-même ; une carte livrée reste à toi). */
 export function showcaseCards() {
-  const { cards } = getState();
+  const { cards, pending } = getState();
   return retention()
     .showcase.map((uid) => cards.find((c) => c.uid === uid))
-    .filter((c) => c && (c.status === 'coffre' || c.status === 'livraison') && cardById(c.cardId));
+    .filter((c) => c && OWNED.includes(c.status) && !pending.includes(c.uid) && cardById(c.cardId));
 }
 
 /** Résumé des sept derniers jours, avec le lien vers le bilan complet. */
@@ -46,6 +46,7 @@ function weekPanel() {
         ${b.draws ? `<div><dt>Retour attendu · retour de tes tirages</dt><dd>${pctFine(b.expectedReturn)} · ${pctFine(b.drawnReturn)}</dd></div>` : ''}
         <div><dt>Jours d'activité</dt><dd>${num(b.activeDays)} sur 7</dd></div>
       </dl>
+      ${b.hidden ? `<p class="small muted">${plural(b.hidden, 'carte à révéler n\'est', 'cartes à révéler ne sont')} pas comptée${b.hidden > 1 ? 's' : ''} avant la révélation.</p>` : ''}
       <p class="small muted">${b.draws && b.draws < 20 ? `Avec ${plural(b.draws, 'tirage', 'tirages')}, l'écart entre le retour attendu et le tien est surtout du hasard. ` : ''}Un simple décompte : aucun objectif, aucune récompense.</p>`
     }
   </section>`;
@@ -54,7 +55,7 @@ function weekPanel() {
 /** Vitrine : jusqu'à six cartes choisies à la main, chacune partageable en texte. */
 function showcasePanel() {
   const cards = showcaseCards();
-  const owned = heldCards(getState().cards).filter((c) => !getState().pending.includes(c.uid));
+  const owned = heldCards(getState().cards, getState().pending);
   return `<section class="panel panel--pad" data-showcase>
     <div class="section__head"><h2>${icon('star', { size: 22 })}<span>Ma vitrine</span></h2><button class="btn btn--secondary btn--sm" type="button" data-edit-showcase ${owned.length ? '' : 'disabled'}>${icon('sliders-horizontal', { size: 15 })}${cards.length ? 'Modifier' : 'Choisir mes cartes'}</button></div>
     ${
@@ -75,8 +76,8 @@ function showcasePanel() {
 /** Fenêtre de choix des cartes de la vitrine : six au plus, cochées à la main. */
 function openShowcasePicker(rerender) {
   const state = getState();
-  const owned = heldCards(state.cards)
-    .filter((c) => !state.pending.includes(c.uid) && cardById(c.cardId))
+  const owned = heldCards(state.cards, state.pending)
+    .filter((c) => cardById(c.cardId))
     .sort((a, b) => b.value - a.value)
     .slice(0, 120);
   const picked = new Set(showcaseCards().map((c) => c.uid));
@@ -131,7 +132,8 @@ export default {
     const s = stats();
     const best = s.best ? cardById(s.best.cardId) : null;
     // Écart honnête : les cartes encore au coffre comptent pour leur rachat (voir l'onglet Bilan de la collection).
-    const net = bilanCollection().gap;
+    const book = bilanCollection();
+    const net = book.gap;
     const title = retention().title ? achievementById(retention().title)?.title : '';
     const rank = myCollectionRank('species');
 
@@ -161,7 +163,7 @@ export default {
       ${statTile({ iconName: 'package-open', label: 'Packs ouverts', value: num(s.packsOpened) })}
       ${statTile({ iconName: 'vault', label: 'Cartes au coffre', value: num(s.vaultCount), hint: eur(s.vaultValue) })}
       ${statTile({ iconName: 'arrow-up-right', label: 'Dépensé en packs', value: eur(s.spent) })}
-      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu en reventes', value: eur(s.received), hint: `écart avec la dépense, cartes gardées comprises : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}` })}
+      ${statTile({ iconName: 'arrow-down-left', label: 'Reçu en reventes', value: eur(s.received), hint: `écart avec la dépense, cartes au coffre comprises : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}${book.shipped ? ` · ${eur(book.shipped)} de cartes expédiées non comptées` : ''}` })}
     </div>
 
     ${showcasePanel()}

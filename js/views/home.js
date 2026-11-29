@@ -179,14 +179,19 @@ function games(drawable) {
 /** Choix de l'onglet : les ouvertures du joueur d'abord dès qu'il en a, sinon le flux simulé. */
 function activeFeed() {
   if (ui.feed) return ui.feed;
-  return isLoggedIn() && getState().cards.some((c) => packBySlug(c.pack)) ? 'mine' : 'all';
+  return isLoggedIn() && revealedDraws().length ? 'mine' : 'all';
+}
+
+/** Cartes tirées dans un pack et déjà révélées : une carte à révéler ne se montre pas, même dans « Mes ouvertures ». */
+function revealedDraws() {
+  const { cards, pending } = getState();
+  return cards.filter((c) => packBySlug(c.pack) && !pending.includes(c.uid));
 }
 
 /** Lignes du tableau des ouvertures selon l'onglet (et le nombre voulu). */
 function feedRows(tab, count) {
   if (tab === 'mine') {
-    return getState()
-      .cards.filter((c) => packBySlug(c.pack))
+    return revealedDraws()
       .sort((a, b) => b.at - a.at)
       .slice(0, count)
       .map((c) => ({ at: c.at, pseudo: getState().user.pseudo, pack: packBySlug(c.pack), card: CARDS.find((x) => x.id === c.cardId) || stockCards().find((x) => x.id === c.cardId), value: c.value, rarity: c.rarity }))

@@ -67,6 +67,7 @@ export default async function limitsChecks(check) {
   const ex = store.setExclusion(30);
   check(ex.ok && store.exclusionStatus().state === 'active' && ex.until > Date.now() + 29 * 86_400_000, 'exclusion de 30 jours posée');
   check(store.buyPacks(cheap.slug, 1).code === 'pause' && store.deposit(5_00).code === 'pause' && store.updateGiveaway('brasier', { joined: true }).code === 'pause', 'exclusion : achats, recharges et participations suspendus');
+  check(store.suspension()?.kind === 'exclusion' && store.suspension().state === 'active' && /exclusion/.test(store.buyPacks(cheap.slug, 1).message) && !/en pause/.test(store.buyPacks(cheap.slug, 1).message), 'exclusion : le refus dit « exclusion », pas « pause », et le site la voit (suspension)');
   store.setExclusion(1);
   check(st().limits.exclusion.until === ex.until, 'exclusion : une durée plus courte ne raccourcit rien');
   check(store.resumeAfterExclusion().ok === false, 'exclusion : pas de reprise tant qu’elle court');
@@ -77,6 +78,7 @@ export default async function limitsChecks(check) {
   check(store.exclusionStatus().state === 'active' && store.deposit(5_00).code === 'pause', 'après réinitialisation : toujours exclu, aucune recharge');
   st().limits.exclusion.until = Date.now() - 1;
   check(store.exclusionStatus().state === 'ended' && store.deposit(5_00).code === 'pause', 'exclusion terminée : le compte reste suspendu tant que le joueur n’a pas demandé la reprise');
+  check(store.suspension()?.state === 'ended' && /reprise/.test(store.deposit(5_00).message), 'exclusion terminée : le refus parle de la reprise à demander');
   const resume = store.resumeAfterExclusion();
   check(resume.ok && store.exclusionStatus().state === 'resuming' && resume.from > Date.now() + hours(RULES.limitRaiseDelayHours - 1) && store.deposit(5_00).code === 'pause', `exclusion : la reprise ne prend effet qu'après ${RULES.limitRaiseDelayHours} h`);
   st().limits.exclusion.resume = Date.now() - 1;

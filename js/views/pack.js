@@ -7,8 +7,8 @@ import { giveawayById, isActive } from '../data/giveaways.js';
 import { PACKS, packBySlug } from '../data/packs.js';
 import { esc, eur, imgUrl, num, oneIn, pct, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { buyPacks, getState, giveawayEntry, isLoggedIn, setSetting } from '../store.js';
-import { emptyState, oddsBar, oddsGrid, openingItem, packFacts, packRange, sectionHead, simulatedNote } from '../ui/blocks.js';
+import { buyPacks, getState, giveawayEntry, isLoggedIn, setSetting, suspension } from '../store.js';
+import { emptyState, note, oddsBar, oddsGrid, openingItem, packFacts, packRange, sectionHead, simulatedNote } from '../ui/blocks.js';
 import { cardBack, cardImage, cardTile, rarityBadge } from '../ui/card.js';
 import { drawFromPack } from '../draw.js';
 import { openModal } from '../ui/modal.js';
@@ -217,6 +217,22 @@ function buyBar(pack) {
   </div>`;
 }
 
+/**
+ * Ce qui empêche d'acheter, dit sur la page du pack avant le clic : des cartes à révéler d'abord (la révélation ne
+ * se perd jamais), ou un compte suspendu (pause ou exclusion volontaire). Rien si le joueur peut acheter.
+ */
+function holdNotice() {
+  if (!isLoggedIn()) return '';
+  const sus = suspension();
+  if (sus) {
+    const why = sus.kind === 'pause' ? 'Ton compte est en pause' : 'Ton exclusion volontaire est en cours ou en attente de reprise';
+    return note(`<strong>${why} :</strong> les achats sont suspendus. <a href="#/parametres">Voir mes réglages</a>`, 'warn');
+  }
+  const waiting = getState().pending.length;
+  if (waiting > 0) return note(`<strong>${plural(waiting, 'carte', 'cartes')} à révéler.</strong> Termine d'abord ton ouverture : <a href="#/ouverture">reprendre l'ouverture</a>.`, 'info');
+  return '';
+}
+
 export default {
   nav: 'packs',
   title: (ctx) => packBySlug(ctx.params.slug)?.name || 'Pack introuvable',
@@ -265,6 +281,7 @@ export default {
         <p class="eyebrow">${esc(pack.tagline)}</p>
         <h1 id="pack-title">${esc(pack.name)}</h1>
         ${giveawayBox(pack)}
+        ${holdNotice()}
         <p class="buy__rule"><strong>1 pack = 1 carte</strong>, tirée dans la table ci-dessous. Cartes de ${packRange(pack)}${open ? ` · ${num(drops.length)} cartes différentes au coffre (${num(copies)} exemplaires)` : ''}</p>
 
         ${open ? buyPanel(pack, qty) : outPanel()}
@@ -327,10 +344,24 @@ export default {
         navigate(`/connexion?mode=inscription&redirect=${encodeURIComponent(`/packs/${pack.slug}?qty=${qty}`)}`);
         return;
       }
+      // Des cartes attendent d'être révélées : on y retourne d'abord, pour que leur révélation ne soit jamais sautée.
+      const waiting = getState().pending.length;
+      if (waiting > 0) {
+        toast(`Tu as encore ${plural(waiting, 'carte', 'cartes')} à révéler : termine d'abord ton ouverture.`, 'info');
+        navigate('/ouverture');
+        return;
+      }
       const total = pack.price * qty;
       const balance = getState().balance;
       if (balance < total) {
-        openTopup({ need: total - balance, onDone: rerender });
+        // Après la recharge, la page se redessine : la quantité choisie est reportée dans l'adresse pour ne pas être perdue.
+        openTopup({
+          need: total - balance,
+          onDone: () => {
+            history.replaceState(null, '', `#/packs/${pack.slug}?qty=${qty}`);
+            rerender();
+          },
+        });
         return;
       }
       // Premier achat : on rappelle que la carte est tirée dès la confirmation. Ensuite, un clic suffit,

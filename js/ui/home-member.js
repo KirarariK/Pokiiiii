@@ -9,7 +9,8 @@ import { PACKS, packBySlug } from '../data/packs.js';
 import { seeded } from '../rng.js';
 import { ago, esc, eur, eurShort, oneIn, pctFine, plural } from '../format.js';
 import { icon } from '../icons.js';
-import { cashbackAvailable, cashbackPot, dailyLimit, getState, spentToday, stats } from '../store.js';
+import { bilan as collectionBilan } from '../collection-lib.js';
+import { cashbackAvailable, cashbackPot, getState, suspension, tightestLimit } from '../store.js';
 import { cardImage, rarityBadge } from './card.js';
 
 /** Nombre fini, sinon 0 : un état relu peut contenir autre chose que des nombres. */
@@ -40,23 +41,32 @@ function pills() {
   const waiting = Array.isArray(s.pending) ? s.pending.length : 0;
   if (waiting > 0) out.push({ href: '#/ouverture', icon: 'package-open', strong: 'Reprendre l\'ouverture\u00a0:', text: `${plural(waiting, 'carte à révéler', 'cartes à révéler')}` });
 
-  // Garde-fou : la dépense du jour face à la limite, ou l'invitation à en fixer une (jamais un encouragement à dépenser).
-  const { daily } = dailyLimit();
-  if (Number.isFinite(daily)) out.push({ href: '#/parametres', icon: 'shield-check', strong: 'Aujourd\'hui\u00a0:', text: `${eur(spentToday())} dépensés sur ${eur(daily)} de limite` });
-  else out.push({ href: '#/parametres', icon: 'shield-check', strong: 'Aucune limite de dépenses.', text: 'Tu peux en fixer une.' });
+  // Garde-fou : la suspension en cours (pause ou exclusion), sinon la limite de dépenses la plus serrée (jour, 7 jours,
+  // 30 jours), sinon l'invitation à en fixer une (jamais un encouragement à dépenser).
+  const sus = suspension();
+  const tight = tightestLimit();
+  if (sus) {
+    out.push({ href: '#/parametres', icon: 'shield-check', strong: sus.kind === 'pause' ? 'Compte en pause.' : 'Exclusion volontaire.', text: 'Achats et recharges suspendus, voir les réglages.' });
+  } else if (tight) {
+    const where = { daily: "Aujourd'hui", weekly: 'Sur 7 jours', monthly: 'Sur 30 jours' }[tight.kind];
+    out.push({ href: '#/parametres', icon: 'shield-check', strong: `${where}\u00a0:`, text: `${eur(tight.used)} dépensés sur ${eur(tight.limit)} de limite` });
+  } else out.push({ href: '#/parametres', icon: 'shield-check', strong: 'Aucune limite de dépenses.', text: 'Tu peux en fixer une.' });
 
-  // Bilan honnête : ce qui est sorti du solde en packs, ce qui en est revenu (rachats faits, plus le rachat des cartes
-  // gardées au tarif du jour) et la différence. Les cartes gardées comptent : sinon une ouverture récente paraîtrait perdue.
-  const bought = fin(s.totals?.bought);
-  if (bought > 0) {
-    const back = fin(s.totals?.sold) + fin(stats().vaultBuyback);
-    const net = back - bought;
-    out.push({ href: '#/solde', icon: 'receipt', strong: 'Bilan des packs\u00a0:', text: `${eur(bought)} dépensés, ${eur(back)} récupérables (rachats faits + rachat des cartes gardées) : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}` });
+  // Bilan honnête : le même que celui de la collection (cartes à révéler exclues des deux côtés, cartes expédiées non
+  // revendables). Ce qui est sorti du solde en packs, ce qui en est revenu (rachats faits plus rachat des cartes gardées
+  // au tarif du jour), et la différence.
+  const b = collectionBilan();
+  if (b.spent > 0) {
+    const back = b.sold + b.vault;
+    const net = back - b.spent;
+    out.push({ href: '#/collection?onglet=bilan', icon: 'receipt', strong: 'Bilan des packs\u00a0:', text: `${eur(b.spent)} dépensés, ${eur(back)} récupérables (rachats faits + rachat des cartes gardées) : ${net >= 0 ? '+' : '−'}${eur(Math.abs(net))}` });
   }
 
   const last = lastOrder();
   if (last) {
-    const best = (s.cards || []).filter((c) => last.uids.includes(c.uid) && Number.isFinite(c.value)).sort((a, b) => b.value - a.value)[0];
+    // Une carte pas encore révélée ne se montre nulle part : sa cote ne figure pas ici.
+    const hidden = new Set(Array.isArray(s.pending) ? s.pending : []);
+    const best = (s.cards || []).filter((c) => last.uids.includes(c.uid) && !hidden.has(c.uid) && Number.isFinite(c.value)).sort((a, b) => b.value - a.value)[0];
     out.push({ href: '#/collection', icon: 'history', strong: 'Dernière ouverture\u00a0:', text: `${last.qty > 1 ? `${last.qty} × ` : ''}${last.pack.short}${best ? `, meilleure carte ${eur(best.value)}` : ''}, ${ago(last.at)}` });
   }
   if (cashbackAvailable()) out.push({ href: '#/recompenses', icon: 'hand-coins', strong: 'Cagnotte\u00a0:', text: `${eur(cashbackPot())} à encaisser, sans échéance` });

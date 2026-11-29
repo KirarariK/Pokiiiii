@@ -157,6 +157,8 @@ export function runRetentionChecks(check) {
     store.setRankPublic(false);
     check(collectionRows('species').every((r) => !r.me) && collectionRows('rares').every((r) => !r.me) && spendRows('monthly').every((r) => !r.me) && spendRows('total').every((r) => !r.me), "le joueur n'apparaît dans aucun classement tant qu'il ne l'a pas choisi");
     store.setRankPublic(true);
+    // Les cartes à révéler ne comptent pas encore dans le classement : on les retourne d'abord.
+    store.markRevealed([...store.getState().pending]);
     const held = store.getState().cards.filter((c) => c.status === 'coffre').length;
     const me = collectionRows('species').find((r) => r.me);
     check(!held || (me && me.species > 0 && me.rank >= 1 && collectionRows('species')[me.rank - 1].me), 'choisi, il apparaît avec son score de collection à son rang');
