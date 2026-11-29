@@ -300,5 +300,16 @@ export function tableProof(table, drop) {
   return index < 0 ? null : formatProof(merkleProof(treeOf(table.drops), index));
 }
 
-/** Adresse du reçu d'un tirage (page « #/equite/tirage/<numéro> ») : la graine est désignée par le début de son empreinte. */
-export const receiptPath = (roll) => `/equite/tirage/${roll.nonce}?h=${String(roll.hash).slice(0, 12)}`;
+/**
+ * Format d'un tirage de pack : `outcome.pv` vaut 1 sur tous les tirages enregistrés depuis que la preuve d'inclusion est
+ * obligatoire. Un tirage marqué qui n'a pas sa preuve est un écart ; un tirage sans marque est d'avant (ancien format),
+ * toléré mais signalé « sans preuve d'inclusion » (docs/EQUITE_SPEC.md, § 5).
+ */
+export const PROOF_FORMAT = 1;
+
+/**
+ * Adresse du reçu d'un tirage (page « #/equite/tirage/<numéro>?h=<12 caractères> ») : la graine est désignée par le début
+ * de son empreinte. Un tirage dont le numéro ou l'empreinte sont illisibles n'a pas de reçu : on renvoie alors la page du journal.
+ */
+export const receiptPath = (roll) =>
+  Number.isInteger(roll?.nonce) && roll.nonce >= 0 && typeof roll.hash === 'string' && /^[0-9a-f]{12,}$/.test(roll.hash) ? `/equite/tirage/${roll.nonce}?h=${roll.hash.slice(0, 12)}` : '/equite';

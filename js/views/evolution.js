@@ -21,6 +21,7 @@ import { emptyState, pageHead } from '../ui/blocks.js';
 import { cardImage, cardTile } from '../ui/card.js';
 import { burst, motionOk, sfx } from '../ui/effects.js';
 import { confirmDialog, openModal, toast } from '../ui/modal.js';
+import { receiptHref } from '../ui/roll-view.js';
 
 const MULTIPLIERS = [1.5, 2, 3, 5, 10];
 const R = 92; // rayon de la jauge
@@ -143,6 +144,8 @@ function journalSection() {
   // Des tentatives d'avant l'enregistrement des cotes comptent dans les totaux, pas dans le retour réel : on ne mélange pas les deux.
   const unpriced = Math.max(0, totals.n - totals.valued);
   const shown = log.slice(0, ui.logShown);
+  // Chaque tentative renvoie à son reçu précis : le journal des tirages la retrouve par son identifiant.
+  const rollsById = new Map(getState().rolls.map((x) => [x.id, x]));
   const name = (c) => (c ? esc(c.name) : 'carte inconnue');
   const outcome = real == null ? '' : `retour réel <strong>${pct(real * 100)}</strong> de la cote misée, pour un retour théorique de <strong>${pct(theo * 100)}</strong>.`;
   const head = `<strong>${plural(totals.n, 'tentative', 'tentatives')}, ${plural(totals.wins, 'réussie', 'réussies')}</strong>`;
@@ -166,7 +169,7 @@ function journalSection() {
                   <td data-label="Carte visée">${name(r.target)}${r.targetValue != null ? ` <span class="muted small">${eur(r.targetValue)}</span>` : ''}</td>
                   <td class="num" data-label="Chance">${r.chance != null ? pctFine(r.chance) : '—'}</td>
                   <td class="num" data-label="Ticket">${num(r.ticket)}</td>
-                  <td data-label="Résultat"><span class="${r.win ? 'pos' : 'neg'}">${r.win ? 'Réussie' : 'Échec'}</span> · <a href="#/equite">vérifier</a></td>
+                  <td data-label="Résultat"><span class="${r.win ? 'pos' : 'neg'}">${r.win ? 'Réussie' : 'Échec'}</span> · <a href="${receiptHref(rollsById.get(r.id))}">vérifier</a></td>
                 </tr>`,
               )
               .join('')}</tbody>
@@ -249,7 +252,7 @@ export default {
     const middle = last
       ? `${gauge(last.chance)}
          <p class="evo__verdict ${last.win ? 'is-win' : 'is-fail'}" data-verdict hidden>${icon(last.win ? 'sparkles' : 'circle-x', { size: 20 })}${last.win ? 'Évolution réussie !' : "L'évolution a échoué"}</p>
-         <p class="small muted" data-ticket hidden>Ticket n° ${num(last.ticket)} · il fallait moins de ${num(last.winBelow)} · <a href="#/equite">vérifier</a></p>
+         <p class="small muted" data-ticket hidden>Ticket n° ${num(last.ticket)} · il fallait moins de ${num(last.winBelow)} · <a href="#${esc(last.receipt || '/equite')}">vérifier</a></p>
          <div class="evo__after" data-after hidden>
            ${last.win ? `<a class="btn btn--secondary" href="#/collection">${icon('archive', { size: 16 })}Voir ma collection</a>` : ''}
            <button class="btn btn--primary" type="button" data-again>${icon('rotate-cw', { size: 16 })}Nouvelle tentative</button>
@@ -374,7 +377,7 @@ export default {
           toast(res.message, 'error');
           return;
         }
-        ui.last = { win: res.win, chance: res.chance, ticket: res.ticket, winBelow: res.winBelow, stakeId: stake.cardId, targetId: target.id, shown: false };
+        ui.last = { win: res.win, chance: res.chance, ticket: res.ticket, receipt: res.receipt, winBelow: res.winBelow, stakeId: stake.cardId, targetId: target.id, shown: false };
         ui.custom = null;
         rerender();
       }

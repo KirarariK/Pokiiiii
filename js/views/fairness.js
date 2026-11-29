@@ -3,7 +3,7 @@
 
 import { cardById, packTable, resolveTicket } from '../catalog.js';
 import { PACKS, packBySlug } from '../data/packs.js';
-import { buildJournal } from '../fair-check.js';
+import { buildJournal, hasInclusionProof } from '../fair-check.js';
 import { TEST_VECTOR, TICKETS, digestToTicket, isValidClientSeed, receiptPath, sha256Hex, ticketFor } from '../fair.js';
 import { dateTimeFr, esc, eur, num } from '../format.js';
 import { icon } from '../icons.js';
@@ -65,12 +65,15 @@ function describeRecorded(roll, ticket) {
   const range = 'from' in o ? `, plage ${num(o.from)} – ${num(o.to - 1)}` : '';
   const inRange = !('from' in o) || (ticket >= o.from && ticket < o.to);
   const version = o.table ? `version <code>${esc(o.table)}</code>` : 'version inconnue';
+  // Un tirage d'avant les preuves a gardé une empreinte à plat de la table, pas une racine d'arbre de preuve.
+  const proven = hasInclusionProof(o);
   const recorded = `${mismatch}<strong>Résultat enregistré</strong> : ${name}${range}${inRange ? '' : ` <span class="neg">${icon('circle-alert', { size: 15 })} le ticket est hors de cette plage</span>`}.<br>
-    <span class="muted small">Table du tirage : ${version}${o.digest ? `, racine <code>${esc(o.digest)}</code>` : ''}. <a href="#${receiptPath(roll)}">Voir le reçu et la preuve d'inclusion</a>.</span>`;
+    <span class="muted small">Table du tirage : ${version}${o.digest ? `, ${proven ? 'racine' : 'empreinte (ancien format)'} <code>${esc(o.digest)}</code>` : ''}. <a href="#${receiptPath(roll)}">${proven ? "Voir le reçu et la preuve d'inclusion" : 'Voir le reçu'}</a>.</span>`;
   if (!pack) return recorded;
   const table = packTable(pack);
   let now;
   if (!o.digest) now = "La racine de la table de ce tirage n'a pas été enregistrée : on ne peut pas dire si la table actuelle est la même.";
+  else if (!proven) now = "Comparaison impossible : l'empreinte enregistrée date d'avant l'arbre de preuve, elle ne se compare pas à la racine actuelle de la table.";
   else if (!table.ok) now = 'La table a changé depuis : ce pack est actuellement en rupture.';
   else if (table.digest === o.digest) now = `La table actuelle est toujours celle de ce tirage (version ${esc(table.version)}).`;
   else now = `La table a changé depuis (la table actuelle est la version ${esc(table.version)}). Le résultat qui fait foi est celui enregistré au moment du tirage.`;
@@ -90,13 +93,17 @@ function journalPanel() {
   const states = rolls.map((r) => ({ roll: r, ...rollState(r) }));
   const pending = states.filter((s) => s.state === 'pending').length;
   const bad = states.filter((s) => s.state === 'bad').length;
+  // Les tirages d'avant les preuves de table sont comptés à part : leur ticket se vérifie, pas l'appartenance de leur carte à la table.
+  const noProof = states.filter((s) => s.state === 'noproof').length;
+  const conform = rolls.length - pending - bad - noProof;
   const near = rolls.length >= ROLL_CAPACITY - 25;
   const visible = states.slice(0, shown);
   return `<section class="panel panel--pad" id="journal">
     <div class="section__head"><h2>${icon('history', { size: 22 })}<span>Mes tirages</span></h2><span class="badge badge--info">${num(rolls.length)}</span></div>
     ${
       rolls.length
-        ? `<p data-journal-summary>${num(rolls.length)} tirage${rolls.length > 1 ? 's' : ''} enregistré${rolls.length > 1 ? 's' : ''} : <strong class="pos">${num(rolls.length - pending - bad)} conforme${rolls.length - pending - bad > 1 ? 's' : ''}</strong>${bad ? `, <strong class="neg">${num(bad)} écart${bad > 1 ? 's' : ''}</strong>` : ''}, ${num(pending)} en attente de la révélation de leur graine.</p>
+        ? `<p data-journal-summary>${num(rolls.length)} tirage${rolls.length > 1 ? 's' : ''} enregistré${rolls.length > 1 ? 's' : ''} : <strong class="pos">${num(conform)} conforme${conform > 1 ? 's' : ''}</strong>${noProof ? `, <strong>${num(noProof)} conforme${noProof > 1 ? 's' : ''}, sans preuve d'inclusion</strong> (d'avant les preuves de table)` : ''}${bad ? `, <strong class="neg">${num(bad)} écart${bad > 1 ? 's' : ''}</strong>` : ''}, ${num(pending)} en attente de la révélation de leur graine.</p>
+           ${noProof ? note(`${num(noProof)} tirage${noProof > 1 ? 's datent' : ' date'} d'avant l'enregistrement des preuves de table : leur ticket se vérifie, mais rien ne prouve que leur carte figurait dans la table annoncée. Ils sont comptés à part et ne sont jamais déclarés « conformes » sans réserve.`, 'demo') : ''}
            <div class="journal__actions">
              ${pending ? `<button class="btn btn--primary" type="button" data-verify-now>${icon('scan-face', { size: 16 })}Vérifier mes tirages maintenant</button>` : ''}
              <button class="btn btn--secondary" type="button" data-export>${icon('download', { size: 16 })}Exporter mon journal (JSON)</button>

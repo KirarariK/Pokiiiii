@@ -73,9 +73,9 @@ const DOCS = {
 };
 
 export default {
-  title: (ctx) => DOCS[ctx.params.doc]?.title || 'Document introuvable',
+  title: (ctx) => (Object.hasOwn(DOCS, ctx.params.doc) ? DOCS[ctx.params.doc].title : 'Document introuvable'),
   render({ params }) {
-    const doc = DOCS[params.doc];
+    const doc = Object.hasOwn(DOCS, params.doc) ? DOCS[params.doc] : null;
     if (!doc) return emptyState({ iconName: 'file-text', title: 'Document introuvable', action: '<a class="btn btn--primary" href="#/">Accueil</a>' });
     return `
     ${pageHead({ icon: 'file-text', title: doc.title })}

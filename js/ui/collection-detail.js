@@ -12,6 +12,7 @@ import { basisSentence, priceLines, ratePct } from './collection-bits.js';
 import { openShipping, sellFlow } from './collection-flows.js';
 import { attachTilt } from './effects.js';
 import { openModal } from './modal.js';
+import { receiptHref } from './roll-view.js';
 
 /** Lien vers la fiche d'une autre carte du joueur (la fenêtre se ferme, la page ouvre la fiche). */
 const cardLink = (owned, label) => `<a href="#/collection?carte=${encodeURIComponent(owned.uid)}" data-close>${esc(label)}</a>`;
@@ -64,7 +65,7 @@ export function openCardDetail(uid, done) {
           <div><dt>Obtenue le</dt><dd>${dateFr(owned.at)} · ${esc(originLabel(owned.pack))}</dd></div>
           ${pack ? `<div><dt>Palier du pack</dt><dd>${esc(RARITIES[owned.rarity]?.label || '')} <span class="muted">(propre à ${esc(pack.short)})</span></dd></div>` : ''}
           ${pack ? `<div><dt>Coût du pack</dt><dd>${eur(pack.price)} <span class="muted">→ cette carte ${eur(owned.value)}</span></dd></div>` : ''}
-          ${owned.roll ? `<div><dt>Tirage</dt><dd>ticket n° ${num(owned.roll.ticket)} · <a href="#/equite" data-close>vérifier</a></dd></div>` : ''}
+          ${owned.roll ? `<div><dt>Tirage</dt><dd>ticket n° ${num(owned.roll.ticket)} · <a href="${receiptHref(owned.roll)}" data-close>vérifier</a></dd></div>` : ''}
           ${lineage(owned, state)}
           ${owned.status === 'vendue' ? `<div><dt>Revendue</dt><dd>${eur(owned.soldFor)} le ${dateFr(owned.soldAt)}${owned.soldRate ? ` <span class="muted">(${ratePct(owned.soldRate)})</span>` : ''}</dd></div>` : ''}
           ${owned.status === 'livraison' || owned.status === 'livree' ? `<div><dt>Livraison</dt><dd>${esc(shipmentState(shipment, dateFr))}${shipment ? ` · ${esc(shipmentNumber(shipment))}` : ''} · <a href="#/livraisons" data-close>suivre</a></dd></div>` : ''}

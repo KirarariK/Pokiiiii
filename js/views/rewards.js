@@ -69,7 +69,7 @@ function cashbackPanel() {
       ${
         lastClaim
           ? `<p class="daily__amount"><span data-amount>${eur(0)}</span></p>
-             <p class="muted">Crédités sur ton solde${lastClaim.ticket != null ? ` : la roue a donné ${times(lastClaim.factor)} sur ${eur(lastClaim.base)}. Ticket n° ${num(lastClaim.ticket)} · <a href="#/equite">vérifier</a>` : '.'}</p>`
+             <p class="muted">Crédités sur ton solde${lastClaim.ticket != null ? ` : la roue a donné ${times(lastClaim.factor)} sur ${eur(lastClaim.base)}. Ticket n° ${num(lastClaim.ticket)} · <a href="#${esc(lastClaim.receipt || '/equite')}">vérifier</a>` : '.'}</p>`
           : `<p class="daily__amount">${eur(pot)}</p>`
       }
       <p class="muted">${logged ? `Ton ${esc(current.name)} te reverse` : 'Chaque joueur récupère de'} <strong>${logged ? pct(current.cashback * 100) : `${pct(BADGES[0].cashback * 100)} à ${pct(BADGES[BADGES.length - 1].cashback * 100)}`}</strong> de la marge du site sur ${logged ? 'tes' : 'ses'} mises. Tu peux encaisser le montant tel quel, ou le jouer à la roue.</p>
