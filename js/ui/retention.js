@@ -27,15 +27,5 @@ export function inWords(until, now = Date.now()) {
 /** « 1 sur 487 (0,205 %) » : la chance d'un événement de probabilité p (0 à 1). */
 export const oneIn = (p) => (p > 0 ? `1 sur ${num(Math.max(1, Math.round(1 / p)))} (${pctFine(p)})` : 'aucune');
 
-/**
- * Copie un texte dans le presse-papiers. Renvoie vrai si c'est fait ; sinon (autorisation refusée,
- * navigateur ancien) l'appelant doit proposer le texte à sélectionner à la main.
- */
-export async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
+/** Copie dans le presse-papiers (une seule implémentation, avec son repli : ui/clipboard.js). */
+export { copyText } from './clipboard.js';

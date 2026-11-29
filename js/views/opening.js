@@ -1091,6 +1091,14 @@ export default {
       setTimeout(() => alive && runFrom(), 250);
     }
 
+    /** Carte unique revendue ou livrée : le lien principal ne parle plus de « garder au coffre ». */
+    function relabelKeep(text, href) {
+      const link = root.querySelector('.opening__actions a.btn--primary');
+      if (!link) return;
+      link.setAttribute('href', href);
+      link.innerHTML = `${icon('archive', { size: 18 })}${text}`;
+    }
+
     /** Revente de la carte affichée. */
     function sellCurrent() {
       const owned = queue[index];
@@ -1102,6 +1110,7 @@ export default {
         if (btn) btn.outerHTML = `<span class="btn btn--secondary btn--lg is-done" aria-disabled="true">${icon('check', { size: 18 })}Revendue ${eur(owned.soldFor)}</span>`;
         root.querySelector('[data-ship-one]')?.setAttribute('disabled', '');
         root.querySelector('.opening .lock')?.remove();
+        relabelKeep('Voir ma collection', '#/collection');
         announce(`Carte revendue ${eur(owned.soldFor)}.`);
         if (total > 1) focusEl(root.querySelector('[data-next]'));
         else focusEl(root.querySelector('.opening__actions a'));
@@ -1118,6 +1127,7 @@ export default {
           if (btn) btn.outerHTML = `<span class="btn btn--secondary btn--lg is-done" aria-disabled="true">${icon('check', { size: 18 })}Livraison demandée</span>`;
           root.querySelector('[data-sell-one]')?.setAttribute('disabled', '');
           root.querySelector('.opening .lock')?.remove();
+          relabelKeep('Suivre ma livraison', '#/livraisons');
           if (total > 1) focusEl(root.querySelector('[data-next]'));
           else focusEl(root.querySelector('.opening__actions a'));
         } else next();

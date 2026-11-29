@@ -54,6 +54,7 @@ de réécriture n'est nécessaire.
 | Ouverture en roulette et récapitulatif | `#/ouverture` |
 | Évolution (miser une carte pour en obtenir une meilleure) | `#/evolution` |
 | Collection (recherche, filtres, doublons, bilan), livraisons suivies | `#/collection`, `#/livraisons` |
+| Bilan honnête : dépensé, rendu, limites en cours, export CSV | `#/bilan` |
 | Albums par extension et par type, liste de souhaits | `#/albums`, `#/albums/<extension>` |
 | Cashback et badges | `#/recompenses` |
 | Giveaways, classement | `#/giveaways`, `#/classement` |
@@ -137,7 +138,8 @@ js/ui/                composants : boosters, cartes, fenêtres, effets
 js/collection-lib.js  collection : filtres, doublons, albums, bilan, relevé, CSV (calculs purs)
 js/views/             une page par fichier
 assets/data/          catalogue complet (généré)
-scripts/              génération (catalogue, cartes, thèmes, icônes), contrôles
+scripts/              génération (catalogue, cartes, thèmes, icônes), contrôles (smoke-*.mjs par lot,
+                      robustesse-check.mjs, mobile-check.mjs, opening-check.mjs)
 docs/                 analyse du site de référence, choix de conception, vue du gérant
 ```
 
@@ -168,6 +170,16 @@ docs/                 analyse du site de référence, choix de conception, vue d
   réinitialisant la démo ; bilan d'activité sur 7 et 30 jours.
 - **Giveaways et classement** : financés par une part des ventes et de la
   marge, jamais par un montant fixe.
+- **Mêmes chiffres partout** : une carte n'est « possédée » que si elle est au
+  coffre, en livraison ou livrée (`OWNED` dans `js/store.js`) ; tant qu'une
+  carte n'est pas retournée, elle n'apparaît ni à l'accueil, ni au bilan, ni au
+  profil, ni au classement, ni dans le journal (« visible à la révélation »), et
+  un nouvel achat attend la révélation. Sa **rareté** se lit sur sa seule cote
+  (`rarityOf`), la même pour tous les packs ; les six paliers d'un pack, eux,
+  découpent ses propres cartes par cote et sont expliqués sur sa page.
+- **Garde-fous toujours visibles** : une pause ou une exclusion s'affiche sur
+  toutes les pages et sur la page d'un pack ; la limite la plus serrée (jour,
+  7 jours ou 30 jours) et le budget restant s'affichent là où l'on dépense.
 
 Les raisons de ces choix sont dans `docs/CONCEPTION.md`. Ce que chaque
 fonctionnalité rapporte ou coûte au site, le compte de résultat d'un mois et

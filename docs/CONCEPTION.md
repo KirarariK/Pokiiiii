@@ -199,6 +199,34 @@ et **refuse d'écrire** si un couple texte/fond tombe sous le seuil de lisibilit
   profil, dernières ouvertures, ventes et participants des giveaways, donc leurs
   lots débloqués).
 
+## 7 bis. Les mêmes chiffres sur toutes les pages
+
+Une vérification adverse du site fusionné (35 défauts confirmés) a montré qu'un
+site fait de lots corrects peut se contredire d'une page à l'autre. Les règles
+retenues, appliquées dans tout le code :
+
+- **« Possédée »** : une seule définition, `OWNED = ['coffre', 'livraison', 'livree']`
+  (`js/store.js`). Les cartes vendues n'en font pas partie ; une carte livrée si.
+- **Cartes à révéler** (`state.pending`) : absentes de tout ce qui se compte ou se
+  montre (accueil, bilan, profil, rang, succès, vitrine, flux, journal, reçu,
+  export CSV d'affichage). Tant qu'il en reste, un nouvel achat renvoie vers
+  l'ouverture : deux achats ne s'écrasent plus.
+- **Rareté d'une carte** : sa cote, sur une échelle unique (`rarityOf`). Les six
+  paliers d'un pack restent propres à ce pack (page pack, tables) et la page le
+  dit ; le détail d'une carte affiche les deux.
+- **Limites et exclusion** : `suspension()` et `tightestLimit()` (`js/store.js`)
+  sont lues par la barre d'état, l'accueil, la page pack, le bilan et les
+  paramètres. Les limites de 7 et de 30 jours comptent comme celle du jour ; la
+  fenêtre du bilan démarre au même instant que celle des limites.
+- **Livraison** : pas de date de livraison inventée ; les frais sont comptés et
+  signalés au bilan.
+- **Mobile** : actions de la carte révélée toujours à l'écran (zone collante),
+  barre du haut sans chevauchement de 320 à 1023 px, aucun défilement horizontal
+  à 320 px (contrôlé sur les 45 pages).
+- **États altérés** : tout ce qui est lu dans le stockage est validé (durées,
+  montants, cartes, tirages) ; une valeur hors norme retombe sur une valeur sûre
+  sans perdre les garde-fous (`scripts/robustesse-check.mjs`).
+
 ## 8. Pistes suivantes
 
 - **Vente entre joueurs** : une carte revendue à un autre joueur rapporte une
