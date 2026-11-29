@@ -208,7 +208,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .balance { flex: none; }
 .balance strong { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Téléphone en paysage : la scène d'ouverture tient sans défilement, la barre d'onglets se fait discrète. */
+/* Téléphone en paysage : la scène d'ouverture se resserre, la barre d'onglets se fait discrète. La carte révélée n'y tient pas
+   en entier : la page défile derrière la zone d'actions, collée au bas de l'écran (opening-plus.css, sections 6 à 7 bis). */
 @media (orientation: landscape) and (max-height: 480px) {
   .opening__stage { min-height: 0; }
   .opening { min-height: 0; }
