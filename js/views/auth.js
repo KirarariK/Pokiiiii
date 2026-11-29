@@ -47,18 +47,31 @@ function bonusTerms() {
   </div>`;
 }
 
+/**
+ * Mode réellement affiché. Sans compte sur l'appareil, il n'y a personne à qui se connecter : l'écran montre
+ * l'inscription même si l'adresse demande « connexion » (la carte le dit, voir `noAccount`).
+ */
+const modeOf = (query) => (query.mode === 'inscription' || !getState().user ? 'inscription' : 'connexion');
+
+/** Intitulé de la tâche : il sert de titre de document et de titre de page (h1). */
+const TASK = { inscription: 'Créer un compte démo', connexion: 'Se connecter' };
+
 export default {
-  title: 'Connexion',
+  // Le titre dit ce que fait la page et suit le mode affiché, pas seulement celui de l'adresse.
+  title: ({ query }) => TASK[modeOf(query)],
   render({ query }) {
     const existing = getState().user;
-    const mode = query.mode === 'inscription' || !existing ? 'inscription' : 'connexion';
+    const mode = modeOf(query);
     const signupMode = mode === 'inscription';
+    // Le visiteur a demandé la connexion (lien « Connexion », onglet « Se connecter ») mais aucun compte n'existe ici.
+    const noAccount = !existing && query.mode !== 'inscription';
     const redirect = query.redirect ? `&redirect=${encodeURIComponent(query.redirect)}` : '';
     const target = targetPack(query.redirect);
     return `
     <section class="auth">
-      <div class="auth__brand">${logoMark(44)}<h1>${esc(BRAND.name)}</h1><p class="muted">${esc(BRAND.tagline)}</p></div>
+      <div class="auth__brand">${logoMark(44)}<p class="auth__name" style="font-family:var(--font-display);font-size:clamp(1.5rem,2.6vw,2.15rem);font-weight:700;line-height:1.15;letter-spacing:-0.01em">${esc(BRAND.name)}</p><p class="muted">${esc(BRAND.tagline)}</p></div>
       <div class="panel panel--pad auth__card">
+        <h1>${TASK[mode]}</h1>
         ${
           target
             ? `<p class="auth__goal">${icon('package-open', { size: 18 })}<span>${signupMode ? `Pour ouvrir <strong>${target.qty > 1 ? `${target.qty} × ` : ''}${esc(target.pack.name)}</strong> (${eur(target.pack.price * target.qty)}), crée ton compte démo ou <a href="#/packs/${target.pack.slug}?essai=1">essaie d'abord sans compte</a>.` : `Connecte-toi pour ouvrir <strong>${target.qty > 1 ? `${target.qty} × ` : ''}${esc(target.pack.name)}</strong> (${eur(target.pack.price * target.qty)}), ou <a href="#/packs/${target.pack.slug}?essai=1">essaie d'abord sans compte</a>.`}</span></p>`
@@ -68,25 +81,26 @@ export default {
           <a class="tab ${!signupMode ? 'is-active' : ''}" ${!signupMode ? 'aria-current="page"' : ''} href="#/connexion?mode=connexion${redirect}">Se connecter</a>
           <a class="tab ${signupMode ? 'is-active' : ''}" ${signupMode ? 'aria-current="page"' : ''} href="#/connexion?mode=inscription${redirect}">S'inscrire</a>
         </nav>
+        ${noAccount ? note('Aucun compte démo sur cet appareil : crée-le ci-dessous, il restera dans ce navigateur.', 'info') : ''}
 
         <form class="form" data-auth novalidate>
           <div class="field">
             <label for="auth-pseudo">Pseudo</label>
-            <input class="input" id="auth-pseudo" name="pseudo" autocomplete="username" required minlength="3" maxlength="16" placeholder="${signupMode ? 'Choisis un pseudo' : 'Ton pseudo'}" value="${!signupMode && existing ? esc(existing.pseudo) : ''}" autofocus>
-            <span class="hint">3 à 16 caractères : lettres, chiffres, tiret ou underscore.</span>
+            <input class="input" id="auth-pseudo" name="pseudo" autocomplete="username" required minlength="3" maxlength="16" placeholder="${signupMode ? 'Choisis un pseudo' : 'Ton pseudo'}" value="${!signupMode && existing ? esc(existing.pseudo) : ''}" autofocus aria-describedby="auth-pseudo-hint">
+            <span class="hint" id="auth-pseudo-hint">3 à 16 caractères : lettres, chiffres, tiret ou underscore.</span>
           </div>
           ${
             signupMode
               ? `<div class="field">
                    <label for="auth-birth">Date de naissance</label>
-                   <input class="input" id="auth-birth" name="birth" type="date" autocomplete="bday" required max="${adultBefore()}">
-                   <span class="hint">Réservé aux ${RULES.minAge} ans et plus. La date sert au contrôle et n'est pas enregistrée.</span>
+                   <input class="input" id="auth-birth" name="birth" type="date" autocomplete="bday" required max="${adultBefore()}" aria-describedby="auth-birth-hint">
+                   <span class="hint" id="auth-birth-hint">Réservé aux ${RULES.minAge} ans et plus. La date sert au contrôle et n'est pas enregistrée.</span>
                  </div>
                  ${bonusTerms()}
                  <label class="check"><input type="checkbox" name="terms" required><span>J'accepte les <a href="#/legal/cgu">conditions d'utilisation</a>. J'ai lu la <a href="#/legal/confidentialite">politique de confidentialité</a>.</span></label>`
               : ''
           }
-          <p class="form__error" data-error role="alert" hidden></p>
+          <p class="form__error" id="auth-error" data-error role="alert" hidden></p>
           <button class="btn btn--primary btn--lg btn--block" type="submit">${icon(signupMode ? 'user-plus' : 'log-in', { size: 18 })}${signupMode ? 'Créer mon compte démo' : 'Se connecter'}</button>
         </form>
 
@@ -102,13 +116,24 @@ export default {
     const form = root.querySelector('[data-auth]');
     const error = root.querySelector('[data-error]');
     const signupMode = Boolean(form.elements.birth);
+    // Consigne de chaque champ (aria-describedby posé au rendu) : le message d'erreur s'y ajoute, puis s'en retire.
+    const hints = new Map([...form.querySelectorAll('input')].map((el) => [el, el.getAttribute('aria-describedby')]));
+    const describe = (el, withError) => {
+      const ids = [withError ? error.id : '', hints.get(el)].filter(Boolean).join(' ');
+      if (ids) el.setAttribute('aria-describedby', ids);
+      else el.removeAttribute('aria-describedby');
+    };
     const onSubmit = (e) => {
       e.preventDefault();
-      form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+      form.querySelectorAll('[aria-invalid]').forEach((el) => {
+        el.removeAttribute('aria-invalid');
+        describe(el, false);
+      });
       const fail = (message, field = form.elements.pseudo) => {
         error.textContent = message;
         error.hidden = false;
         field.setAttribute('aria-invalid', 'true');
+        describe(field, true);
         field.focus();
       };
       if (form.elements.pseudo.value.trim().length < 3) return fail('Choisis un pseudo de 3 à 16 caractères.');
